@@ -433,8 +433,12 @@ public class PropertyService {
                 .collect(Collectors.toList());
         res.setPhotos(photos);
 
-        // Rooms & Beds
+        // Rooms & Beds (batch fetch beds to avoid N+1 query per room)
         List<Room> rooms = roomRepository.findByPropertyId(p.getId());
+        List<Bed> propertyBeds = bedRepository.findByPropertyId(p.getId());
+        Map<UUID, List<Bed>> bedsByRoom = propertyBeds.stream()
+                .collect(Collectors.groupingBy(Bed::getRoomId));
+
         List<PropertyDetailResponse.RoomDetailDto> roomDtos = new ArrayList<>();
         for (Room r : rooms) {
             PropertyDetailResponse.RoomDetailDto roomDto = new PropertyDetailResponse.RoomDetailDto();
@@ -447,7 +451,7 @@ public class PropertyService {
             roomDto.setDepositPaise(r.getDepositPaise());
             roomDto.setStatus(r.getStatus().name());
 
-            List<PropertyDetailResponse.BedDetailDto> bedDtos = bedRepository.findByRoomId(r.getId()).stream()
+            List<PropertyDetailResponse.BedDetailDto> bedDtos = bedsByRoom.getOrDefault(r.getId(), Collections.emptyList()).stream()
                     .map(b -> new PropertyDetailResponse.BedDetailDto(b.getId(), b.getBedLabel(), b.isActive(), b.getStatus().name()))
                     .collect(Collectors.toList());
             roomDto.setBeds(bedDtos);

@@ -26,6 +26,8 @@ public interface RentInvoiceRepository extends JpaRepository<RentInvoice, UUID> 
 
     List<RentInvoice> findByTenantId(UUID tenantId);
 
+    List<RentInvoice> findByTenantIdIn(List<UUID> tenantIds);
+
     Optional<RentInvoice> findByInvoiceNumber(String invoiceNumber);
 }
 

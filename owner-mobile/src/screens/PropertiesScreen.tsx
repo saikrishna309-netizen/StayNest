@@ -1365,7 +1365,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   const loadPropertiesAndRooms = async () => {
     setLoading(true);
     try {
-      const propsRes = await apiClient<{ content: Property[] }>('/owner/properties').catch(() => ({ content: [] }));
+      const propsRes = await apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] }));
       const backendProps = propsRes.content || [];
       let combinedProps: Property[] = [...backendProps];
 

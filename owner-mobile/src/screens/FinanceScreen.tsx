@@ -139,8 +139,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
       const [invRes, expRes, propRes, tenRes] = await Promise.all([
         apiClient<{ content: RentInvoice[] }>('/owner/rent-invoices').catch(() => ({ content: [] })),
         apiClient<{ content: Expense[] }>('/owner/expenses').catch(() => ({ content: [] })),
-        apiClient<{ content: Property[] }>('/owner/properties').catch(() => ({ content: [] })),
-        apiClient<{ content: Tenant[] }>('/owner/tenants?size=100').catch(() => ({ content: [] })),
+        apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] })),
+        apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => ({ content: [] })),
       ]);
 
       let customTenantsList: Tenant[] = [];

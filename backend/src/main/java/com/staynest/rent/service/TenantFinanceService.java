@@ -377,15 +377,125 @@ public class TenantFinanceService {
         return res;
     }
 
+    public List<TenantResponse> enrichTenantList(List<Tenant> tenants) {
+        if (tenants == null || tenants.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<UUID> tenantIds = tenants.stream().map(Tenant::getId).collect(Collectors.toList());
+
+        // Batch fetch stays for all tenants
+        List<TenantStay> allStays = tenantStayRepository.findByTenantIdIn(tenantIds);
+        Map<UUID, List<TenantStay>> staysByTenant = allStays.stream()
+                .collect(Collectors.groupingBy(TenantStay::getTenantId));
+
+        // Collect all related IDs
+        Set<UUID> propertyIds = allStays.stream().map(TenantStay::getPropertyId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> roomIds = allStays.stream().map(TenantStay::getRoomId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> bedIds = allStays.stream().map(TenantStay::getBedId).filter(Objects::nonNull).collect(Collectors.toSet());
+
+        // Batch fetch related entities
+        Map<UUID, Property> propMap = propertyIds.isEmpty() ? Collections.emptyMap() :
+                propertyRepository.findAllById(propertyIds).stream().collect(Collectors.toMap(Property::getId, p -> p));
+        Map<UUID, Room> roomMap = roomIds.isEmpty() ? Collections.emptyMap() :
+                roomRepository.findAllById(roomIds).stream().collect(Collectors.toMap(Room::getId, r -> r));
+        Map<UUID, Bed> bedMap = bedIds.isEmpty() ? Collections.emptyMap() :
+                bedRepository.findAllById(bedIds).stream().collect(Collectors.toMap(Bed::getId, b -> b));
+
+        // Batch fetch all invoices for these tenants
+        List<RentInvoice> allInvoices = rentInvoiceRepository.findByTenantIdIn(tenantIds);
+        Map<UUID, List<RentInvoice>> invoicesByTenant = allInvoices.stream()
+                .collect(Collectors.groupingBy(RentInvoice::getTenantId));
+
+        List<TenantResponse> dtos = new ArrayList<>(tenants.size());
+        for (Tenant tenant : tenants) {
+            TenantResponse res = TenantResponse.from(tenant);
+
+            List<TenantStay> stays = staysByTenant.getOrDefault(tenant.getId(), Collections.emptyList());
+            TenantStay activeStay = stays.stream()
+                    .filter(s -> "ACTIVE".equalsIgnoreCase(s.getStatus()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (activeStay != null) {
+                res.setPropertyId(activeStay.getPropertyId());
+                res.setRoomId(activeStay.getRoomId());
+                res.setBedId(activeStay.getBedId());
+                res.setMonthlyRentPaise(activeStay.getMonthlyRentPaise());
+                res.setSecurityDepositPaise(activeStay.getSecurityDepositPaise());
+                res.setCheckIn(activeStay.getCheckIn());
+                res.setCheckOut(activeStay.getCheckOut());
+                res.setStayStatus("ACTIVE");
+                res.setActive(true);
+
+                if (activeStay.getPropertyId() != null) {
+                    Property p = propMap.get(activeStay.getPropertyId());
+                    if (p != null) res.setPropertyName(p.getName());
+                }
+
+                if (activeStay.getRoomId() != null) {
+                    Room r = roomMap.get(activeStay.getRoomId());
+                    if (r != null) {
+                        res.setRoomNumber(r.getRoomNumber());
+                        res.setFloorNumber(r.getFloorNumber());
+                        res.setSharingType(r.getSharingType() != null ? r.getSharingType().name() : null);
+                    }
+                }
+
+                if (activeStay.getBedId() != null) {
+                    Bed b = bedMap.get(activeStay.getBedId());
+                    if (b != null) res.setBedLabel(b.getBedLabel());
+                }
+            } else if (!stays.isEmpty()) {
+                res.setActive(false);
+                res.setStayStatus("TERMINATED");
+                res.setBedId(null);
+                res.setBedLabel(null);
+                res.setRoomId(null);
+                res.setRoomNumber(null);
+                res.setFloorNumber(null);
+                res.setSharingType(null);
+                res.setMonthlyRentPaise(null);
+
+                TenantStay lastStay = stays.get(stays.size() - 1);
+                res.setCheckIn(lastStay.getCheckIn());
+                res.setCheckOut(lastStay.getCheckOut());
+                if (lastStay.getPropertyId() != null) {
+                    Property p = propMap.get(lastStay.getPropertyId());
+                    if (p != null) {
+                        res.setPropertyName(p.getName() + " (Past)");
+                    }
+                }
+            } else {
+                res.setActive(tenant.isActive());
+                res.setStayStatus(tenant.isActive() ? "ACTIVE" : "TERMINATED");
+            }
+
+            List<RentInvoice> invoices = invoicesByTenant.getOrDefault(tenant.getId(), Collections.emptyList());
+            if (!invoices.isEmpty()) {
+                RentInvoice latest = invoices.get(invoices.size() - 1);
+                res.setRentStatus(latest.getStatus());
+                res.setRentDueDate(latest.getDueDate());
+                long outstanding = Math.max(0, latest.getTotalAmountPaise() - latest.getPaidAmountPaise());
+                res.setOutstandingPaise(outstanding);
+            } else {
+                res.setRentStatus("PAID");
+                res.setOutstandingPaise(0L);
+            }
+
+            dtos.add(res);
+        }
+
+        return dtos;
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<TenantResponse> listTenants(UUID ownerId, String query, Pageable pageable) {
         Page<Tenant> page = (query != null && !query.isBlank())
                 ? tenantRepository.searchTenants(ownerId, query.trim(), pageable)
                 : tenantRepository.findByOwnerId(ownerId, pageable);
 
-        List<TenantResponse> dtos = page.getContent().stream()
-                .map(this::enrichTenantResponse)
-                .collect(Collectors.toList());
+        List<TenantResponse> dtos = enrichTenantList(page.getContent());
 
         return new PageResponse<>(dtos, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages(), page.isLast());
     }
