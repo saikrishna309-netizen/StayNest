@@ -14,10 +14,15 @@ import com.staynest.room.dto.RoomResponse;
 import com.staynest.room.dto.UpdateRoomRequest;
 import com.staynest.room.entity.Room;
 import com.staynest.room.repository.RoomRepository;
+import com.staynest.tenant.entity.Tenant;
+import com.staynest.tenant.entity.TenantStay;
+import com.staynest.tenant.repository.TenantRepository;
+import com.staynest.tenant.repository.TenantStayRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,13 +32,19 @@ public class RoomBedService {
     private final PropertyRepository propertyRepository;
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
+    private final TenantStayRepository tenantStayRepository;
+    private final TenantRepository tenantRepository;
 
     public RoomBedService(PropertyRepository propertyRepository,
                           RoomRepository roomRepository,
-                          BedRepository bedRepository) {
+                          BedRepository bedRepository,
+                          TenantStayRepository tenantStayRepository,
+                          TenantRepository tenantRepository) {
         this.propertyRepository = propertyRepository;
         this.roomRepository = roomRepository;
         this.bedRepository = bedRepository;
+        this.tenantStayRepository = tenantStayRepository;
+        this.tenantRepository = tenantRepository;
     }
 
     @Transactional
@@ -165,5 +176,54 @@ public class RoomBedService {
 
         Bed saved = bedRepository.save(bed);
         return BedResponse.from(saved);
+    }
+
+    @Transactional
+    public void deleteRoom(UUID ownerId, UUID roomId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new ResourceNotFoundException("Room", roomId));
+
+        UUID propertyId = room.getPropertyId();
+        Property property = propertyRepository.findById(propertyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Property", propertyId));
+
+        if (!property.getOwnerId().equals(ownerId)) {
+            throw new ForbiddenException("You do not have access to delete this room");
+        }
+
+        List<Bed> beds = bedRepository.findByRoomId(roomId);
+        Set<UUID> bedIds = beds.stream().map(Bed::getId).collect(Collectors.toSet());
+
+        // Vacate any tenants staying in this room/flat and remove FK references
+        List<TenantStay> affectedStays = tenantStayRepository.findByPropertyId(propertyId).stream()
+                .filter(s -> roomId.equals(s.getRoomId()) || (s.getBedId() != null && bedIds.contains(s.getBedId())))
+                .collect(Collectors.toList());
+
+        Set<UUID> affectedTenantIds = affectedStays.stream()
+                .map(TenantStay::getTenantId)
+                .collect(Collectors.toSet());
+
+        if (!affectedStays.isEmpty()) {
+            tenantStayRepository.deleteAll(affectedStays);
+            tenantStayRepository.flush();
+        }
+
+        for (UUID tenantId : affectedTenantIds) {
+            boolean hasOtherActiveStay = tenantStayRepository.findByTenantId(tenantId).stream()
+                    .anyMatch(s -> "ACTIVE".equalsIgnoreCase(s.getStatus()));
+            if (!hasOtherActiveStay) {
+                tenantRepository.findById(tenantId).ifPresent(t -> {
+                    t.setActive(false);
+                    tenantRepository.save(t);
+                });
+            }
+        }
+
+        if (!beds.isEmpty()) {
+            bedRepository.deleteAll(beds);
+            bedRepository.flush();
+        }
+
+        roomRepository.delete(room);
     }
 }

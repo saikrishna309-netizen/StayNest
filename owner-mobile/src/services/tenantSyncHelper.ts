@@ -18,11 +18,13 @@ export async function syncTenantVacateOrDelete(
   params: {
     tenantId?: string;
     bedId?: string;
+    roomId?: string;
+    roomNumber?: string;
     propertyId?: string;
     phone?: string;
   }
 ): Promise<void> {
-  const { tenantId, bedId, propertyId, phone } = params;
+  const { tenantId, bedId, roomId, roomNumber, propertyId, phone } = params;
   const cleanTargetPhone = (phone || '').replace(/\D/g, '').slice(-10);
 
   // 1. Update backend bed status if bedId is a backend UUID
@@ -42,6 +44,15 @@ export async function syncTenantVacateOrDelete(
         const matches = (ct: Tenant) => {
           if (tenantId && ct.id === tenantId) return true;
           if (bedId && ct.bedId === bedId) return true;
+          if (roomId && ct.roomId === roomId) return true;
+          if (
+            roomNumber &&
+            ct.roomNumber &&
+            ct.roomNumber.trim().toLowerCase() === roomNumber.trim().toLowerCase() &&
+            (!propertyId || !ct.propertyId || ct.propertyId === propertyId)
+          ) {
+            return true;
+          }
           if (cleanTargetPhone) {
             const ctPhone = (ct.phone || '').replace(/\D/g, '').slice(-10);
             if (ctPhone && ctPhone === cleanTargetPhone) return true;
@@ -59,6 +70,7 @@ export async function syncTenantVacateOrDelete(
                       active: false,
                       stayStatus: 'TERMINATED' as const,
                       bedId: undefined,
+                      roomId: undefined,
                       roomNumber: undefined,
                     }
                   : ct

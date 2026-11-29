@@ -31,7 +31,7 @@ import { apiClient } from '../api/client';
 import { safeStorage } from '../utils/safeStorage';
 import { Property, Room, Bed, Tenant } from '../types';
 import { pickImageFromDevice, pickMultipleImagesFromDevice } from '../utils/imagePicker';
-import { getInitialFloorsForProperty as getModularFloors } from '../services/propertyDataService';
+import { getInitialFloorsForProperty as getModularFloors, isValidUuid } from '../services/propertyDataService';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { fetchCurrentPropertyLocation } from '../utils/locationHelper';
 import { emitDataChanged, onDataChanged } from '../utils/appEvents';
@@ -2645,34 +2645,128 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     setEditingRoomDetails(null);
   };
 
-  // Delete Entire Room Handler
+  // Delete Entire Room / Flat Handler (Vacates assigned tenants & syncs everywhere)
   const handleDeleteRoom = (floorNum: number, roomId: string, roomNumber: string) => {
-    const doDelete = () => {
-      setTenants((prev) => prev.filter((t) => t.roomId !== roomId));
+    const unitLabel = isRentalMode ? 'Flat' : 'Room';
+    const targetRoom = floors.flatMap((f) => f.rooms).find((r) => r.id === roomId);
+    const targetBedIds = new Set((targetRoom?.beds || []).map((b) => b.id));
+    const normalizedRoomNum = (roomNumber || '').trim().toLowerCase();
+
+    const affectedTenants = tenants.filter(
+      (t) =>
+        t.active !== false &&
+        t.stayStatus !== 'TERMINATED' &&
+        (t.roomId === roomId ||
+          (t.bedId && targetBedIds.has(t.bedId)) ||
+          (t.roomNumber && t.roomNumber.trim().toLowerCase() === normalizedRoomNum))
+    );
+
+    const doDelete = async () => {
+      // 1. Update local floors state & persist to both safeStorage and localStorage
       setFloors((prev) => {
         const nextFloors = prev.map((f) => {
           if (f.floorNumber !== floorNum) return f;
           return {
             ...f,
-            rooms: f.rooms.filter((r) => r.id !== roomId),
+            rooms: f.rooms.filter((r) => r.id !== roomId && r.roomNumber !== roomNumber),
           };
         });
 
-        if (typeof window !== 'undefined' && window.localStorage && activeProperty?.id) {
-          try {
-            window.localStorage.setItem(`staynest_floors_${activeProperty.id}`, JSON.stringify(nextFloors));
-          } catch { }
+        if (activeProperty?.id) {
+          safeStorage.setItem(`@staynest_floors_${activeProperty.id}`, JSON.stringify(nextFloors)).catch(() => {});
+          if (typeof window !== 'undefined' && window.localStorage) {
+            try {
+              window.localStorage.setItem(`staynest_floors_${activeProperty.id}`, JSON.stringify(nextFloors));
+            } catch {}
+          }
         }
 
         return nextFloors;
       });
+
+      // 2. Mark affected tenants as vacated in local state immediately
+      setTenants((prev) =>
+        prev.map((t) => {
+          const isMatch =
+            t.roomId === roomId ||
+            (t.bedId && targetBedIds.has(t.bedId)) ||
+            (t.roomNumber && t.roomNumber.trim().toLowerCase() === normalizedRoomNum);
+          if (!isMatch) return t;
+          return {
+            ...t,
+            active: false,
+            stayStatus: 'TERMINATED',
+            bedId: undefined,
+            roomId: undefined,
+            roomNumber: undefined,
+          };
+        })
+      );
+
       setEditingRoomDetails(null);
-      notifyUser('Room Deleted', `Room ${roomNumber} has been removed.`);
+      setSelectedGridUnit(null);
+
+      // 3. Vacate affected tenants on backend + sync across all screens & caches
+      try {
+        for (const t of affectedTenants) {
+          if (isValidUuid(t.id)) {
+            await apiClient(`/owner/tenants/${t.id}/checkout`, { method: 'POST' }).catch(() => {});
+          }
+          await syncTenantVacateOrDelete('VACATE', {
+            tenantId: t.id,
+            bedId: t.bedId,
+            roomId,
+            roomNumber,
+            propertyId: activeProperty?.id,
+            phone: t.phone,
+          });
+        }
+        // Also ensure any local custom tenant matching this roomId/roomNumber is vacated
+        if (affectedTenants.length === 0) {
+          await syncTenantVacateOrDelete('VACATE', {
+            roomId,
+            roomNumber,
+            propertyId: activeProperty?.id,
+          });
+        }
+
+        // 4. Delete room on backend if it's a persisted UUID
+        if (isValidUuid(roomId)) {
+          await apiClient(`/owner/rooms/${roomId}`, { method: 'DELETE' }).catch(() => {});
+        }
+
+        await logActivity({
+          propertyId: activeProperty?.id,
+          type: 'GENERAL',
+          title: `${unitLabel} ${roomNumber} deleted`,
+          subtitle:
+            affectedTenants.length > 0
+              ? `Vacated ${affectedTenants.map((t) => t.fullName).join(', ')}`
+              : `${unitLabel} removed from inventory`,
+        });
+
+        fastDataCache.invalidateAll();
+        emitDataChanged();
+      } catch {
+        // local delete and sync already applied
+      }
+
+      notifyUser(
+        `${unitLabel} Deleted`,
+        affectedTenants.length > 0
+          ? `${unitLabel} ${roomNumber} has been removed and ${affectedTenants.length} tenant(s) marked as vacated.`
+          : `${unitLabel} ${roomNumber} has been removed.`
+      );
     };
 
+    const tenantNotice =
+      affectedTenants.length > 0
+        ? ` Assigned resident(s) (${affectedTenants.map((t) => t.fullName).join(', ')}) will be vacated everywhere.`
+        : '';
+
     confirmAction(
-      'Delete Room',
-      `Are you sure you want to delete Room ${roomNumber}? All beds inside will also be removed.`,
+      `Delete ${unitLabel}`,
+      `Are you sure you want to delete ${unitLabel} ${roomNumber}?${tenantNotice}`,
       doDelete
     );
   };

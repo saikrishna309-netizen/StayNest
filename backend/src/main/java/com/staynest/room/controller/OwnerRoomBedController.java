@@ -51,6 +51,15 @@ public class OwnerRoomBedController {
         return ResponseEntity.ok(roomBedService.updateRoom(user.getId(), roomId, request));
     }
 
+    @DeleteMapping("/rooms/{roomId}")
+    @Operation(summary = "Delete room/flat and vacate any assigned tenants")
+    public ResponseEntity<Void> deleteRoom(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable UUID roomId) {
+        roomBedService.deleteRoom(user.getId(), roomId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/rooms/{roomId}/beds")
     @Operation(summary = "Create bed inventory inside room")
     public ResponseEntity<BedResponse> createBed(
