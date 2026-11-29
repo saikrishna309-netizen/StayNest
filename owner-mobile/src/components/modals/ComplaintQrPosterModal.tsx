@@ -13,6 +13,7 @@ import {
   Linking,
 } from 'react-native';
 import { Property } from '../../types';
+import { QrCodeIcon } from '../icons/LucideIcons';
 
 interface ComplaintQrPosterModalProps {
   visible: boolean;
@@ -267,9 +268,14 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
           <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
             <Text style={styles.backBtnText}>← Close</Text>
           </TouchableOpacity>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>📲 Building QR Standee</Text>
-            <Text style={styles.headerSub}>Resident Complaint Poster</Text>
+          <View style={styles.headerCenterCol}>
+            <View style={styles.headerTitleRow}>
+              <View style={styles.headerIconSquircle}>
+                <QrCodeIcon size={16} color="#ea580c" strokeWidth={2} />
+              </View>
+              <Text style={styles.headerTitle} numberOfLines={1}>Building QR Standee</Text>
+            </View>
+            <Text style={styles.headerSub} numberOfLines={1}>Resident Complaint Poster</Text>
           </View>
           <TouchableOpacity onPress={handlePrintPoster} style={styles.printBtn} activeOpacity={0.7}>
             <Text style={styles.printBtnText}>🖨️ Print A4</Text>
@@ -283,7 +289,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
               <View style={styles.badgeOrange}>
                 <Text style={styles.badgeOrangeText}>PRINTABLE WALL STANDEE</Text>
               </View>
-              <Text style={styles.sizeGuide}>Ready for A4 / Notice Board</Text>
+              <Text style={styles.sizeGuide}>Ready for A4 Notice Board</Text>
             </View>
 
             <Text style={styles.propTitle}>{propName}</Text>
@@ -379,22 +385,47 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
+    gap: 10,
+  },
+  headerCenterCol: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 0,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    justifyContent: 'center',
+  },
+  headerIconSquircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    backgroundColor: '#fff7ed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#ffedd5',
   },
   backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
     borderRadius: 8,
     backgroundColor: '#f1f5f9',
+    flexShrink: 0,
   },
   backBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: '#334155',
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '800',
     color: '#0f172a',
+    flexShrink: 1,
   },
   headerSub: {
     fontSize: 11,
@@ -402,10 +433,11 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   printBtn: {
-    paddingVertical: 6,
+    paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 8,
     backgroundColor: '#ea580c',
+    flexShrink: 0,
   },
   printBtnText: {
     fontSize: 13,
@@ -436,6 +468,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 8,
   },
   badgeOrange: {
     backgroundColor: '#fff7ed',

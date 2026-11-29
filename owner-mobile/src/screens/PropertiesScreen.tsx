@@ -2127,10 +2127,21 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   let occupiedBeds = 0;
   let reservedBeds = 0;
   let maintenanceBeds = 0;
+  let occupiedFlats = 0;
+  let vacantFlats = 0;
 
   displayFloors.forEach((f) => {
     totalRooms += f.rooms.length;
     f.rooms.forEach((r) => {
+      const firstBedId = r.beds && r.beds.length > 0 ? r.beds[0].id : null;
+      const isOccUnit = Boolean(
+        bedOccupantMap.get(r.id) ||
+        (firstBedId && bedOccupantMap.get(firstBedId)) ||
+        tenants.some((t) => (t.roomId === r.id || t.roomNumber === r.roomNumber) && (!t.propertyId || !activeProperty?.id || t.propertyId === activeProperty.id))
+      );
+      if (isOccUnit) occupiedFlats++;
+      else vacantFlats++;
+
       totalBeds += r.beds.length;
       r.beds.forEach((b) => {
         const isOcc = b.status === 'OCCUPIED' || bedOccupantMap.has(b.id);
@@ -3054,7 +3065,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
             </View>
             <Text style={styles.unifiedPropSub} numberOfLines={1}>
               {isRentalMode
-                ? `Rental Building • ${totalFloors} ${totalFloors === 1 ? 'Floor' : 'Floors'} • ${totalRooms} ${totalRooms === 1 ? 'Flat' : 'Flats'} (${availableBeds} Vacant)`
+                ? `Rental Building • ${totalFloors} ${totalFloors === 1 ? 'Floor' : 'Floors'} • ${totalRooms} ${totalRooms === 1 ? 'Flat' : 'Flats'} (${vacantFlats} Vacant, ${occupiedFlats} Occupied)`
                 : `PG / Hostel • ${totalFloors} ${totalFloors === 1 ? 'Floor' : 'Floors'} • ${totalRooms} ${totalRooms === 1 ? 'Room' : 'Rooms'} • ${totalBeds} ${totalBeds === 1 ? 'Bed' : 'Beds'} (${availableBeds} Free)`}
             </Text>
           </TouchableOpacity>

@@ -43,6 +43,7 @@ import { DashboardSkeleton } from '../components/SkeletonLoader';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentDueSection } from '../components/RentDueSection';
 import { QuickActionsGrid } from '../components/dashboard/QuickActionsGrid';
+import { QrCodeIcon } from '../components/icons/LucideIcons';
 import {
   canAddProperty,
   getSubscriptionState,
@@ -551,6 +552,64 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [billUnits, setBillUnits] = useState('428');
   const [subMeterRate, setSubMeterRate] = useState('10');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [maintenanceIssues, setMaintenanceIssues] = useState<any[]>([]);
+
+  const loadMaintenanceIssues = async () => {
+    try {
+      const stored = await safeStorage.getItem('@staynest_maintenance_issues');
+      if (stored) {
+        setMaintenanceIssues(JSON.parse(stored));
+      } else {
+        const defaultIssues = [
+          {
+            id: 'ISS-101',
+            propertyId: 'prop-pg-1',
+            propertyName: "StayNest Elite Men's PG",
+            roomNumber: '101',
+            issueCategory: 'ELECTRICAL',
+            selectedOption: 'Ceiling Fan Issue / Not Rotating',
+            description: 'Regulator not controlling speed, stuck at 1.',
+            priority: 'MEDIUM',
+            status: 'OPEN',
+            reportedDate: new Date(Date.now() - 3600000 * 5).toISOString(),
+          },
+          {
+            id: 'ISS-102',
+            propertyId: 'prop-pg-1',
+            propertyName: "StayNest Elite Men's PG",
+            roomNumber: '201',
+            issueCategory: 'PLUMBING',
+            selectedOption: 'Tap Leaking / Broken Tap',
+            description: 'Washroom washbasin tap dripping continuously.',
+            priority: 'LOW',
+            status: 'IN_PROGRESS',
+            reportedDate: new Date(Date.now() - 3600000 * 22).toISOString(),
+          },
+        ];
+        setMaintenanceIssues(defaultIssues);
+        await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(defaultIssues));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleResolveIssue = async (issueId: string) => {
+    try {
+      const updated = maintenanceIssues.map((iss) =>
+        iss.id === issueId ? { ...iss, status: 'RESOLVED' } : iss
+      );
+      setMaintenanceIssues(updated);
+      await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(updated));
+      Alert.alert('✓ Issue Resolved', 'Ticket has been marked as resolved.');
+    } catch {
+      Alert.alert('Error', 'Unable to resolve issue.');
+    }
+  };
+
+  useEffect(() => {
+    loadMaintenanceIssues();
+  }, [selectedPropId]);
 
   const getGreetingTime = () => {
     const hour = new Date().getHours();
@@ -1196,6 +1255,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         })
       );
       setPropertyRoomsMap(roomsMap);
+      loadMaintenanceIssues();
     } catch (e) {
       console.log('Error loading data in parallel:', e);
     } finally {
@@ -2239,6 +2299,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const totalRoomsCount = currentPropRooms.length;
   const occupancyRate = occupancyMetrics.occupancyRate;
 
+  const selectedPropObj = properties.find((p) => p.id === selectedPropId) || properties[0];
+  const isRentalMode = selectedPropObj?.propertyType === 'RENTAL_BUILDING';
+
+  // Flat metrics for Rental Building mode
+  const totalFlatsCount = currentPropRooms.length;
+  const occupiedFlats = currentPropRooms.filter((r) => {
+    return (
+      r.status === 'OCCUPIED' ||
+      activeTenants.some((t) => t.roomId === r.id || t.roomNumber === r.roomNumber) ||
+      (r.beds || []).some((b) => b.status === 'OCCUPIED')
+    );
+  }).length;
+  const vacantFlats = Math.max(0, totalFlatsCount - occupiedFlats);
+
   // Filter strictly due tenants for selectedMonth (if nothing in selectedMonth, show 0)
   const currentMonthKey = new Date().toISOString().slice(0, 7);
   const dueTenants =
@@ -2807,40 +2881,48 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </View>
         </View>
 
-        {/* ─── 2. OCCUPANCY PILL CARDS (EMPTY BEDS & OCCUPIED BEDS) ─── */}
+        {/* ─── 2. OCCUPANCY PILL CARDS (EMPTY BEDS & OCCUPIED BEDS / VACANT & OCCUPIED FLATS) ─── */}
         <View style={styles.occupancyRow}>
-          {/* Empty Beds Pill */}
+          {/* Empty Beds / Vacant Flats Pill */}
           <TouchableOpacity
             style={styles.occupancyPill}
             onPress={() => onNavigateTab ? onNavigateTab('rooms') : null}
             activeOpacity={0.8}
           >
-            <View style={[styles.occupancyIconCircle, { backgroundColor: '#e6f7f2' }]}>
-              <Text style={{ fontSize: 18 }}>🛏️</Text>
+            <View style={[styles.occupancyIconCircle, { backgroundColor: isRentalMode ? '#ffedd5' : '#e6f7f2' }]}>
+              <Text style={{ fontSize: 18 }}>{isRentalMode ? '🏢' : '🛏️'}</Text>
             </View>
             <View style={styles.occupancyTextCol}>
               <Text style={styles.occupancyNumber}>
-                {availableBeds < 10 ? `0${availableBeds}` : availableBeds}
+                {isRentalMode
+                  ? vacantFlats < 10 ? `0${vacantFlats}` : vacantFlats
+                  : availableBeds < 10 ? `0${availableBeds}` : availableBeds}
               </Text>
-              <Text style={styles.occupancyLabel}>{t('home.emptyBeds')}</Text>
+              <Text style={styles.occupancyLabel}>
+                {isRentalMode ? 'Vacant Flats' : t('home.emptyBeds')}
+              </Text>
             </View>
             <Text style={styles.occupancyChevron}>›</Text>
           </TouchableOpacity>
 
-          {/* Occupied Beds Pill */}
+          {/* Occupied Beds / Occupied Flats Pill */}
           <TouchableOpacity
             style={styles.occupancyPill}
-            onPress={() => onNavigateTab ? onNavigateTab('tenants') : null}
+            onPress={() => onNavigateTab ? onNavigateTab(isRentalMode ? 'rooms' : 'tenants') : null}
             activeOpacity={0.8}
           >
-            <View style={[styles.occupancyIconCircle, { backgroundColor: '#ede9fe' }]}>
-              <Text style={{ fontSize: 18 }}>🛏️</Text>
+            <View style={[styles.occupancyIconCircle, { backgroundColor: isRentalMode ? '#e0e7ff' : '#ede9fe' }]}>
+              <Text style={{ fontSize: 18 }}>{isRentalMode ? '🏠' : '🛏️'}</Text>
             </View>
             <View style={styles.occupancyTextCol}>
               <Text style={styles.occupancyNumber}>
-                {totalOccupiedBeds < 10 ? `0${totalOccupiedBeds}` : totalOccupiedBeds}
+                {isRentalMode
+                  ? occupiedFlats < 10 ? `0${occupiedFlats}` : occupiedFlats
+                  : totalOccupiedBeds < 10 ? `0${totalOccupiedBeds}` : totalOccupiedBeds}
               </Text>
-              <Text style={styles.occupancyLabel}>{t('home.occupiedBeds')}</Text>
+              <Text style={styles.occupancyLabel}>
+                {isRentalMode ? 'Occupied Flats' : t('home.occupiedBeds')}
+              </Text>
             </View>
             <Text style={styles.occupancyChevron}>›</Text>
           </TouchableOpacity>
@@ -2876,7 +2958,37 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {/* ─── 2.5 KYC VERIFICATION CARD / CAROUSEL ─── */}
         {(() => {
           if (pendingKycTenants.length === 0) {
-            return null;
+            return (
+              <View style={[styles.kycCarouselCard, { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0', paddingVertical: 12, paddingHorizontal: 14 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#dcfce7', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontSize: 16 }}>🛡️</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#166534' }}>
+                          Aadhaar & KYC Verified
+                        </Text>
+                        <View style={{ backgroundColor: '#22c55e', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 10 }}>
+                          <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#ffffff' }}>100% OK</Text>
+                        </View>
+                      </View>
+                      <Text style={{ fontSize: 11.5, color: '#15803d', marginTop: 1 }}>
+                        All {activeTenants.length > 0 ? activeTenants.length : 'active'} residents have verified government ID proofs
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={{ paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#ffffff', borderRadius: 8, borderWidth: 1, borderColor: '#86efac' }}
+                    onPress={() => setShowAllKycModal(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>View All ›</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
           }
           const displayKycTenants = pendingKycTenants;
           const currentKycTenant = displayKycTenants[kycCarouselIndex % displayKycTenants.length];
@@ -3043,6 +3155,123 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onUpdate={handleOpenTenantModal}
         />
 
+        {/* ─── 4A. ACTIVE MAINTENANCE COMPLAINTS / LOG ISSUE SECTION ─── */}
+        {(() => {
+          const activePropertyIssues = maintenanceIssues.filter((iss: any) => {
+            const matchesProp =
+              !iss.propertyId ||
+              !selectedPropId ||
+              iss.propertyId === selectedPropId ||
+              (selectedPropId === 'prop-pg-1' && iss.propertyId === 'staynest-pg-01');
+            return matchesProp && iss.status !== 'RESOLVED';
+          });
+
+          return (
+            <View style={styles.maintenanceSectionCard}>
+              <View style={styles.maintenanceHeaderRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <View style={[styles.maintHeaderIconBox, activePropertyIssues.length > 0 ? styles.maintIconBoxAlert : styles.maintIconBoxOk]}>
+                    <Text style={{ fontSize: 16 }}>{activePropertyIssues.length > 0 ? '🛠️' : '🛡️'}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.maintenanceSectionTitle}>
+                      {activePropertyIssues.length > 0
+                        ? `Maintenance Issues (${activePropertyIssues.length})`
+                        : 'Maintenance & Service Desk'}
+                    </Text>
+                    <Text style={styles.maintenanceSectionSub}>
+                      {activePropertyIssues.length > 0
+                        ? 'Active tickets reported by residents'
+                        : 'Instant QR issue reporting is active'}
+                    </Text>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.maintenanceLogBtn}
+                  onPress={() => setShowLogIssueModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.maintenanceLogBtnText}>+ Log Issue</Text>
+                </TouchableOpacity>
+              </View>
+
+              {activePropertyIssues.length === 0 ? (
+                <View style={styles.maintCleanCard}>
+                  <View style={styles.maintCleanDot} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.maintCleanTitle}>✓ All Systems Operational • No Issues Pending</Text>
+                    <Text style={styles.maintCleanSub}>
+                      0 active complaints reported across rooms and facilities. Residents can scan the QR code to submit any issue.
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.maintIssuesList}>
+                  {activePropertyIssues.slice(0, 3).map((iss: any) => {
+                    const isHigh = iss.priority === 'HIGH' || iss.priority === 'CRITICAL';
+                    return (
+                      <View key={iss.id} style={styles.maintIssueRow}>
+                        <View style={styles.maintIssueLeftCol}>
+                          <View style={styles.maintRoomBadge}>
+                            <Text style={styles.maintRoomBadgeText}>
+                              {isRentalMode ? 'Flat' : 'Room'} {iss.roomNumber || 'Common'}
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.maintPriorityBadge,
+                              isHigh ? styles.maintPriorityHigh : styles.maintPriorityNormal,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.maintPriorityText,
+                                isHigh ? styles.maintPriorityHighText : styles.maintPriorityNormalText,
+                              ]}
+                            >
+                              {iss.priority || 'NORMAL'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={{ flex: 1, marginHorizontal: 8 }}>
+                          <Text style={styles.maintIssueTitle} numberOfLines={1}>
+                            {iss.selectedOption || iss.issueCategory || 'Facility Ticket'}
+                          </Text>
+                          <Text style={styles.maintIssueDesc} numberOfLines={1}>
+                            {iss.description || `Reported in ${isRentalMode ? 'Flat' : 'Room'} ${iss.roomNumber}`}
+                          </Text>
+                        </View>
+
+                        <TouchableOpacity
+                          style={styles.maintResolveBtn}
+                          onPress={() => handleResolveIssue(iss.id)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={styles.maintResolveBtnText}>✓ Resolve</Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+
+                  {activePropertyIssues.length > 3 && (
+                    <TouchableOpacity
+                      style={styles.maintViewAllRow}
+                      onPress={() => setShowLogIssueModal(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.maintViewAllText}>
+                        View All {activePropertyIssues.length} Complaints ›
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+            </View>
+          );
+        })()}
+
         {/* ─── 4B. RECENT ACTIVITIES (LAST 5 ACTIVITIES FOR SELECTED PROPERTY) ─── */}
         {(() => {
           const recentActivities = buildRecentActivities({
@@ -3142,13 +3371,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {(() => {
           const currentProp = properties.find((p) => p.id === selectedPropId) || properties[0];
           const qrLink = `https://staynest.app/report?propertyId=${encodeURIComponent(currentProp?.id || 'prop-pg-1')}&propertyName=${encodeURIComponent(currentProp?.name || 'StayNest')}`;
-          const qrThumbUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrLink)}&margin=6`;
+          const qrThumbUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(qrLink)}&margin=8`;
 
           return (
             <View style={styles.qrStandeeCard}>
+              {/* Header */}
               <View style={styles.qrStandeeHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                  <Text style={{ fontSize: 20 }}>📲</Text>
+                  <View style={styles.qrHeaderIconSquircle}>
+                    <QrCodeIcon size={18} color="#ea580c" strokeWidth={2} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.qrStandeeTitle}>Building Maintenance QR Standee</Text>
                     <Text style={styles.qrStandeeSub}>Scan to Report Wi-Fi, Plumbing & Electrical Issues</Text>
@@ -3159,40 +3391,51 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </View>
               </View>
 
-              <View style={styles.qrStandeeBody}>
-                {/* QR Preview Thumbnail */}
+              {/* Large Centered QR Code */}
+              <View style={styles.qrBigCenterWrapper}>
                 <TouchableOpacity
-                  style={styles.qrThumbBox}
+                  style={styles.qrBigImageBox}
                   onPress={() => setShowComplaintQrModal(true)}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                 >
-                  <Image source={{ uri: qrThumbUrl }} style={styles.qrThumbImg} resizeMode="contain" />
-                  <Text style={styles.qrThumbTapLabel}>🔍 View & Print</Text>
-                </TouchableOpacity>
-
-                {/* Info & Action Buttons */}
-                <View style={styles.qrRightInfo}>
-                  <Text style={styles.qrInfoDescription}>
-                    Print & paste in corridors or lift. Residents scan to report room issues — tickets appear right here on your dashboard!
-                  </Text>
-
-                  <View style={styles.qrActionsRow}>
-                    <TouchableOpacity
-                      style={styles.qrPrintBtn}
-                      onPress={() => setShowComplaintQrModal(true)}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.qrPrintBtnText}>🖨️ Print Poster</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.qrTestBtn}
-                      onPress={() => setShowResidentReportModal(true)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.qrTestBtnText}>📝 Log Issue</Text>
-                    </TouchableOpacity>
+                  <Image source={{ uri: qrThumbUrl }} style={styles.qrBigImg} resizeMode="contain" />
+                  <View style={styles.qrZoomPill}>
+                    <Text style={styles.qrZoomPillText}>🔍 Tap to View & Print Full A4</Text>
                   </View>
+                </TouchableOpacity>
+              </View>
+
+              {/* Details & Actions Downside */}
+              <View style={styles.qrDetailsDownside}>
+                <Text style={styles.qrInfoDescriptionDown}>
+                  Print and paste this standee in corridors, elevator or dining area. Residents scan with their phone camera to report tickets directly to your dashboard.
+                </Text>
+
+                {/* Categories pill row */}
+                <View style={styles.qrCatChipsRow}>
+                  <View style={styles.qrCatChip}><Text style={styles.qrCatChipText}>⚡ Electrical</Text></View>
+                  <View style={styles.qrCatChip}><Text style={styles.qrCatChipText}>🚰 Plumbing</Text></View>
+                  <View style={styles.qrCatChip}><Text style={styles.qrCatChipText}>🌐 Wi-Fi</Text></View>
+                  <View style={styles.qrCatChip}><Text style={styles.qrCatChipText}>🧹 Cleaning</Text></View>
+                </View>
+
+                {/* Print Poster & Log Issue Buttons */}
+                <View style={styles.qrActionsRowDown}>
+                  <TouchableOpacity
+                    style={styles.qrPrintBtnLarge}
+                    onPress={() => setShowComplaintQrModal(true)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.qrPrintBtnLargeText}>🖨️ Print Poster</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.qrTestBtnLarge}
+                    onPress={() => setShowLogIssueModal(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.qrTestBtnLargeText}>📝 Log Issue</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             </View>
@@ -4547,7 +4790,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* ─── MODAL 10B: LOG MAINTENANCE ISSUE MODAL ─── */}
       <LogIssueModal
         visible={showLogIssueModal}
-        onClose={() => setShowLogIssueModal(false)}
+        onClose={() => {
+          setShowLogIssueModal(false);
+          loadMaintenanceIssues();
+        }}
         properties={properties}
         initialPropertyId={selectedPropId}
       />
@@ -4604,7 +4850,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* ─── MODAL 10H: RESIDENT ISSUE REPORT FORM ─── */}
       <ResidentIssueReportModal
         visible={showResidentReportModal}
-        onClose={() => setShowResidentReportModal(false)}
+        onClose={() => {
+          setShowResidentReportModal(false);
+          loadMaintenanceIssues();
+        }}
         property={properties.find((p) => p.id === selectedPropId) || properties[0]}
         onIssueReported={async (newIssue) => {
           await logActivity({
@@ -6796,6 +7045,173 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  // ─── Maintenance Complaints / Service Desk ───
+  maintenanceSectionCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 16,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+    shadowColor: '#ea580c',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  maintenanceHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  maintHeaderIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  maintIconBoxAlert: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  maintIconBoxOk: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+  },
+  maintenanceSectionTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  maintenanceSectionSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 1,
+  },
+  maintenanceLogBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  maintenanceLogBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#c2410c',
+  },
+  maintCleanCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 12,
+    padding: 12,
+  },
+  maintCleanDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#22c55e',
+  },
+  maintCleanTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  maintCleanSub: {
+    fontSize: 11,
+    color: '#15803d',
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  maintIssuesList: {
+    gap: 10,
+  },
+  maintIssueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  maintIssueLeftCol: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  maintRoomBadge: {
+    backgroundColor: '#e2e8f0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  maintRoomBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#334155',
+  },
+  maintPriorityBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  maintPriorityHigh: {
+    backgroundColor: '#fee2e2',
+  },
+  maintPriorityNormal: {
+    backgroundColor: '#fef3c7',
+  },
+  maintPriorityText: {
+    fontSize: 8.5,
+    fontWeight: '800',
+  },
+  maintPriorityHighText: {
+    color: '#b91c1c',
+  },
+  maintPriorityNormalText: {
+    color: '#b45309',
+  },
+  maintIssueTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  maintIssueDesc: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  maintResolveBtn: {
+    backgroundColor: '#059669',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  maintResolveBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  maintViewAllRow: {
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  maintViewAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ea580c',
+  },
+
   // ─── QR Standee Banner ───
   qrStandeeCard: {
     backgroundColor: '#ffffff',
@@ -6803,7 +7219,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 10,
     marginBottom: 20,
-    padding: 16,
+    padding: 18,
     borderWidth: 1.5,
     borderColor: '#fed7aa',
     shadowColor: '#ea580c',
@@ -6815,10 +7231,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 14,
+  },
+  qrHeaderIconSquircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    backgroundColor: '#fff7ed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#ffedd5',
   },
   qrStandeeTitle: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
     color: '#0f172a',
   },
@@ -6840,69 +7266,104 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#15803d',
   },
-  qrStandeeBody: {
-    flexDirection: 'row',
-    gap: 14,
-    alignItems: 'center',
-  },
-  qrThumbBox: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    padding: 8,
-    alignItems: 'center',
-  },
-  qrThumbImg: {
-    width: 88,
-    height: 88,
-  },
-  qrThumbTapLabel: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: '#ea580c',
-    marginTop: 4,
-  },
-  qrRightInfo: {
-    flex: 1,
-  },
-  qrInfoDescription: {
-    fontSize: 12,
-    color: '#475569',
-    lineHeight: 16,
-    marginBottom: 10,
-  },
-  qrActionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  qrPrintBtn: {
-    flex: 1.2,
-    backgroundColor: '#ea580c',
-    borderRadius: 8,
-    paddingVertical: 8,
+  qrBigCenterWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
+    marginVertical: 6,
   },
-  qrPrintBtnText: {
-    fontSize: 11.5,
+  qrBigImageBox: {
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: '#fed7aa',
+    borderRadius: 18,
+    padding: 14,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  qrBigImg: {
+    width: 175,
+    height: 175,
+  },
+  qrZoomPill: {
+    marginTop: 8,
+    backgroundColor: '#fff7ed',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  qrZoomPillText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#ea580c',
+  },
+  qrDetailsDownside: {
+    marginTop: 12,
+  },
+  qrInfoDescriptionDown: {
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 17,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  qrCatChipsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  qrCatChip: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  qrCatChipText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  qrActionsRowDown: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  qrPrintBtnLarge: {
+    flex: 1.2,
+    backgroundColor: '#ea580c',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#ea580c',
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  qrPrintBtnLargeText: {
+    fontSize: 13,
     fontWeight: '800',
     color: '#ffffff',
   },
-  qrTestBtn: {
+  qrTestBtnLarge: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-    paddingVertical: 8,
+    backgroundColor: '#0f172a',
+    borderRadius: 10,
+    paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  qrTestBtnText: {
-    fontSize: 11.5,
+  qrTestBtnLargeText: {
+    fontSize: 13,
     fontWeight: '700',
-    color: '#334155',
+    color: '#ffffff',
   },
   dueTenantCard: {
     backgroundColor: '#ffffff',

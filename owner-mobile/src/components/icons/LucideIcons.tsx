@@ -114,3 +114,10 @@ export const ScrollTextIcon: React.FC<LucideIconProps> = ({ size = 20, color = '
     <Path d="M15 12h-5" />
   </Svg>
 );
+
+export const SmartphoneIcon: React.FC<LucideIconProps> = ({ size = 20, color = '#1E293B', strokeWidth = 1.75 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <Rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+    <Path d="M12 18h.01" />
+  </Svg>
+);
