@@ -80,6 +80,9 @@ export interface Tenant {
   bedLabel?: string;
   monthlyRentPaise?: number;
   securityDepositPaise?: number;
+  expectedDepositPaise?: number;
+  depositPaidPaise?: number;
+  depositDuePaise?: number;
   checkIn?: string;
   checkOut?: string;
   stayStatus?: 'ACTIVE' | 'TERMINATED' | 'COMPLETED';

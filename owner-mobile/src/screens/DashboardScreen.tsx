@@ -1400,16 +1400,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  // Due members in front (sorted so residents with pending rent show first)
+  // Due members in front (sorted so residents with pending rent or deposit show first)
+  const isTenantPending = (t: Tenant) => {
+    const rentDue = t.rentStatus !== 'PAID' || (typeof t.outstandingPaise === 'number' && t.outstandingPaise > 0);
+    const depositDue = typeof (t as any).depositDuePaise === 'number' && (t as any).depositDuePaise > 0;
+    return rentDue || depositDue;
+  };
+
   const sortedActiveTenants = [...activeTenants].sort((a, b) => {
-    const aDue = a.rentStatus !== 'PAID' || (a.outstandingPaise && a.outstandingPaise > 0) ? 1 : 0;
-    const bDue = b.rentStatus !== 'PAID' || (b.outstandingPaise && b.outstandingPaise > 0) ? 1 : 0;
+    const aDue = isTenantPending(a) ? 1 : 0;
+    const bDue = isTenantPending(b) ? 1 : 0;
     if (aDue !== bDue) return bDue - aDue;
-    return (b.outstandingPaise || 0) - (a.outstandingPaise || 0);
+    const aTotalDue = (a.outstandingPaise || 0) + ((a as any).depositDuePaise || 0);
+    const bTotalDue = (b.outstandingPaise || 0) + ((b as any).depositDuePaise || 0);
+    return bTotalDue - aTotalDue;
   });
-  const dueTenantsCount = activeTenants.filter(
-    (t) => t.rentStatus !== 'PAID' || (t.outstandingPaise && t.outstandingPaise > 0)
-  ).length;
+  const dueTenantsCount = activeTenants.filter(isTenantPending).length;
 
   const currentPropertyObj = properties.find((p) => p.id === selectedPropId);
   const pendingEnquiries = enquiries.filter((e) => {
@@ -2178,9 +2184,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const currentMonthKey = new Date().toISOString().slice(0, 7);
   const dueTenants =
     selectedMonth === currentMonthKey
-      ? activeTenants.filter(
-          (t) => t.rentStatus !== 'PAID' || (typeof t.outstandingPaise === 'number' && t.outstandingPaise > 0)
-        )
+      ? activeTenants.filter(isTenantPending)
       : activeTenants.filter((t) => {
           const startedMonth = (t.checkIn || t.createdAt || '').slice(0, 7);
           const hasMonthInvoice = invoices.some(
@@ -2189,7 +2193,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               (i.billingMonth === selectedMonth || (i.dueDate && i.dueDate.startsWith(selectedMonth)))
           );
           if (!hasMonthInvoice && startedMonth !== selectedMonth) return false;
-          return t.rentStatus !== 'PAID' || (typeof t.outstandingPaise === 'number' && t.outstandingPaise > 0);
+          return isTenantPending(t);
         });
 
   const activePropertyName = properties.find((p) => p.id === selectedPropId)?.name || properties[0]?.name || t('home.addProperty');

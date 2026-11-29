@@ -506,24 +506,32 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
     }
 
     const cleanId = idProofNumber.replace(/\s+/g, '');
-    if (idProofType === 'AADHAAR') {
-      if (!cleanId) {
-        nextErrors.idProofNumber = '12-digit Aadhaar number is required for KYC';
-      } else {
+    if (cleanId) {
+      if (idProofType === 'AADHAAR') {
         const aadhaarCheck = validateVerhoeffAadhaar(cleanId);
         if (!aadhaarCheck.isValid) {
           nextErrors.idProofNumber = aadhaarCheck.message || 'Invalid 12-digit UIDAI Aadhaar number';
         }
-      }
-    } else if (idProofType === 'PAN') {
-      if (!cleanId) {
-        nextErrors.idProofNumber = '10-character PAN number is required';
-      } else if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanId)) {
-        nextErrors.idProofNumber = 'Enter valid PAN format (e.g. ABCDE1234F)';
+      } else if (idProofType === 'PAN') {
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i.test(cleanId)) {
+          nextErrors.idProofNumber = 'Enter valid PAN format (e.g. ABCDE1234F)';
+        }
       }
     }
 
-    if (availableBeds.length > 0 && !selectedBedId) {
+    if (availableBeds.length === 0) {
+      nextErrors.bedSelection = isSelectedAddRentalMode
+        ? 'All flats in this property are 100% occupied. Cannot onboard a new resident.'
+        : 'All rooms & beds in this property are 100% full. Cannot onboard a new resident.';
+      Alert.alert(
+        'All Units Occupied',
+        isSelectedAddRentalMode
+          ? 'All flats/units in this property are currently full. Please free up a flat or add more floors under Properties before onboarding.'
+          : 'All rooms and beds in this property are currently full. Please free up a bed or add more rooms under Properties before onboarding.'
+      );
+      setFormErrors(nextErrors);
+      return;
+    } else if (!selectedBedId) {
       nextErrors.bedSelection = isSelectedAddRentalMode
         ? 'Please select an available flat / unit'
         : 'Please select an available bed';
@@ -695,6 +703,10 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
       const isAddRental = selectedAddProp?.propertyType === 'RENTAL_BUILDING';
       const targetRoomObj = propRooms.find((r) => r.id === targetRoomId);
 
+      const expDeposit = fixedDepositAmount || 0;
+      const depPaid = payingDepositCheck;
+      const depDue = Math.max(0, expDeposit - depPaid);
+
       const newTenantRecord: Tenant = {
         id: createdTenantId,
         fullName: fullName.trim(),
@@ -708,13 +720,17 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
         propertyId: selectedPropId,
         propertyName: selectedAddProp?.name || 'StayNest PG',
         roomId: targetRoomId,
-        roomNumber: targetRoomObj?.roomNumber || '101',
-        bedId: selectedBedId || `unit-${targetRoomId}`,
+        roomNumber: targetRoomObj?.roomNumber || '',
+        bedId: selectedBedId || (targetRoomId ? `unit-${targetRoomId}` : ''),
         bedLabel: isAddRental
           ? 'Unit'
           : propRooms.flatMap((r) => r.beds || []).find((b) => b.id === selectedBedId)?.bedLabel || 'Bed 1',
         monthlyRentPaise: fixedRent * 100,
         outstandingPaise: rentDue * 100,
+        expectedDepositPaise: expDeposit * 100,
+        securityDepositPaise: expDeposit * 100,
+        depositPaidPaise: depPaid * 100,
+        depositDuePaise: depDue * 100,
         rentStatus: rentDue === 0 ? 'PAID' : payingNow > 0 ? 'PARTIALLY_PAID' : 'DUE',
         active: true,
         stayStatus: 'ACTIVE',
@@ -1015,7 +1031,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
           >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
               <Text style={[styles.fieldLabel, formErrors.idProofNumber && { color: '#dc2626' }]}>
-                {idProofType === 'AADHAAR' ? 'AADHAAR NUMBER (12 DIGITS) *' : 'PAN CARD NUMBER (10 CHARS) *'}
+                {idProofType === 'AADHAAR' ? 'AADHAAR NUMBER (12 DIGITS) (Optional)' : 'PAN CARD NUMBER (10 CHARS) (Optional)'}
               </Text>
               {(() => {
                 const clean = idProofNumber.replace(/\s+/g, '');

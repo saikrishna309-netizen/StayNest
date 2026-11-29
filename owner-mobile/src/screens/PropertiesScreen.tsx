@@ -2062,7 +2062,12 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   // Strict 1-to-1 Bed to Tenant map (1 tenant can never appear on 2 beds)
   const bedOccupantMap = React.useMemo(() => {
     const map = new Map<string, Tenant>();
-    const activeList = tenants.filter((t) => t.active !== false && t.stayStatus !== 'TERMINATED');
+    const activeList = tenants.filter(
+      (t) =>
+        t.active !== false &&
+        t.stayStatus !== 'TERMINATED' &&
+        (!t.propertyId || !activeProperty?.id || t.propertyId === activeProperty.id)
+    );
     const assignedTenantIds = new Set<string>();
 
     // Pass 1: Exact bed.id match
@@ -2078,7 +2083,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       });
     });
 
-    // Pass 2: Fallback by roomNumber + bedLabel only for unassigned tenants
+    // Pass 2: Fallback by roomNumber + bedLabel only for unassigned tenants in this property
     displayFloors.forEach((fl) => {
       fl.rooms.forEach((rm) => {
         rm.beds.forEach((b, idx) => {
@@ -2086,7 +2091,11 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           const bNum = (b.bedLabel || '').replace(/[^0-9]/g, '') || String(idx + 1);
           const match = activeList.find((t) => {
             if (assignedTenantIds.has(t.id)) return false;
-            if (!t.roomNumber || t.roomNumber !== rm.roomNumber) return false;
+            if (!t.roomNumber || t.roomNumber.trim().toLowerCase() !== rm.roomNumber.trim().toLowerCase()) return false;
+            // In rental building, unit/flat has 1 resident so match directly by unit/roomNumber
+            if (b.bedLabel === 'Unit' || t.bedLabel === 'Unit' || isRentalMode) {
+              return true;
+            }
             const tNum = (t.bedLabel || '').replace(/[^0-9]/g, '');
             return (
               t.bedLabel === b.bedLabel ||
@@ -2102,7 +2111,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     });
 
     return map;
-  }, [displayFloors, tenants]);
+  }, [displayFloors, tenants, activeProperty?.id, isRentalMode]);
 
   // --- Dynamic Summary Calculations ---
   const totalFloors = displayFloors.length;
@@ -3475,22 +3484,28 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                         const roomOccupants: Tenant[] = [];
                         let firstVacantBed: BedConfig | null = null;
 
+                        const firstBedId = room.beds && room.beds.length > 0 ? room.beds[0].id : null;
                         const occ =
                           bedOccupantMap.get(room.id) ||
+                          (firstBedId ? bedOccupantMap.get(firstBedId) : null) ||
                           tenants.find(
                             (t) =>
                               t.active !== false &&
                               t.stayStatus !== 'TERMINATED' &&
-                              (t.roomId === room.id || t.roomNumber === room.roomNumber)
+                              (!t.propertyId || !activeProperty?.id || t.propertyId === activeProperty.id) &&
+                              (t.roomId === room.id || (firstBedId && t.bedId === firstBedId) || (t.roomNumber && t.roomNumber.trim().toLowerCase() === room.roomNumber.trim().toLowerCase()))
                           );
                         if (occ) roomOccupants.push(occ);
 
                         const occupiedCount = roomOccupants.length;
                         const isOccupiedUnit = occupiedCount > 0;
                         const configLabel = room.sharingType || '1BHK';
-                        const tenantFirstName = roomOccupants[0]?.fullName
-                          ? roomOccupants[0].fullName.split(' ')[0]
-                          : room.roomNumber;
+                        const tenantDisplayName = roomOccupants[0]?.fullName || '';
+
+                        const cleanRoomNum = (room.roomNumber || '').trim();
+                        const flatDisplayName = /^(flat|unit|apt|apartment)\b/i.test(cleanRoomNum)
+                          ? cleanRoomNum
+                          : `Flat ${cleanRoomNum || '101'}`;
 
                         return (
                           <TouchableOpacity
@@ -3530,14 +3545,14 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
 
                             {/* Unit Title */}
                             <Text style={styles.gridUnitTitle} numberOfLines={1}>
-                              Flat {room.roomNumber}
+                              {flatDisplayName}
                             </Text>
 
-                            {/* Tenant First Name (if occupied) + Config Pill */}
+                            {/* Tenant Name (if occupied) + Config Pill */}
                             <View style={styles.gridUnitMetaRow}>
-                              {isOccupiedUnit ? (
+                              {isOccupiedUnit && tenantDisplayName ? (
                                 <Text style={styles.gridUnitSubText} numberOfLines={1}>
-                                  {tenantFirstName}
+                                  👤 {tenantDisplayName}
                                 </Text>
                               ) : null}
                               <View

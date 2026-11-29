@@ -23,7 +23,7 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
       {/* Section Header */}
       <View style={styles.headerRow}>
         <View style={styles.titleCluster}>
-          <Text style={styles.title}>Rent Due</Text>
+          <Text style={styles.title}>Pending Dues</Text>
           <View style={styles.countBadge}>
             <Text style={styles.countBadgeText}>{dueTenants.length}</Text>
           </View>
@@ -37,21 +37,26 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
       {dueTenants.length === 0 ? (
         <View style={styles.allClearCard}>
           <Text style={{ fontSize: 28, marginBottom: 6 }}>🎉</Text>
-          <Text style={styles.allClearTitle}>No Rent Due Pending</Text>
-          <Text style={styles.allClearSub}>All active residents have cleared their payments!</Text>
+          <Text style={styles.allClearTitle}>No Dues Pending</Text>
+          <Text style={styles.allClearSub}>All active residents have cleared their rent and deposits!</Text>
         </View>
       ) : (
         <View style={styles.listCol}>
           {dueTenants.map((t) => {
             const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
-            const dueAmount =
+            const dueRent =
               typeof t.outstandingPaise === 'number'
                 ? Math.round(t.outstandingPaise / 100)
                 : t.rentStatus === 'PAID'
                   ? 0
                   : totalRent;
-            const paidAmount = Math.max(0, totalRent - dueAmount);
-            const isPartial = dueAmount > 0 && paidAmount > 0;
+            const depositDue =
+              typeof t.depositDuePaise === 'number'
+                ? Math.round(t.depositDuePaise / 100)
+                : 0;
+            const totalDue = dueRent + depositDue;
+            const paidAmount = Math.max(0, totalRent - dueRent);
+            const isPartial = dueRent > 0 && paidAmount > 0;
 
             const rawDate = t.checkIn || t.rentDueDate || t.createdAt;
             const dueDateLabel = rawDate
@@ -64,23 +69,36 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
 
             return (
               <View key={t.id} style={styles.tenantCard}>
-                {/* Top Row: Name + Room/Paid left, Date + PARTIAL badge right */}
+                {/* Top Row: Name + Room/Paid left, Date + Due status badge right */}
                 <View style={styles.topRow}>
                   <View style={{ flex: 1, paddingRight: 10 }}>
                     <Text style={styles.tenantName} numberOfLines={1}>
                       {t.fullName}
                     </Text>
                     <Text style={styles.tenantSub} numberOfLines={1}>
-                      Room no. - {t.roomNumber || '205'}
+                      {t.roomNumber ? `Room/Flat - ${t.roomNumber}` : 'Room assigned'}
                       {isPartial ? ` • Paid ₹${paidAmount.toLocaleString('en-IN')}` : ''}
+                      {depositDue > 0 ? ` • Deposit Due ₹${depositDue.toLocaleString('en-IN')}` : ''}
                     </Text>
                   </View>
 
                   <View style={styles.dateBadgeCol}>
                     <Text style={styles.dueDate}>{dueDateLabel}</Text>
-                    {isPartial && (
+                    {depositDue > 0 && dueRent > 0 ? (
+                      <View style={[styles.partialBadge, { backgroundColor: '#fee2e2', borderColor: '#fca5a5' }]}>
+                        <Text style={[styles.partialBadgeText, { color: '#dc2626' }]}>RENT & DEPOSIT DUE</Text>
+                      </View>
+                    ) : depositDue > 0 ? (
+                      <View style={[styles.partialBadge, { backgroundColor: '#fef3c7', borderColor: '#fde68a' }]}>
+                        <Text style={[styles.partialBadgeText, { color: '#d97706' }]}>DEPOSIT DUE</Text>
+                      </View>
+                    ) : isPartial ? (
                       <View style={styles.partialBadge}>
-                        <Text style={styles.partialBadgeText}>PARTIAL</Text>
+                        <Text style={styles.partialBadgeText}>PARTIAL RENT</Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.partialBadge, { backgroundColor: '#fff7ed', borderColor: '#fed7aa' }]}>
+                        <Text style={[styles.partialBadgeText, { color: '#ea580c' }]}>RENT DUE</Text>
                       </View>
                     )}
                   </View>
@@ -88,10 +106,22 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
 
                 {/* Bottom Row: Orange Due Amount + Action Cluster */}
                 <View style={styles.bottomRow}>
-                  <Text style={styles.dueAmountText} numberOfLines={1}>
-                    ₹{dueAmount.toLocaleString('en-IN')}{' '}
-                    <Text style={styles.dueWord}>Due</Text>
-                  </Text>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.dueAmountText} numberOfLines={1}>
+                      ₹{totalDue.toLocaleString('en-IN')}{' '}
+                      <Text style={styles.dueWord}>Due</Text>
+                    </Text>
+                    {depositDue > 0 && dueRent > 0 && (
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c', marginTop: 2 }}>
+                        (₹{dueRent} Rent + ₹{depositDue} Deposit)
+                      </Text>
+                    )}
+                    {depositDue > 0 && dueRent === 0 && (
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c', marginTop: 2 }}>
+                        Security Deposit Pending
+                      </Text>
+                    )}
+                  </View>
 
                   <View style={styles.actionsRow}>
                     {/* Circular Frosted WhatsApp */}
