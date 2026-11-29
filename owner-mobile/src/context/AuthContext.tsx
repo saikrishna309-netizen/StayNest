@@ -277,26 +277,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       '@staynest_owner_payout',
       '@staynest_owner_subscription_v2',
       '@staynest_owner_custom_profile',
+      '@staynest_swr_properties',
+      '@staynest_swr_tenants',
+      '@staynest_swr_invoices',
+      '@staynest_swr_expenses',
+      '@staynest_fixed_bills',
+      '@staynest_custom_expenses',
     ];
     keys.forEach((k) => {
       safeStorage.removeItem(k).catch(() => {});
     });
     if (typeof window !== 'undefined' && window.localStorage) {
-      [
-        'staynest_custom_properties',
-        'staynest_active_property_id',
-        'staynest_owner_subscription_v2',
-      ].forEach((k) => {
-        try {
-          window.localStorage.removeItem(k);
-        } catch {}
-      });
+      try {
+        const toRemove: string[] = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (
+            key &&
+            (key.startsWith('staynest_') || key.startsWith('@staynest_')) &&
+            key !== '@staynest_owner_token' &&
+            key !== '@staynest_owner_user'
+          ) {
+            toRemove.push(key);
+          }
+        }
+        toRemove.forEach((k) => window.localStorage.removeItem(k));
+      } catch {}
     }
   };
 
   const logout = () => {
+    clearAccountScopedCaches();
     safeStorage.removeItem('@staynest_owner_token').catch(() => {});
     safeStorage.removeItem('@staynest_owner_user').catch(() => {});
+    safeStorage.removeItem('@staynest_last_login_phone').catch(() => {});
     fastDataCache.invalidateAll();
     setAuthToken(null);
     setToken(null);

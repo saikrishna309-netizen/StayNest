@@ -1003,8 +1003,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           customP = JSON.parse(window.localStorage.getItem('staynest_custom_properties') || '[]');
         }
         if (Array.isArray(customP) && customP.length > 0) {
+          const currentOwnerId = user?.id;
           const seenIds = new Set(combinedProps.map((p) => p.id));
-          const uniqueCustom = customP.filter((p: any) => !seenIds.has(p.id));
+          const uniqueCustom = customP.filter(
+            (p: any) => p?.id && !seenIds.has(p.id) && (!p.ownerId || !currentOwnerId || p.ownerId === currentOwnerId)
+          );
           combinedProps = [...combinedProps, ...uniqueCustom];
         }
       } catch {}
@@ -1029,15 +1032,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
       let loadedTenants = tRes || [];
 
-      // Merge local custom onboarded tenants from safeStorage so they never disappear
+      // Merge local custom onboarded tenants only if they belong to this owner
       try {
         const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
         if (storedCustomStr) {
+          const currentOwnerId = user?.id;
           const customList: Tenant[] = JSON.parse(storedCustomStr);
-          const cIds = new Set(customList.map(c => c.id));
+          const cIds = new Set(loadedTenants.map((lt) => lt.id));
+          const validCustom = customList.filter(
+            (c) => c?.id && !cIds.has(c.id) && (!c.ownerId || !currentOwnerId || c.ownerId === currentOwnerId)
+          );
           loadedTenants = [
-            ...customList,
-            ...loadedTenants.filter(lt => !cIds.has(lt.id)),
+            ...validCustom,
+            ...loadedTenants,
           ];
         }
       } catch {}

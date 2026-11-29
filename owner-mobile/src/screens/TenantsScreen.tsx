@@ -103,12 +103,16 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   };
 
-  // Search & Filter state
+  // Search & Filter state - Default to ACTIVE tenants only as requested
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DUE' | 'ACTIVE' | 'VACATED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DUE' | 'ACTIVE' | 'VACATED'>('ACTIVE');
   const [propertyFilter, setPropertyFilter] = useState<string>(() => {
     if (selectedPropertyId) return selectedPropertyId;
-    return 'ALL';
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const saved = window.localStorage.getItem('staynest_active_property_id');
+      if (saved) return saved;
+    }
+    return '';
   });
 
   useEffect(() => {
@@ -1369,14 +1373,20 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   });
 
-  // Scoped to selected property (matches Dashboard & Room Management 1:1) or ALL
+  // Strictly scoped to the currently selected property so other properties' tenants never show
+  const activeScopedPropId =
+    (propertyFilter && propertyFilter !== 'ALL' ? propertyFilter : '') ||
+    selectedPropertyId ||
+    (typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem('staynest_active_property_id') : '') ||
+    properties[0]?.id ||
+    '';
+
   const propertyScopedTenants = tenants.filter((t) => {
-    if (propertyFilter === 'ALL') return true;
-    if (t.propertyId === propertyFilter) return true;
-    if (!t.propertyId && (properties.length <= 1 || propertyFilter === properties[0]?.id || !properties.some((p) => p.id === propertyFilter))) {
-      return true;
+    if (propertyFilter === 'ALL' && properties.length > 1) return true;
+    if (activeScopedPropId) {
+      return t.propertyId === activeScopedPropId;
     }
-    return false;
+    return true;
   });
 
   // Filtered tenants list
