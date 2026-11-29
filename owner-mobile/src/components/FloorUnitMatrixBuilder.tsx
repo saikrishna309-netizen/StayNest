@@ -13,6 +13,7 @@ export interface MatrixUnit {
   unit_number: string;
   unit_type: string;
   monthly_rent: number;
+  deposit?: number;
   maintenance: number;
   sharing_capacity: number;
 }
@@ -27,6 +28,7 @@ interface FloorUnitMatrixBuilderProps {
   propertyMode: 'PG' | 'RENTAL';
   floors: MatrixFloor[];
   defaultMaintenance: number;
+  defaultDeposit?: number;
   onChangeFloors: (floors: MatrixFloor[]) => void;
   onBackStep: () => void;
   onSubmit: () => void;
@@ -52,26 +54,28 @@ const PG_UNIT_TYPES = [
 export const getInitialMatrixFloors = (
   propertyMode: 'PG' | 'RENTAL',
   defaultRent: number,
-  defaultMaintenance: number
+  defaultMaintenance: number,
+  defaultDeposit: number = 0
 ): MatrixFloor[] => {
   const initialRent = defaultRent > 0 ? defaultRent : 0;
+  const initialDep = defaultDeposit > 0 ? defaultDeposit : initialRent;
   if (propertyMode === 'RENTAL') {
     return [
       {
         floor_number: 1,
         label: 'Floor 1',
         units: [
-          { id: 'u-1-1', unit_number: '101', unit_type: '1BHK', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 1 },
-          { id: 'u-1-2', unit_number: '102', unit_type: '2BHK', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 1 },
-          { id: 'u-1-3', unit_number: '103', unit_type: '2BHK', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 1 },
+          { id: 'u-1-1', unit_number: '101', unit_type: '1BHK', monthly_rent: initialRent || 12000, deposit: initialDep || 12000, maintenance: defaultMaintenance, sharing_capacity: 1 },
+          { id: 'u-1-2', unit_number: '102', unit_type: '2BHK', monthly_rent: initialRent || 18000, deposit: initialDep || 18000, maintenance: defaultMaintenance, sharing_capacity: 1 },
+          { id: 'u-1-3', unit_number: '103', unit_type: '2BHK', monthly_rent: initialRent || 18000, deposit: initialDep || 18000, maintenance: defaultMaintenance, sharing_capacity: 1 },
         ],
       },
       {
         floor_number: 2,
         label: 'Floor 2',
         units: [
-          { id: 'u-2-1', unit_number: '201', unit_type: '2BHK', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 1 },
-          { id: 'u-2-2', unit_number: '202', unit_type: '3BHK', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 1 },
+          { id: 'u-2-1', unit_number: '201', unit_type: '2BHK', monthly_rent: initialRent || 18000, deposit: initialDep || 18000, maintenance: defaultMaintenance, sharing_capacity: 1 },
+          { id: 'u-2-2', unit_number: '202', unit_type: '3BHK', monthly_rent: initialRent || 24000, deposit: initialDep || 24000, maintenance: defaultMaintenance, sharing_capacity: 1 },
         ],
       },
     ];
@@ -82,16 +86,16 @@ export const getInitialMatrixFloors = (
       floor_number: 1,
       label: 'Floor 1',
       units: [
-        { id: 'u-1-1', unit_number: '101', unit_type: '2-Share', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 2 },
-        { id: 'u-1-2', unit_number: '102', unit_type: '3-Share', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 3 },
+        { id: 'u-1-1', unit_number: '101', unit_type: '2-Share', monthly_rent: initialRent || 9500, deposit: initialDep || 9500, maintenance: defaultMaintenance, sharing_capacity: 2 },
+        { id: 'u-1-2', unit_number: '102', unit_type: '3-Share', monthly_rent: initialRent || 8000, deposit: initialDep || 8000, maintenance: defaultMaintenance, sharing_capacity: 3 },
       ],
     },
     {
       floor_number: 2,
       label: 'Floor 2',
       units: [
-        { id: 'u-2-1', unit_number: '201', unit_type: '2-Share', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 2 },
-        { id: 'u-2-2', unit_number: '202', unit_type: '3-Share', monthly_rent: initialRent, maintenance: defaultMaintenance, sharing_capacity: 3 },
+        { id: 'u-2-1', unit_number: '201', unit_type: '2-Share', monthly_rent: initialRent || 9500, deposit: initialDep || 9500, maintenance: defaultMaintenance, sharing_capacity: 2 },
+        { id: 'u-2-2', unit_number: '202', unit_type: '3-Share', monthly_rent: initialRent || 8000, deposit: initialDep || 8000, maintenance: defaultMaintenance, sharing_capacity: 3 },
       ],
     },
   ];
@@ -101,6 +105,7 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
   propertyMode,
   floors,
   defaultMaintenance,
+  defaultDeposit = 0,
   onChangeFloors,
   onBackStep,
   onSubmit,
@@ -130,18 +135,38 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
     return typeOptions.find((o) => o.type === unitType) || typeOptions[0];
   };
 
+  // Reuse already-entered rent & deposit for the same flat/room type (e.g. if 1BHK is set to 12000, another 1BHK gets 12000)
+  const getKnownValuesForType = (unitType: string, fallbackRent: number) => {
+    for (const f of floors) {
+      for (const u of f.units) {
+        if (u.unit_type === unitType && u.monthly_rent > 0) {
+          return {
+            rent: u.monthly_rent,
+            deposit: u.deposit ?? (defaultDeposit > 0 ? defaultDeposit : u.monthly_rent),
+          };
+        }
+      }
+    }
+    return {
+      rent: fallbackRent,
+      deposit: defaultDeposit > 0 ? defaultDeposit : fallbackRent,
+    };
+  };
+
   const handleAddUnitToFloor = (floorIdx: number) => {
     const targetFloor = floors[floorIdx];
     const nextIdx = targetFloor.units.length + 1;
     const prefix = targetFloor.floor_number;
     const nextNum = `${prefix}${nextIdx < 10 ? '0' + nextIdx : nextIdx}`;
-    const defaultOpt = propertyMode === 'RENTAL' ? typeOptions[1] : typeOptions[1];
+    const defaultOpt = typeOptions[1];
+    const known = getKnownValuesForType(defaultOpt.type, defaultOpt.defaultRent);
 
     const newUnit: MatrixUnit = {
       id: `u-${prefix}-${Date.now()}-${nextIdx}`,
       unit_number: nextNum,
       unit_type: defaultOpt.type,
-      monthly_rent: defaultOpt.defaultRent,
+      monthly_rent: known.rent,
+      deposit: known.deposit,
       maintenance: defaultMaintenance,
       sharing_capacity: defaultOpt.capacity,
     };
@@ -176,6 +201,7 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
   const handleAddFloor = () => {
     const nextFloorNum = floors.length + 1;
     const defaultOpt = typeOptions[1];
+    const known = getKnownValuesForType(defaultOpt.type, defaultOpt.defaultRent);
     const newFloor: MatrixFloor = {
       floor_number: nextFloorNum,
       label: `Floor ${nextFloorNum}`,
@@ -184,7 +210,8 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
           id: `u-${nextFloorNum}-${Date.now()}-1`,
           unit_number: `${nextFloorNum}01`,
           unit_type: defaultOpt.type,
-          monthly_rent: defaultOpt.defaultRent,
+          monthly_rent: known.rent,
+          deposit: known.deposit,
           maintenance: defaultMaintenance,
           sharing_capacity: defaultOpt.capacity,
         },
@@ -305,16 +332,31 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                           </Text>
                         </TouchableOpacity>
 
-                        {/* 3. Monthly Rent Input */}
+                        {/* 3. Monthly Rent & Deposit Inputs */}
                         <View style={styles.rentInputWrap}>
                           <Text style={styles.rentRupeePrefix}>₹</Text>
                           <TextInput
                             style={styles.rentInput}
                             value={String(unit.monthly_rent)}
                             keyboardType="numeric"
+                            placeholder="Rent"
                             onChangeText={(val) => {
                               const num = parseInt(val.replace(/\D/g, '') || '0', 10);
                               handleUpdateUnit(fIdx, unit.id, { monthly_rent: num });
+                            }}
+                          />
+                        </View>
+
+                        <View style={[styles.rentInputWrap, { minWidth: 68, maxWidth: 82 }]}>
+                          <Text style={[styles.rentRupeePrefix, { fontSize: 10, color: '#64748b' }]}>Dep</Text>
+                          <TextInput
+                            style={styles.rentInput}
+                            value={String(unit.deposit ?? (defaultDeposit > 0 ? defaultDeposit : unit.monthly_rent))}
+                            keyboardType="numeric"
+                            placeholder="Dep"
+                            onChangeText={(val) => {
+                              const num = parseInt(val.replace(/\D/g, '') || '0', 10);
+                              handleUpdateUnit(fIdx, unit.id, { deposit: num });
                             }}
                           />
                         </View>
@@ -340,9 +382,11 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                                 unit.unit_type === opt.type && styles.inlineTypeOptionActive,
                               ]}
                               onPress={() => {
+                                const known = getKnownValuesForType(opt.type, opt.defaultRent);
                                 handleUpdateUnit(fIdx, unit.id, {
                                   unit_type: opt.type,
-                                  monthly_rent: opt.defaultRent,
+                                  monthly_rent: known.rent,
+                                  deposit: known.deposit,
                                   sharing_capacity: opt.capacity,
                                 });
                                 setActiveTypePicker(null);

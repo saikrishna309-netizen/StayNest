@@ -54,7 +54,11 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
               typeof t.depositDuePaise === 'number'
                 ? Math.round(t.depositDuePaise / 100)
                 : 0;
-            const totalDue = dueRent + depositDue;
+            const electricityDue =
+              typeof t.electricityDuePaise === 'number'
+                ? Math.max(0, Math.round(t.electricityDuePaise / 100))
+                : 0;
+            const totalDue = dueRent + depositDue + electricityDue;
             const paidAmount = Math.max(0, totalRent - dueRent);
             const isPartial = dueRent > 0 && paidAmount > 0;
 
@@ -75,10 +79,11 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
                     <Text style={styles.tenantName} numberOfLines={1}>
                       {t.fullName}
                     </Text>
-                    <Text style={styles.tenantSub} numberOfLines={1}>
+                    <Text style={styles.tenantSub} numberOfLines={2}>
                       {t.roomNumber ? `Room/Flat - ${t.roomNumber}` : 'Room assigned'}
                       {isPartial ? ` • Paid ₹${paidAmount.toLocaleString('en-IN')}` : ''}
                       {depositDue > 0 ? ` • Deposit Due ₹${depositDue.toLocaleString('en-IN')}` : ''}
+                      {electricityDue > 0 ? ` • ⚡ Elec Due ₹${electricityDue.toLocaleString('en-IN')}` : ''}
                     </Text>
                   </View>
 

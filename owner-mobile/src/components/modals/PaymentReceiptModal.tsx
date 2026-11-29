@@ -10,6 +10,8 @@ import {
 import { PaymentReceiptData } from '../../types';
 import {
   shareReceiptViaWhatsApp,
+  shareReceiptPdfViaWhatsApp,
+  downloadReceiptPdf,
   formatCurrency,
   buildReceiptWhatsAppMessage,
 } from '../../services/receiptService';
@@ -113,14 +115,38 @@ export const PaymentReceiptModal: React.FC<PaymentReceiptModalProps> = ({
 
           {/* Buttons */}
           <TouchableOpacity
+            style={[styles.whatsAppBtn, { backgroundColor: '#0F172A', marginBottom: 8 }]}
+            onPress={() => downloadReceiptPdf(receiptData)}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.whatsAppBtnText}>📄 Download / Save Receipt PDF</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={styles.whatsAppBtn}
-            onPress={handleShareWhatsApp}
+            onPress={async () => {
+              setSharing(true);
+              try {
+                await shareReceiptPdfViaWhatsApp(receiptData.tenantPhone, receiptData);
+              } finally {
+                setSharing(false);
+              }
+            }}
             activeOpacity={0.85}
             disabled={sharing}
           >
             <Text style={styles.whatsAppBtnText}>
-              {sharing ? 'Opening WhatsApp...' : '📲 Send Receipt on WhatsApp'}
+              {sharing ? 'Preparing PDF & WhatsApp...' : '📲 Save PDF & Share on WhatsApp'}
             </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.doneBtn, { marginBottom: 4 }]}
+            onPress={handleShareWhatsApp}
+            activeOpacity={0.7}
+            disabled={sharing}
+          >
+            <Text style={[styles.doneBtnText, { color: '#16A34A' }]}>Send Quick Text Summary</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.doneBtn} onPress={onClose} activeOpacity={0.7}>

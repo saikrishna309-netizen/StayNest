@@ -6,6 +6,7 @@
 
 import { Tenant, Room, RentInvoice, Expense } from '../types';
 import { FloorItem } from './propertyDataService';
+import { MonthlyBillRecord } from './monthlyBillService';
 
 export interface FixedMonthlyBill {
   id: string;
@@ -145,7 +146,8 @@ export const computeOccupancyMetrics = (
 export const computeCollectionMetrics = (
   tenants: Tenant[],
   selectedMonth?: string,
-  invoices?: RentInvoice[]
+  invoices?: RentInvoice[],
+  monthlyBills?: MonthlyBillRecord[]
 ): CollectionMetrics => {
   const currentMonthKey = new Date().toISOString().slice(0, 7);
   const activeTenants = tenants.filter(
@@ -164,8 +166,31 @@ export const computeCollectionMetrics = (
         ? invoices
         : [];
 
-  // For non-current months: strictly use that month's invoices (if nothing was added, return 0)
-  if (selectedMonth && selectedMonth !== currentMonthKey) {
+  const isFutureMonth = Boolean(selectedMonth && selectedMonth > currentMonthKey);
+  const isPastMonth = Boolean(selectedMonth && selectedMonth < currentMonthKey);
+
+  // For past months: strictly use that month's bills/invoices or tenants who checked in that month
+  if (isPastMonth && selectedMonth) {
+    const monthBills = Array.isArray(monthlyBills)
+      ? monthlyBills.filter((b) => b.billingMonth === selectedMonth)
+      : [];
+    if (monthBills.length > 0) {
+      const expectedRent = monthBills.reduce((sum, b) => sum + (b.totalPayable || b.baseRent || 0), 0);
+      const collectedRent = monthBills.reduce((sum, b) => sum + (b.paidAmount || 0), 0);
+      const pendingDue = Math.max(0, expectedRent - collectedRent);
+      const collectionRate =
+        expectedRent === 0 ? 0 : Math.min(100, Math.max(0, Math.round((collectedRent / expectedRent) * 100)));
+      const rentDueCount = monthBills.filter((b) => (b.totalPayable || 0) > (b.paidAmount || 0)).length;
+      return {
+        expectedRent,
+        collectedRent,
+        pendingDue,
+        collectionRate,
+        rentDueCount,
+        activeTenantsCount: activeTenants.length,
+      };
+    }
+
     if (monthInvoices.length > 0) {
       const expectedRent = Math.round(
         monthInvoices.reduce((sum, i) => sum + (i.totalAmountPaise || 0), 0) / 100
@@ -192,7 +217,6 @@ export const computeCollectionMetrics = (
       };
     }
 
-    // No invoices for this non-current month -> check if any tenant specifically checked in that exact month
     const checkedInThatMonth = activeTenants.filter(
       (t) => (t.checkIn || t.createdAt || '').slice(0, 7) === selectedMonth
     );
@@ -246,19 +270,63 @@ export const computeCollectionMetrics = (
   let rentDueCount = 0;
 
   scopedTenants.forEach((t) => {
-    const rent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 0;
-    const due =
+    const billForMonth =
+      selectedMonth && Array.isArray(monthlyBills)
+        ? monthlyBills.find((b) => b.tenancyId === t.id && b.billingMonth === selectedMonth)
+        : undefined;
+
+    if (billForMonth) {
+      const total = billForMonth.totalPayable || billForMonth.baseRent || 0;
+      const paid = Math.max(0, billForMonth.paidAmount || 0);
+      const due = Math.max(0, total - paid);
+      expectedRent += total;
+      collectedRent += paid;
+      pendingDue += due;
+      if (due > 0) rentDueCount += 1;
+      return;
+    }
+
+    const baseRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 0;
+
+    // For future months without a recorded bill/invoice yet, tenant starts unpaid (0 paid, full rent due)
+    if (isFutureMonth && selectedMonth) {
+      const invForTenant = monthInvoices.find((i) => (i as any).tenantId === t.id);
+      if (invForTenant) {
+        const total = Math.round((invForTenant.totalAmountPaise || 0) / 100) || baseRent;
+        const paid = Math.round((invForTenant.paidAmountPaise || 0) / 100);
+        const due = Math.max(0, total - paid);
+        expectedRent += total;
+        collectedRent += paid;
+        pendingDue += due;
+        if (due > 0) rentDueCount += 1;
+      } else {
+        expectedRent += baseRent;
+        pendingDue += baseRent;
+        if (baseRent > 0) rentDueCount += 1;
+      }
+      return;
+    }
+
+    const elecBill = typeof t.electricityBillPaise === 'number' ? Math.max(0, Math.round(t.electricityBillPaise / 100)) : 0;
+    const elecPaid = typeof t.electricityPaidPaise === 'number' ? Math.max(0, Math.round(t.electricityPaidPaise / 100)) : 0;
+    const elecDue = typeof t.electricityDuePaise === 'number' ? Math.max(0, Math.round(t.electricityDuePaise / 100)) : Math.max(0, elecBill - elecPaid);
+
+    const rentDue =
       typeof t.outstandingPaise === 'number'
         ? Math.max(0, Math.round(t.outstandingPaise / 100))
         : t.rentStatus === 'PAID'
           ? 0
-          : rent;
-    const paid = Math.max(0, rent - due);
+          : baseRent;
+    const rentPaid = Math.max(0, baseRent - rentDue);
 
-    expectedRent += rent;
-    collectedRent += paid;
-    pendingDue += due;
-    if (due > 0) {
+    const totalExpected = baseRent + elecBill;
+    const totalPaid = rentPaid + elecPaid;
+    const totalDue = rentDue + elecDue;
+
+    expectedRent += totalExpected;
+    collectedRent += totalPaid;
+    pendingDue += totalDue;
+    if (totalDue > 0) {
       rentDueCount += 1;
     }
   });

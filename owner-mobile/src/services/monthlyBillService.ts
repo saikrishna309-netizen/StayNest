@@ -11,6 +11,7 @@ export interface MonthlyBillRecord {
   units: number;
   ratePerUnit: number;
   electricityAmount: number;
+  electricityPaid?: number;
   baseRent: number;
   maintenanceAmount: number;
   totalPayable: number;

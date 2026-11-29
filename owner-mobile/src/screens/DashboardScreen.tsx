@@ -45,6 +45,8 @@ import { RentDueSection } from '../components/RentDueSection';
 import { QuickActionsGrid } from '../components/dashboard/QuickActionsGrid';
 import { QrCodeIcon } from '../components/icons/LucideIcons';
 import { buildResidentReportUrl } from '../services/reportUrlService';
+import { MonthYearPickerModal, formatMonthLabel } from '../components/modals/MonthYearPickerModal';
+import { getAllMonthlyBills, MonthlyBillRecord } from '../services/monthlyBillService';
 import {
   canAddProperty,
   getSubscriptionState,
@@ -544,6 +546,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showRentalAgreementModal, setShowRentalAgreementModal] = useState(false);
   const [selectedTenantForAgreement, setSelectedTenantForAgreement] = useState<Tenant | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [showReceiptPickerModal, setShowReceiptPickerModal] = useState(false);
+  const [receiptPickerSearch, setReceiptPickerSearch] = useState('');
   const [pendingReceiptData, setPendingReceiptData] = useState<PaymentReceiptData | null>(null);
   const [showComplaintQrModal, setShowComplaintQrModal] = useState(false);
   const [showResidentReportModal, setShowResidentReportModal] = useState(false);
@@ -554,6 +558,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [subMeterRate, setSubMeterRate] = useState('10');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [maintenanceIssues, setMaintenanceIssues] = useState<any[]>([]);
+  const [monthlyBills, setMonthlyBills] = useState<MonthlyBillRecord[]>([]);
 
   const loadMaintenanceIssues = async () => {
     try {
@@ -1035,14 +1040,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     try {
       // Parallel batch fetching for maximum speed (always force fresh on initial/explicit/event load)
       const forceFresh = !silent || forceFromEvent || properties.length === 0;
-      const [pRes, tRes, invRes, expRes, localActs, apiActs] = await Promise.all([
+      const [pRes, tRes, invRes, expRes, localActs, apiActs, billsRes] = await Promise.all([
         fastDataCache.getProperties(forceFresh),
         fastDataCache.getTenants(forceFresh),
         fastDataCache.getInvoices(forceFresh),
         fastDataCache.getExpenses(forceFresh),
         getLoggedActivities(),
         apiClient<ActivityLogItem[]>('/owner/activities?limit=10').catch(() => []),
+        getAllMonthlyBills(),
       ]);
+      setMonthlyBills(billsRes || []);
       setLoggedActivities(localActs);
       if (Array.isArray(apiActs)) {
         setBackendActivities(apiActs);
@@ -1429,35 +1436,27 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setKycQrPayloadInput('');
   };
 
-  // ─── MONTH & YEAR SELECTOR (Requirements 6 & 7: Month-wise profit and collection) ───
-  const MONTH_OPTIONS = [
-    { label: 'November 2026', value: '2026-11', shortLabel: 'Nov 2026', monthName: 'November', year: '2026' },
-    { label: 'October 2026', value: '2026-10', shortLabel: 'Oct 2026', monthName: 'October', year: '2026' },
-    { label: 'September 2026', value: '2026-09', shortLabel: 'Sep 2026', monthName: 'September', year: '2026' },
-    { label: 'August 2026', value: '2026-08', shortLabel: 'Aug 2026', monthName: 'August', year: '2026' },
-    { label: 'July 2026', value: '2026-07', shortLabel: 'Jul 2026', monthName: 'July', year: '2026' },
-    { label: 'June 2026', value: '2026-06', shortLabel: 'Jun 2026', monthName: 'June', year: '2026' },
-    { label: 'May 2026', value: '2026-05', shortLabel: 'May 2026', monthName: 'May', year: '2026' },
-    { label: 'April 2026', value: '2026-04', shortLabel: 'Apr 2026', monthName: 'April', year: '2026' },
-    { label: 'March 2026', value: '2026-03', shortLabel: 'Mar 2026', monthName: 'March', year: '2026' },
-    { label: 'February 2026', value: '2026-02', shortLabel: 'Feb 2026', monthName: 'February', year: '2026' },
-    { label: 'January 2026', value: '2026-01', shortLabel: 'Jan 2026', monthName: 'January', year: '2026' },
-    { label: 'December 2025', value: '2025-12', shortLabel: 'Dec 2025', monthName: 'December', year: '2025' },
-  ];
-
+  // ─── MONTH & YEAR SELECTOR (Supports Past, Current & Future Years) ───
   const [selectedMonth, setSelectedMonth] = useState('2026-11');
   const [showMonthPicker, setShowMonthPicker] = useState(false);
 
-  const selectedMonthOption = MONTH_OPTIONS.find((m) => m.value === selectedMonth) || MONTH_OPTIONS[0];
+  const selectedMonthOption = formatMonthLabel(selectedMonth);
+
+  const isPrimaryProp = !selectedPropId || selectedPropId === properties[0]?.id;
+  const propInvoices = invoices.filter((i: any) =>
+    !selectedPropId
+      ? true
+      : i.propertyId
+        ? i.propertyId === selectedPropId
+        : activeTenants.some((t) => t.id === i.tenantId)
+  );
 
   // Single Source of Truth: Collection & Expenses Metrics
-  const collectionMetrics = computeCollectionMetrics(activeTenants, selectedMonth, invoices);
+  const collectionMetrics = computeCollectionMetrics(activeTenants, selectedMonth, propInvoices, monthlyBills);
   const totalExpectedRent = collectionMetrics.expectedRent;
   const totalRentCollected = collectionMetrics.collectedRent;
   const pendingRent = collectionMetrics.pendingDue;
   const collectionRate = collectionMetrics.collectionRate;
-
-  const isPrimaryProp = !selectedPropId || selectedPropId === properties[0]?.id;
   const propExpenses = expenses.filter((e: any) =>
     !selectedPropId ? true : e.propertyId ? e.propertyId === selectedPropId : isPrimaryProp
   );
@@ -1533,11 +1532,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  // Due members in front (sorted so residents with pending rent or deposit show first)
+  // Due members in front (sorted so residents with pending rent, deposit, or electricity show first)
   const isTenantPending = (t: Tenant) => {
     const rentDue = t.rentStatus !== 'PAID' || (typeof t.outstandingPaise === 'number' && t.outstandingPaise > 0);
     const depositDue = typeof (t as any).depositDuePaise === 'number' && (t as any).depositDuePaise > 0;
-    return rentDue || depositDue;
+    const elecDue = typeof t.electricityDuePaise === 'number' && t.electricityDuePaise > 0;
+    return rentDue || depositDue || elecDue;
   };
 
   const sortedActiveTenants = [...activeTenants].sort((a, b) => {
@@ -2373,21 +2373,51 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   }).length;
   const vacantFlats = Math.max(0, totalFlatsCount - occupiedFlats);
 
-  // Filter strictly due tenants for selectedMonth (if nothing in selectedMonth, show 0)
+  // Filter due tenants for selectedMonth (including future months where active tenants reset to unpaid)
   const currentMonthKey = new Date().toISOString().slice(0, 7);
-  const dueTenants =
-    selectedMonth === currentMonthKey
-      ? activeTenants.filter(isTenantPending)
-      : activeTenants.filter((t) => {
+  const dueTenants: Tenant[] = (() => {
+    if (selectedMonth === currentMonthKey) {
+      return activeTenants.filter(isTenantPending);
+    }
+    if (selectedMonth > currentMonthKey) {
+      return activeTenants
+        .filter((t) => {
           const startedMonth = (t.checkIn || t.createdAt || '').slice(0, 7);
-          const hasMonthInvoice = invoices.some(
-            (i) =>
-              (i as any).tenantId === t.id &&
-              (i.billingMonth === selectedMonth || (i.dueDate && i.dueDate.startsWith(selectedMonth)))
-          );
-          if (!hasMonthInvoice && startedMonth !== selectedMonth) return false;
-          return isTenantPending(t);
-        });
+          return !startedMonth || startedMonth <= selectedMonth;
+        })
+        .map((t) => {
+          const bill = monthlyBills.find((b) => b.tenancyId === t.id && b.billingMonth === selectedMonth);
+          if (bill) {
+            const pending = Math.max(0, (bill.totalPayable || 0) - (bill.paidAmount || 0));
+            const elecDue = Math.max(0, (bill.electricityAmount || 0) - (bill.electricityPaid || 0));
+            return {
+              ...t,
+              outstandingPaise: Math.max(0, pending - elecDue) * 100,
+              electricityDuePaise: elecDue * 100,
+              rentStatus: pending === 0 ? ('PAID' as const) : ('DUE' as const),
+            };
+          }
+          const baseRent = t.monthlyRentPaise || 850000;
+          return {
+            ...t,
+            outstandingPaise: baseRent,
+            electricityDuePaise: 0,
+            rentStatus: 'DUE' as const,
+          };
+        })
+        .filter((t) => (t.outstandingPaise || 0) > 0 || (t.electricityDuePaise || 0) > 0);
+    }
+    return activeTenants.filter((t) => {
+      const startedMonth = (t.checkIn || t.createdAt || '').slice(0, 7);
+      const hasMonthInvoice = propInvoices.some(
+        (i) =>
+          (i as any).tenantId === t.id &&
+          (i.billingMonth === selectedMonth || (i.dueDate && i.dueDate.startsWith(selectedMonth)))
+      );
+      if (!hasMonthInvoice && startedMonth !== selectedMonth) return false;
+      return isTenantPending(t);
+    });
+  })();
 
   const activePropertyName = properties.find((p) => p.id === selectedPropId)?.name || properties[0]?.name || t('home.addProperty');
 
@@ -3183,24 +3213,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onQrStandee={() => setShowComplaintQrModal(true)}
           onReceipts={() => {
             if (activeTenants.length > 0) {
-              const t = activeTenants[0];
-              const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
-              const dueRent = typeof t.outstandingPaise === 'number' ? Math.round(t.outstandingPaise / 100) : 0;
-              setPendingReceiptData({
-                receiptNumber: generateReceiptNumber(t.id),
-                tenantName: t.fullName,
-                tenantPhone: t.phone,
-                propertyName: t.propertyName || activePropertyName || 'StayNest PG',
-                roomNumber: t.roomNumber,
-                amountPaise: (totalRent - dueRent > 0 ? totalRent - dueRent : totalRent) * 100,
-                paymentMethod: 'UPI',
-                paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                rentMonth: selectedMonthOption?.label || 'Nov 2026',
-                outstandingBalancePaise: dueRent * 100,
-                ownerName: user?.fullName || 'Property Manager',
-                ownerPhone: user?.phone || '+91 95156 14331',
-              });
-              setShowReceiptModal(true);
+              setReceiptPickerSearch('');
+              setShowReceiptPickerModal(true);
             } else {
               Alert.alert('No Tenants', 'Add a tenant first to view receipts.');
             }
@@ -4282,71 +4296,117 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </View>
       </Modal>
 
-      {/* ─── MODAL 4: MONTH & YEAR SELECTOR DROPDOWN (Requirements 6 & 7) ─── */}
+      {/* ─── MODAL 3C: RECEIPT TENANT / ROOM / BED SELECTOR ─── */}
       <Modal
-        visible={showMonthPicker}
+        visible={showReceiptPickerModal}
         transparent
-        animationType="fade"
-        onRequestClose={() => setShowMonthPicker(false)}
+        animationType="slide"
+        onRequestClose={() => setShowReceiptPickerModal(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { maxHeight: 420 }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <View style={[styles.modalCard, { maxHeight: '82%' }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <View>
-                <Text style={styles.modalTitle}>Select Billing Month</Text>
-                <Text style={styles.modalSub}>View profit, collection & tenant history</Text>
+                <Text style={styles.modalTitle}>Select Room / Bed / Tenant</Text>
+                <Text style={styles.modalSub}>Generate PDF receipt & share on WhatsApp</Text>
               </View>
-              <TouchableOpacity onPress={() => setShowMonthPicker(false)} style={styles.modalCloseIcon}>
-                <Text style={{ fontSize: 16, color: '#64748b' }}>✕</Text>
+              <TouchableOpacity onPress={() => setShowReceiptPickerModal(false)}>
+                <Text style={{ fontSize: 18, color: '#64748b', fontWeight: '800' }}>✕</Text>
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ marginVertical: 6 }}>
-              {MONTH_OPTIONS.map((opt) => {
-                const isSelected = opt.value === selectedMonth;
-                return (
-                  <TouchableOpacity
-                    key={opt.value}
-                    style={[
-                      styles.monthPickerItem,
-                      isSelected && styles.monthPickerItemSelected,
-                    ]}
-                    onPress={() => {
-                      setSelectedMonth(opt.value);
-                      setShowMonthPicker(false);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Text style={{ fontSize: 16 }}>📅</Text>
-                      <Text
-                        style={[
-                          styles.monthPickerItemText,
-                          isSelected && styles.monthPickerItemTextSelected,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </View>
-                    {isSelected && (
-                      <View style={styles.monthPickerCheckCircle}>
-                        <Text style={styles.monthPickerCheckText}>✓</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+            <TextInput
+              style={[styles.textInput, { marginBottom: 10 }]}
+              value={receiptPickerSearch}
+              onChangeText={setReceiptPickerSearch}
+              placeholder="Search tenant name, room/flat, bed or phone..."
+              placeholderTextColor="#94a3b8"
+            />
 
-            <TouchableOpacity
-              style={[styles.enquiryModalCloseBtn, { marginTop: 10 }]}
-              onPress={() => setShowMonthPicker(false)}
-            >
-              <Text style={styles.enquiryModalCloseBtnText}>Done</Text>
-            </TouchableOpacity>
+            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+              {activeTenants
+                .filter((t) => {
+                  const q = receiptPickerSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (t.fullName || '').toLowerCase().includes(q) ||
+                    (t.phone || '').includes(q) ||
+                    (t.roomNumber || '').toLowerCase().includes(q) ||
+                    (t.bedLabel || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((t) => {
+                  const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
+                  const dueRent = typeof t.outstandingPaise === 'number' ? Math.round(t.outstandingPaise / 100) : 0;
+                  const elecDue = typeof t.electricityDuePaise === 'number' ? Math.round(t.electricityDuePaise / 100) : 0;
+                  const paidAmt = Math.max(0, totalRent - dueRent);
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingVertical: 11,
+                        paddingHorizontal: 12,
+                        borderRadius: 12,
+                        backgroundColor: '#f8fafc',
+                        borderWidth: 1,
+                        borderColor: '#e2e8f0',
+                        marginBottom: 8,
+                      }}
+                      onPress={() => {
+                        setShowReceiptPickerModal(false);
+                        setPendingReceiptData({
+                          receiptNumber: generateReceiptNumber(t.id),
+                          tenantName: t.fullName,
+                          tenantPhone: t.phone,
+                          propertyName: t.propertyName || activePropertyName || 'StayNest PG',
+                          roomNumber: t.roomNumber ? `${t.roomNumber}${t.bedLabel ? ` (${t.bedLabel})` : ''}` : undefined,
+                          amountPaise: (paidAmt > 0 ? paidAmt : totalRent) * 100,
+                          paymentMethod: 'UPI',
+                          paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+                          rentMonth: selectedMonthOption?.label || 'Nov 2026',
+                          outstandingBalancePaise: (dueRent + elecDue) * 100,
+                          ownerName: user?.fullName || 'Property Manager',
+                          ownerPhone: user?.phone || '+91 95156 14331',
+                        });
+                        setShowReceiptModal(true);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
+                          {t.fullName}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                          {isRentalMode ? 'Flat' : 'Room'} {t.roomNumber || '--'}
+                          {t.bedLabel && !isRentalMode ? ` • ${t.bedLabel}` : ''} • 📱 {t.phone}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#059669' }}>
+                          ₹{(paidAmt > 0 ? paidAmt : totalRent).toLocaleString('en-IN')}
+                        </Text>
+                        <Text style={{ fontSize: 10, color: '#ea580c', fontWeight: '700' }}>
+                          📄 PDF Receipt ›
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+            </ScrollView>
           </View>
         </View>
       </Modal>
+
+      {/* ─── MODAL 4: MONTH & YEAR SELECTOR DROPDOWN (Past, Current & Future Years) ─── */}
+      <MonthYearPickerModal
+        visible={showMonthPicker}
+        selectedMonth={selectedMonth}
+        onSelect={setSelectedMonth}
+        onClose={() => setShowMonthPicker(false)}
+      />
 
       {/* ─── MODAL 5: SUBSCRIPTION & ₹0 AUTO-PAY SETUP (REQUIREMENTS 6, 7, 8) ─── */}
       <Modal

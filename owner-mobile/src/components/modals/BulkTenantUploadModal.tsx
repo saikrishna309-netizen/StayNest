@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { apiClient } from '../../api/client';
 import { Property, Room, Tenant } from '../../types';
-import { isValidUuid } from '../../services/propertyDataService';
+import { isValidUuid, formatRoomTypeLabel, getInitialFloorsForProperty } from '../../services/propertyDataService';
+import { safeStorage } from '../../utils/safeStorage';
 import { fastDataCache } from '../../services/dataCache';
 import { emitDataChanged } from '../../utils/appEvents';
 import { AmbientOrangeBackground } from '../AmbientOrangeBackground';
@@ -103,54 +104,141 @@ export const BulkTenantUploadModal: React.FC<BulkTenantUploadModalProps> = ({
   }, [visible, initialPropertyId]);
 
   useEffect(() => {
-    if (!visible || !selectedPropId || !isValidUuid(selectedPropId)) {
+    if (!visible || !selectedPropId) {
       setRooms([]);
       setActiveTenants([]);
       return;
     }
     let active = true;
     setLoadingRooms(true);
-    Promise.all([
-      apiClient<Property>(`/owner/properties/${selectedPropId}`),
-      apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => null),
-    ])
-      .then(([detail, tenantRes]) => {
-        if (!active) return;
-        const tenantsList = (tenantRes?.content || []).filter(
-          (t) => t.active !== false && t.stayStatus !== 'TERMINATED' && (!t.propertyId || t.propertyId === selectedPropId)
+    (async () => {
+      try {
+        let detail: Property | null = null;
+        let tenantsList: Tenant[] = [];
+
+        if (isValidUuid(selectedPropId)) {
+          const [dRes, tRes] = await Promise.all([
+            apiClient<Property>(`/owner/properties/${selectedPropId}`).catch(() => null),
+            apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => null),
+          ]);
+          detail = dRes;
+          tenantsList = tRes?.content || [];
+        }
+
+        // Merge custom local tenants
+        try {
+          const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+          if (storedCustomStr) {
+            const customList: Tenant[] = JSON.parse(storedCustomStr);
+            const seen = new Set(tenantsList.map((t) => t.id));
+            tenantsList = [...customList, ...tenantsList.filter((t) => !seen.has(t.id))];
+          }
+        } catch {}
+
+        const scopedTenants = tenantsList.filter(
+          (t) =>
+            t.active !== false &&
+            t.stayStatus !== 'TERMINATED' &&
+            (!t.propertyId || t.propertyId === selectedPropId)
         );
-        setActiveTenants(tenantsList);
-        const occBedIds = new Set(tenantsList.map((t) => t.bedId).filter(Boolean));
+        if (!active) return;
+        setActiveTenants(scopedTenants);
+
+        const occBedIds = new Set(scopedTenants.map((t) => t.bedId).filter(Boolean));
         const occRoomBedKeys = new Set(
-          tenantsList
+          scopedTenants
             .filter((t) => t.roomNumber && t.bedLabel)
             .map((t) => `${String(t.roomNumber).trim().toLowerCase()}-${String(t.bedLabel).trim().toLowerCase()}`)
         );
-        const syncedRooms = (detail?.rooms || []).map((r) => ({
-          ...r,
-          beds: (r.beds || []).map((b) => {
-            const key = `${String(r.roomNumber || '').trim().toLowerCase()}-${String(b.bedLabel || '').trim().toLowerCase()}`;
-            if (b.status === 'OCCUPIED' || occBedIds.has(b.id) || occRoomBedKeys.has(key)) {
-              return { ...b, status: 'OCCUPIED' as const };
-            }
-            return b;
-          }),
-        }));
-        setRooms(syncedRooms);
-      })
-      .catch(() => {
+
+        let rawRooms: Room[] = detail?.rooms || [];
+
+        // Fallback to locally saved floors if backend has no rooms or property is local
+        if (rawRooms.length === 0) {
+          let cached: string | null = await safeStorage.getItem(`@staynest_floors_${selectedPropId}`).catch(() => null);
+          if (!cached && typeof window !== 'undefined' && window.localStorage) {
+            cached = window.localStorage.getItem(`staynest_floors_${selectedPropId}`);
+          }
+          let parsedFloors: any[] = [];
+          if (cached) {
+            try {
+              parsedFloors = JSON.parse(cached);
+            } catch {}
+          }
+          if (!Array.isArray(parsedFloors) || parsedFloors.length === 0) {
+            parsedFloors = getInitialFloorsForProperty(selectedPropId);
+          }
+          if (Array.isArray(parsedFloors)) {
+            parsedFloors.forEach((f: any) => {
+              (f.rooms || []).forEach((r: any) => {
+                const rawBeds =
+                  Array.isArray(r.beds) && r.beds.length > 0
+                    ? r.beds
+                    : Array.from({ length: isRental ? 1 : Math.max(1, r.capacity || 2) }, (_, idx) => ({
+                        id: `bed-${r.id}-${idx + 1}`,
+                        bedLabel: isRental ? 'Unit' : `Bed ${idx + 1}`,
+                        status: 'AVAILABLE',
+                      }));
+                rawRooms.push({
+                  id: r.id,
+                  propertyId: selectedPropId,
+                  roomNumber: r.roomNumber,
+                  sharingType: r.sharingType || (isRental ? '1BHK' : 'DOUBLE'),
+                  capacity: rawBeds.length,
+                  floorNumber: f.floorNumber || 1,
+                  rentMonthlyPaise: (r.rentRupees || (isRental ? 15000 : 8500)) * 100,
+                  depositPaise: (r.depositRupees || r.rentRupees || (isRental ? 15000 : 8500)) * 100,
+                  status: r.status || 'AVAILABLE',
+                  beds: rawBeds.map((b: any) => ({
+                    id: b.id,
+                    roomId: r.id,
+                    propertyId: selectedPropId,
+                    bedLabel: b.bedLabel,
+                    status: b.status || 'AVAILABLE',
+                  })),
+                });
+              });
+            });
+          }
+        }
+
+        const syncedRooms = rawRooms.map((r) => {
+          const bedsList =
+            Array.isArray(r.beds) && r.beds.length > 0
+              ? r.beds
+              : Array.from({ length: isRental ? 1 : Math.max(1, r.capacity || 2) }, (_, idx) => ({
+                  id: `bed-${r.id}-${idx + 1}`,
+                  roomId: r.id,
+                  propertyId: selectedPropId,
+                  bedLabel: isRental ? 'Unit' : `Bed ${idx + 1}`,
+                  status: 'AVAILABLE' as const,
+                }));
+          return {
+            ...r,
+            sharingType: formatRoomTypeLabel(r.sharingType, isRental),
+            beds: bedsList.map((b) => {
+              const key = `${String(r.roomNumber || '').trim().toLowerCase()}-${String(b.bedLabel || '').trim().toLowerCase()}`;
+              if (b.status === 'OCCUPIED' || occBedIds.has(b.id) || occRoomBedKeys.has(key)) {
+                return { ...b, status: 'OCCUPIED' as const };
+              }
+              return b;
+            }),
+          };
+        });
+        if (active) setRooms(syncedRooms);
+      } catch {
         if (active) {
           setRooms([]);
           setActiveTenants([]);
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoadingRooms(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
-  }, [visible, selectedPropId]);
+  }, [visible, selectedPropId, isRental]);
 
   const occRoomNumbers = new Set(
     activeTenants.map((t) => String(t.roomNumber || '').trim().toLowerCase()).filter(Boolean)
@@ -224,7 +312,7 @@ export const BulkTenantUploadModal: React.FC<BulkTenantUploadModalProps> = ({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showGlassSuccess({
         title: 'Template Downloaded',
         message: `Open ${fileName} in Excel or Google Sheets, fill tenant names & mobile numbers next to vacant ${isRental ? 'flats' : 'beds'}, and upload it back.`,

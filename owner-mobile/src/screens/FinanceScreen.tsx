@@ -19,6 +19,8 @@ import { logActivity } from '../services/activityLogService';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentInvoice, Expense, Property, Tenant } from '../types';
+import { MonthYearPickerModal, formatMonthLabel } from '../components/modals/MonthYearPickerModal';
+import { getAllMonthlyBills, MonthlyBillRecord } from '../services/monthlyBillService';
 import {
   computeCollectionMetrics,
   computeExpenseAndProfitMetrics,
@@ -59,6 +61,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
   // Selected Billing Month Filter
   const [selectedMonth, setSelectedMonth] = useState('2026-11');
+  const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
+  const [monthlyBills, setMonthlyBills] = useState<MonthlyBillRecord[]>([]);
   const [timeframeMode, setTimeframeMode] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
 
   // Log Expense Form State
@@ -136,12 +140,14 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   const loadFinanceData = async (silent = false) => {
     if (!silent && expenses.length === 0) setLoading(true);
     try {
-      const [invRes, expRes, propRes, tenRes] = await Promise.all([
+      const [invRes, expRes, propRes, tenRes, billsRes] = await Promise.all([
         apiClient<{ content: RentInvoice[] }>('/owner/rent-invoices').catch(() => ({ content: [] })),
         apiClient<{ content: Expense[] }>('/owner/expenses').catch(() => ({ content: [] })),
         apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] })),
         apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => ({ content: [] })),
+        getAllMonthlyBills(),
       ]);
+      setMonthlyBills(billsRes || []);
 
       let customTenantsList: Tenant[] = [];
       try {
@@ -178,14 +184,16 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
       let loadedExpenses = expRes.content || [];
 
-      // Check localStorage cached edits/additions
+      // Merge localStorage cached & custom expenses without dropping backend expenses
       if (typeof window !== 'undefined' && window.localStorage) {
         const cachedExp = window.localStorage.getItem('staynest_cached_expenses');
         if (cachedExp) {
           try {
             const parsed = JSON.parse(cachedExp);
             if (Array.isArray(parsed) && parsed.length > 0) {
-              loadedExpenses = parsed;
+              const existingIds = new Set(loadedExpenses.map((e) => e.id));
+              const newItems = parsed.filter((e: any) => e?.id && !existingIds.has(e.id));
+              loadedExpenses = [...newItems, ...loadedExpenses];
             }
           } catch {}
         }
@@ -520,7 +528,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   });
 
   // Single Source of Truth: Current Month Collection & Expense Metrics
-  const currentMonthCollection = computeCollectionMetrics(activeTenants, selectedMonth, activeInvoices);
+  const currentMonthCollection = computeCollectionMetrics(activeTenants, selectedMonth, activeInvoices, monthlyBills);
   const currentMonthExpenseProfit = computeExpenseAndProfitMetrics({
     collectedRent: currentMonthCollection.collectedRent,
     fixedBills,
@@ -708,20 +716,35 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
           </ScrollView>
         )}
 
-        {/* Selected Month Selector Pills */}
+        {/* Selected Month & Year Selector Pills + Full Picker */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={{ marginBottom: 10 }}
-          contentContainerStyle={{ gap: 8 }}
+          contentContainerStyle={{ gap: 8, alignItems: 'center' }}
         >
+          <TouchableOpacity
+            onPress={() => setShowMonthYearPicker(true)}
+            style={{
+              paddingVertical: 5,
+              paddingHorizontal: 12,
+              borderRadius: 10,
+              backgroundColor: '#0F172A',
+              borderWidth: 1,
+              borderColor: '#0F172A',
+            }}
+            activeOpacity={0.85}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#FFFFFF' }}>
+              📅 {formatMonthLabel(selectedMonth).shortLabel} ▾
+            </Text>
+          </TouchableOpacity>
           {[
+            { value: '2027-01', label: 'Jan 2027' },
             { value: '2026-12', label: 'Dec 2026' },
             { value: '2026-11', label: 'Nov 2026' },
             { value: '2026-10', label: 'Oct 2026' },
             { value: '2026-09', label: 'Sep 2026' },
-            { value: '2026-08', label: 'Aug 2026' },
-            { value: '2026-07', label: 'Jul 2026' },
           ].map((m) => {
             const active = selectedMonth === m.value;
             return (
@@ -1453,6 +1476,12 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
           </View>
         </View>
       </Modal>
+      <MonthYearPickerModal
+        visible={showMonthYearPicker}
+        selectedMonth={selectedMonth}
+        onSelect={setSelectedMonth}
+        onClose={() => setShowMonthYearPicker(false)}
+      />
     </View>
   );
 };

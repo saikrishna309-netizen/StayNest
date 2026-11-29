@@ -31,7 +31,7 @@ import { apiClient } from '../api/client';
 import { safeStorage } from '../utils/safeStorage';
 import { Property, Room, Bed, Tenant } from '../types';
 import { pickImageFromDevice, pickMultipleImagesFromDevice } from '../utils/imagePicker';
-import { getInitialFloorsForProperty as getModularFloors, isValidUuid } from '../services/propertyDataService';
+import { getInitialFloorsForProperty as getModularFloors, isValidUuid, formatRoomTypeLabel } from '../services/propertyDataService';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { fetchCurrentPropertyLocation } from '../utils/locationHelper';
 import { emitDataChanged, onDataChanged } from '../utils/appEvents';
@@ -1472,6 +1472,27 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               }
             });
 
+            // Preserve any locally stored flat types (1BHK/2BHK/3BHK) if backend returned generic SINGLE
+            const cachedTypeMap = new Map<string, string>();
+            try {
+              const prevCachedRaw =
+                (await safeStorage.getItem(`@staynest_floors_${targetProp.id}`).catch(() => null)) ||
+                (typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem(`staynest_floors_${targetProp.id}`) : null);
+              if (prevCachedRaw) {
+                const prevParsed = JSON.parse(prevCachedRaw);
+                if (Array.isArray(prevParsed)) {
+                  prevParsed.forEach((pf: any) =>
+                    (pf.rooms || []).forEach((pr: any) => {
+                      if (pr.roomNumber && pr.sharingType) {
+                        cachedTypeMap.set(String(pr.roomNumber).trim().toLowerCase(), pr.sharingType);
+                      }
+                    })
+                  );
+                }
+              }
+            } catch {}
+
+            const isPropRental = targetProp.propertyType === 'RENTAL_BUILDING';
             const byFloor = new Map<number, RoomConfig[]>();
             Array.from(dedupedRoomsMap.values()).forEach((r) => {
               const flNum = r.floorNumber || 1;
@@ -1483,11 +1504,16 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                 seenBedLabels.add(lbl);
                 return true;
               });
+              const cachedType = cachedTypeMap.get(String(r.roomNumber || '').trim().toLowerCase());
+              const resolvedType =
+                isPropRental && (!r.sharingType || r.sharingType === 'SINGLE') && cachedType && cachedType !== 'SINGLE'
+                  ? cachedType
+                  : formatRoomTypeLabel(r.sharingType, isPropRental);
               byFloor.get(flNum)!.push({
                 id: r.id,
                 roomNumber: r.roomNumber,
                 floorNumber: flNum,
-                sharingType: (r.sharingType as any) || 'DOUBLE',
+                sharingType: resolvedType as any,
                 rentRupees: r.rentMonthlyPaise ? Math.round(r.rentMonthlyPaise / 100) : 8500,
                 depositRupees: r.depositPaise ? Math.round(r.depositPaise / 100) : 8500,
                 ac: Boolean((r as any).ac),
@@ -1564,7 +1590,9 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               id: `room-${rmNum}`,
               roomNumber: rmNum,
               floorNumber: flNum,
-              sharingType: beds.length === 1 ? 'SINGLE' : (beds.length === 2 ? 'DOUBLE' : 'TRIPLE'),
+              sharingType: targetProp.propertyType === 'RENTAL_BUILDING'
+                ? '1BHK'
+                : (beds.length === 1 ? 'SINGLE' : (beds.length === 2 ? 'DOUBLE' : 'TRIPLE')),
               rentRupees: 8500,
               depositRupees: 8500,
               ac: true,

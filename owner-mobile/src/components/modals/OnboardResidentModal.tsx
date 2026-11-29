@@ -14,7 +14,7 @@ import {
 import { apiClient } from '../../api/client';
 import { safeStorage } from '../../utils/safeStorage';
 import { Tenant, Property, Room, Bed } from '../../types';
-import { getInitialFloorsForProperty, isValidUuid } from '../../services/propertyDataService';
+import { getInitialFloorsForProperty, isValidUuid, formatRoomTypeLabel } from '../../services/propertyDataService';
 import { validateVerhoeffAadhaar } from '../../utils/aadhaar';
 import { logActivity } from '../../services/activityLogService';
 import { emitDataChanged } from '../../utils/appEvents';
@@ -69,6 +69,8 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
   const [rentCycle, setRentCycle] = useState('1st of every month');
   const [payMode, setPayMode] = useState<'UPI' | 'CASH' | 'BANK_TRANSFER'>('UPI');
   const [startingMeterReading, setStartingMeterReading] = useState('0');
+  const [electricityBill, setElectricityBill] = useState('');
+  const [electricityPaid, setElectricityPaid] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [liveTenants, setLiveTenants] = useState<Tenant[]>(tenants);
 
@@ -93,6 +95,8 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
     setIdProofNumber('');
     setShowIdDropdown(false);
     setStartingMeterReading('0');
+    setElectricityBill('');
+    setElectricityPaid('');
     setPayMode('UPI');
     setDateOfJoining(new Date().toISOString().split('T')[0]);
     setRentCycle('1st of every month');
@@ -251,8 +255,12 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
             } else {
               const localOccupiedBedIds = new Set<string>();
               const localOccupiedKeys = new Set<string>();
+              const localTypeMap = new Map<string, string>();
               floors.forEach((f: any) => {
                 (f.rooms || []).forEach((r: any) => {
+                  if (r.roomNumber && r.sharingType) {
+                    localTypeMap.set(String(r.roomNumber).trim().toLowerCase(), r.sharingType);
+                  }
                   (r.beds || []).forEach((b: any) => {
                     if (b.status === 'OCCUPIED') {
                       if (b.id) localOccupiedBedIds.add(b.id);
@@ -263,9 +271,15 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
                   });
                 });
               });
-              if (localOccupiedBedIds.size > 0 || localOccupiedKeys.size > 0) {
-                rooms = rooms.map((r) => ({
+              rooms = rooms.map((r) => {
+                const cachedType = localTypeMap.get(String(r.roomNumber || '').trim().toLowerCase());
+                const resolvedSharing =
+                  (!r.sharingType || r.sharingType === 'SINGLE') && cachedType && cachedType !== 'SINGLE'
+                    ? cachedType
+                    : r.sharingType;
+                return {
                   ...r,
+                  sharingType: resolvedSharing,
                   beds: (r.beds || []).map((b) => {
                     const key = `${String(r.roomNumber || '').trim()}-${String(b.bedLabel || '').trim().toLowerCase()}`;
                     if (localOccupiedBedIds.has(b.id) || localOccupiedKeys.has(key)) {
@@ -273,8 +287,8 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
                     }
                     return b;
                   }),
-                }));
-              }
+                };
+              });
             }
           }
         } catch {
@@ -452,7 +466,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
           bed: unitBed,
           roomNumber: r.roomNumber,
           roomId: r.id,
-          unitLabel: r.sharingType || 'Flat',
+          unitLabel: formatRoomTypeLabel(r.sharingType, true),
           rentPaise: r.rentMonthlyPaise,
           depositPaise: r.depositPaise,
         });
@@ -731,7 +745,10 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
         securityDepositPaise: expDeposit * 100,
         depositPaidPaise: depPaid * 100,
         depositDuePaise: depDue * 100,
-        rentStatus: rentDue === 0 ? 'PAID' : payingNow > 0 ? 'PARTIALLY_PAID' : 'DUE',
+        electricityBillPaise: Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0)) * 100,
+        electricityPaidPaise: Math.max(0, Number(electricityPaid.replace(/\D/g, '') || 0)) * 100,
+        electricityDuePaise: Math.max(0, Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0)) - Math.max(0, Number(electricityPaid.replace(/\D/g, '') || 0))) * 100,
+        rentStatus: rentDue === 0 && Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0) - Number(electricityPaid.replace(/\D/g, '') || 0)) === 0 ? 'PAID' : payingNow > 0 || Number(electricityPaid.replace(/\D/g, '') || 0) > 0 ? 'PARTIALLY_PAID' : 'DUE',
         active: true,
         stayStatus: 'ACTIVE',
         checkIn: dateOfJoining || new Date().toISOString().split('T')[0],
@@ -1251,7 +1268,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
             </View>
           </View>
 
-          {/* Starting Meter Reading (Optional) */}
+          {/* Starting Meter Reading & Electricity Bill/Paid */}
           <View style={{ marginBottom: 14 }}>
             <Text style={styles.fieldLabel}>⚡ STARTING METER READING (kWh - OPTIONAL)</Text>
             <TextInput
@@ -1263,6 +1280,61 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
               placeholderTextColor="#94a3b8"
             />
           </View>
+
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>⚡ ELECTRICITY BILL (₹)</Text>
+              <TextInput
+                style={styles.input}
+                value={electricityBill}
+                onChangeText={(v) => setElectricityBill(v.replace(/\D/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor="#94a3b8"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>⚡ ELECTRICITY PAID (₹)</Text>
+              <TextInput
+                style={styles.input}
+                value={electricityPaid}
+                onChangeText={(v) => setElectricityPaid(v.replace(/\D/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor="#94a3b8"
+              />
+            </View>
+          </View>
+
+          {(() => {
+            const eb = Number(electricityBill.replace(/\D/g, '') || 0);
+            const ep = Number(electricityPaid.replace(/\D/g, '') || 0);
+            const ed = Math.max(0, eb - ep);
+            if (eb <= 0) return null;
+            return (
+              <View
+                style={{
+                  backgroundColor: ed > 0 ? '#fff7ed' : '#f0fdf4',
+                  borderWidth: 1,
+                  borderColor: ed > 0 ? '#fed7aa' : '#bbf7d0',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  marginBottom: 14,
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: ed > 0 ? '#c2410c' : '#166534' }}>
+                  {ed > 0 ? `⚡ Electricity Due: ₹${ed.toLocaleString('en-IN')}` : '✓ Electricity Bill Fully Paid'}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748b' }}>
+                  Bill ₹{eb.toLocaleString('en-IN')} • Paid ₹{ep.toLocaleString('en-IN')}
+                </Text>
+              </View>
+            );
+          })()}
 
           {/* Payment Mode */}
           <View style={{ marginBottom: 14 }}>

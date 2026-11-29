@@ -90,6 +90,9 @@ export interface Tenant {
   rentDueDate?: string;
   rentCycle?: string;
   outstandingPaise?: number;
+  electricityBillPaise?: number;
+  electricityPaidPaise?: number;
+  electricityDuePaise?: number;
   createdAt?: string;
 }
 

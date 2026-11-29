@@ -309,7 +309,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   onChangeText={setFullName}
                   onFocus={() => setFocusedInput('fullName')}
                   onBlur={() => setFocusedInput(null)}
-                  placeholder="e.g. Ramesh Kumar"
+                  placeholder="Enter full name"
                   placeholderTextColor="#94a3b8"
                   autoFocus
                 />
@@ -323,7 +323,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   onBlur={() => setFocusedInput(null)}
                   keyboardType="email-address"
                   autoCapitalize="none"
-                  placeholder="e.g. ramesh@gmail.com"
+                  placeholder="Enter email address"
                   placeholderTextColor="#94a3b8"
                 />
 
@@ -610,6 +610,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                 propertyMode={propertyMode === 'RENTAL_BUILDING' ? 'RENTAL' : 'PG'}
                 floors={matrixFloors}
                 defaultMaintenance={0}
+                defaultDeposit={Math.max(0, parseInt(startingDeposit.replace(/[^0-9]/g, ''), 10) || 0)}
                 onChangeFloors={setMatrixFloors}
                 onBackStep={() => setStep(2)}
                 onSubmit={handleSubmitProperty}

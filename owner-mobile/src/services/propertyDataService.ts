@@ -213,3 +213,32 @@ export const getInitialFloorsForProperty = (propId: string): FloorItem[] => {
     },
   ];
 };
+
+export function formatRoomTypeLabel(sharingType?: string, isRental?: boolean): string {
+  const raw = (sharingType || '').trim().toUpperCase();
+  if (isRental) {
+    if (!raw || raw === 'SINGLE' || raw === 'ONE_BHK' || raw === '1BHK') return '1BHK';
+    if (raw === 'ONE_RK' || raw === '1RK') return '1RK';
+    if (raw === 'DOUBLE' || raw === 'TWO_BHK' || raw === '2BHK') return '2BHK';
+    if (raw === 'TRIPLE' || raw === 'THREE_BHK' || raw === '3BHK') return '3BHK';
+    if (raw === 'FOUR_PLUS' || raw === 'FOUR_BHK' || raw === '4BHK') return '4BHK';
+    if (raw === 'STUDIO') return 'Studio';
+    return sharingType || '1BHK';
+  }
+  return sharingType || 'DOUBLE';
+}
+
+export function toBackendSharingType(unitType?: string): string {
+  const raw = (unitType || '').trim().toUpperCase();
+  if (raw === '1RK' || raw === 'ONE_RK') return 'ONE_RK';
+  if (raw === '1BHK' || raw === 'ONE_BHK') return 'ONE_BHK';
+  if (raw === '2BHK' || raw === 'TWO_BHK') return 'TWO_BHK';
+  if (raw === '3BHK' || raw === 'THREE_BHK') return 'THREE_BHK';
+  if (raw === '4BHK' || raw === 'FOUR_BHK') return 'FOUR_BHK';
+  if (raw === 'STUDIO') return 'STUDIO';
+  if (raw.includes('1') || raw === 'SINGLE') return 'SINGLE';
+  if (raw.includes('2') || raw === 'DOUBLE') return 'DOUBLE';
+  if (raw.includes('3') || raw === 'TRIPLE') return 'TRIPLE';
+  if (raw.includes('4') || raw === 'FOUR_PLUS') return 'FOUR_PLUS';
+  return 'DOUBLE';
+}

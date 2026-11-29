@@ -4,6 +4,12 @@ public enum SharingType {
     SINGLE,
     DOUBLE,
     TRIPLE,
-    FOUR_PLUS
+    FOUR_PLUS,
+    ONE_RK,
+    ONE_BHK,
+    TWO_BHK,
+    THREE_BHK,
+    FOUR_BHK,
+    STUDIO
 }
 

@@ -48,6 +48,7 @@ import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywa
 import { MonthlyInvoiceModal } from '../components/modals/MonthlyInvoiceModal';
 import { OnboardResidentModal } from '../components/modals/OnboardResidentModal';
 import { RentalAgreementModal } from '../components/modals/RentalAgreementModal';
+import { MonthYearPickerModal, formatMonthLabel } from '../components/modals/MonthYearPickerModal';
 import { PaymentReceiptModal } from '../components/modals/PaymentReceiptModal';
 import { generateReceiptNumber } from '../services/receiptService';
 import { PaymentReceiptData } from '../types';
@@ -138,24 +139,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   }, [selectedPropertyId]);
 
-  // Month & Year Selector (Requirements 6 & 7: Month-wise profit and collection)
-  const MONTH_OPTIONS = [
-    { label: 'November 2026', value: '2026-11', shortLabel: 'Nov 2026' },
-    { label: 'October 2026', value: '2026-10', shortLabel: 'Oct 2026' },
-    { label: 'September 2026', value: '2026-09', shortLabel: 'Sep 2026' },
-    { label: 'August 2026', value: '2026-08', shortLabel: 'Aug 2026' },
-    { label: 'July 2026', value: '2026-07', shortLabel: 'Jul 2026' },
-    { label: 'June 2026', value: '2026-06', shortLabel: 'Jun 2026' },
-    { label: 'May 2026', value: '2026-05', shortLabel: 'May 2026' },
-    { label: 'April 2026', value: '2026-04', shortLabel: 'Apr 2026' },
-    { label: 'March 2026', value: '2026-03', shortLabel: 'Mar 2026' },
-    { label: 'February 2026', value: '2026-02', shortLabel: 'Feb 2026' },
-    { label: 'January 2026', value: '2026-01', shortLabel: 'Jan 2026' },
-    { label: 'December 2025', value: '2025-12', shortLabel: 'Dec 2025' },
-  ];
+  // Month & Year Selector (Supports past, current & future months)
   const [selectedMonth, setSelectedMonth] = useState('2026-11');
   const [showMonthPicker, setShowMonthPicker] = useState(false);
-  const selectedMonthOption = MONTH_OPTIONS.find((m) => m.value === selectedMonth) || MONTH_OPTIONS[0];
+  const selectedMonthOption = formatMonthLabel(selectedMonth);
 
   // Onboard Form State
   const [showForm, setShowForm] = useState(false);
@@ -188,6 +175,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const [billCurrReading, setBillCurrReading] = useState('');
   const [billRatePerUnit, setBillRatePerUnit] = useState('8');
   const [billDirectAmount, setBillDirectAmount] = useState('');
+  const [billElecPaid, setBillElecPaid] = useState('');
   const [billBaseRent, setBillBaseRent] = useState(8500);
   const [billMaintenance, setBillMaintenance] = useState(0);
   const [billPaidAmount, setBillPaidAmount] = useState(0);
@@ -947,6 +935,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     setBillCurrReading(existing?.currReading ? String(existing.currReading) : '');
     setBillRatePerUnit(String(existing?.ratePerUnit ?? 8));
     setBillDirectAmount(existing?.electricityAmount ? String(existing.electricityAmount) : '');
+    const existingElecPaid =
+      existing?.electricityPaid ??
+      (typeof tenant.electricityPaidPaise === 'number' ? Math.round(tenant.electricityPaidPaise / 100) : 0);
+    setBillElecPaid(existingElecPaid > 0 ? String(existingElecPaid) : '');
     setBillBaseRent(baseRent);
     setBillMaintenance(maint);
     setBillPaidAmount(paidAmt);
@@ -963,10 +955,14 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       const elecAmt = billEntryMode === 'DIRECT'
         ? Math.max(0, Number(billDirectAmount || 0))
         : Math.round(units * rate);
+      const elecPaid = Math.max(0, Number(billElecPaid || 0));
+      const elecDue = Math.max(0, elecAmt - elecPaid);
       const totalPayable = billBaseRent + elecAmt + billMaintenance;
-      const pending = Math.max(0, totalPayable - billPaidAmount);
+      const totalPaid = billPaidAmount + elecPaid;
+      const rentPending = Math.max(0, billBaseRent + billMaintenance - billPaidAmount);
+      const pending = rentPending + elecDue;
       const status: 'PAID' | 'PARTIALLY_PAID' | 'DUE' =
-        pending === 0 ? 'PAID' : billPaidAmount > 0 ? 'PARTIALLY_PAID' : 'DUE';
+        pending === 0 ? 'PAID' : totalPaid > 0 ? 'PARTIALLY_PAID' : 'DUE';
 
       const newBill: MonthlyBillRecord = {
         id: `bill-${billTargetTenant.id}-${selectedMonth}`,
@@ -978,10 +974,11 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         units,
         ratePerUnit: rate,
         electricityAmount: elecAmt,
+        electricityPaid: elecPaid,
         baseRent: billBaseRent,
         maintenanceAmount: billMaintenance,
         totalPayable,
-        paidAmount: billPaidAmount,
+        paidAmount: totalPaid,
         status,
         isDirectAmount: billEntryMode === 'DIRECT',
         updatedAt: new Date().toISOString(),
@@ -990,11 +987,18 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       const updatedBills = await saveMonthlyBill(newBill);
       setMonthlyBills(updatedBills);
 
-      // Update tenant outstandingPaise & status in local state + storage
+      // Update tenant outstandingPaise, electricity fields & status in local state + storage
+      const tenantPatch = {
+        outstandingPaise: rentPending * 100,
+        electricityBillPaise: elecAmt * 100,
+        electricityPaidPaise: elecPaid * 100,
+        electricityDuePaise: elecDue * 100,
+        rentStatus: status,
+      };
       setTenants((prev) =>
         prev.map((t) =>
           t.id === billTargetTenant.id
-            ? { ...t, outstandingPaise: pending * 100, rentStatus: status }
+            ? { ...t, ...tenantPatch }
             : t
         )
       );
@@ -1003,7 +1007,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
         const target = billTargetTenant;
         const updatedCustom = [
-          { ...target, outstandingPaise: pending * 100, rentStatus: status },
+          { ...target, ...tenantPatch },
           ...customList.filter((ct) => ct.id !== target.id),
         ];
         await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(updatedCustom));
@@ -1541,9 +1545,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     return true;
   });
 
-  // Single Source of Truth: Month-Wise Collection Calculation
+  // Single Source of Truth: Month-Wise Collection Calculation (includes Monthly Bills & future-month reset)
   const activeTenantsList = propertyScopedTenants.filter((t) => t.active !== false && t.stayStatus !== 'TERMINATED');
-  const collectionSummary = computeCollectionMetrics(propertyScopedTenants, selectedMonth);
+  const collectionSummary = computeCollectionMetrics(propertyScopedTenants, selectedMonth, undefined, monthlyBills);
   const monthExpectedRent = collectionSummary.expectedRent;
   const monthCollectedRent = collectionSummary.collectedRent;
   const monthPendingDue = collectionSummary.pendingDue;
@@ -2630,71 +2634,13 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         </View>
       </Modal>
 
-      {/* ─── MODAL 2: MONTH & YEAR PICKER (Requirements 6 & 7) ─── */}
-      <Modal
+      {/* ─── MODAL 2: MONTH & YEAR PICKER (Past, Current & Future Years) ─── */}
+      <MonthYearPickerModal
         visible={showMonthPicker}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowMonthPicker(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { maxHeight: 420 }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <View>
-                <Text style={styles.modalTitle}>Select Billing Month</Text>
-                <Text style={styles.modalSub}>View tenant payment status & download report</Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowMonthPicker(false)} style={styles.closeBtn}>
-                <Text style={{ fontSize: 16, color: '#64748b', fontWeight: '800' }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ marginVertical: 6 }}>
-              {MONTH_OPTIONS.map((opt) => {
-                const isSelected = opt.value === selectedMonth;
-                return (
-                  <TouchableOpacity
-                    key={opt.value}
-                    style={[
-                      styles.monthPickerItem,
-                      isSelected && styles.monthPickerItemSelected,
-                    ]}
-                    onPress={() => {
-                      setSelectedMonth(opt.value);
-                      setShowMonthPicker(false);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Text style={{ fontSize: 16 }}>📅</Text>
-                      <Text
-                        style={[
-                          styles.monthPickerItemText,
-                          isSelected && styles.monthPickerItemTextSelected,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </View>
-                    {isSelected && (
-                      <View style={styles.monthPickerCheckCircle}>
-                        <Text style={styles.monthPickerCheckText}>✓</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            <TouchableOpacity
-              style={styles.modalDoneBtn}
-              onPress={() => setShowMonthPicker(false)}
-            >
-              <Text style={styles.modalDoneBtnText}>Done</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        selectedMonth={selectedMonth}
+        onSelect={setSelectedMonth}
+        onClose={() => setShowMonthPicker(false)}
+      />
 
       {/* Monthly Electricity / Current Bill Entry Modal */}
       <Modal
@@ -2782,6 +2728,19 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
               </View>
             )}
 
+            {/* Electricity Paid Input */}
+            <View style={{ marginBottom: 10 }}>
+              <Text style={styles.fieldLabel}>⚡ ELECTRICITY PAID BY TENANT (₹)</Text>
+              <TextInput
+                style={styles.input}
+                value={billElecPaid}
+                onChangeText={(v) => setBillElecPaid(v.replace(/\D/g, ''))}
+                keyboardType="numeric"
+                placeholder="0"
+                placeholderTextColor="#94a3b8"
+              />
+            </View>
+
             {(() => {
               const prevR = Number(billPrevReading || 0);
               const currR = Number(billCurrReading || prevR);
@@ -2790,6 +2749,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
               const elecAmt = billEntryMode === 'DIRECT'
                 ? Math.max(0, Number(billDirectAmount || 0))
                 : Math.round(units * rate);
+              const elecPaid = Math.max(0, Number(billElecPaid || 0));
+              const elecDue = Math.max(0, elecAmt - elecPaid);
               const totalPayable = billBaseRent + elecAmt + billMaintenance;
               return (
                 <View style={styles.lockedRentCard}>
@@ -2799,10 +2760,20 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                   </View>
                   <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
                     <Text style={styles.lockedRentTitle}>
-                      Electricity {billEntryMode === 'METER' ? `(${units} units)` : '(Direct)'}:
+                      Electricity Bill {billEntryMode === 'METER' ? `(${units} units)` : '(Direct)'}:
                     </Text>
                     <Text style={styles.lockedRentVal}>₹{elecAmt.toLocaleString('en-IN')}</Text>
                   </View>
+                  <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
+                    <Text style={styles.lockedRentTitle}>Electricity Paid:</Text>
+                    <Text style={[styles.lockedRentVal, { color: '#16a34a' }]}>₹{elecPaid.toLocaleString('en-IN')}</Text>
+                  </View>
+                  {elecDue > 0 && (
+                    <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
+                      <Text style={[styles.lockedRentTitle, { color: '#dc2626', fontWeight: '700' }]}>⚡ Electricity Due:</Text>
+                      <Text style={[styles.lockedRentVal, { color: '#dc2626' }]}>₹{elecDue.toLocaleString('en-IN')}</Text>
+                    </View>
+                  )}
                   <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
                     <Text style={styles.lockedRentTitle}>Maintenance:</Text>
                     <Text style={styles.lockedRentVal}>₹{billMaintenance.toLocaleString('en-IN')}</Text>
