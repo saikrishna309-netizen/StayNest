@@ -42,6 +42,7 @@ import { LocationPickerModal } from '../components/modals/LocationPickerModal';
 import { DashboardSkeleton } from '../components/SkeletonLoader';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentDueSection } from '../components/RentDueSection';
+import { QuickActionsGrid } from '../components/dashboard/QuickActionsGrid';
 import {
   canAddProperty,
   getSubscriptionState,
@@ -2981,215 +2982,58 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           );
         })()}
 
-        {/* ─── 3. QUICK ACTIONS (4 PER LINE: LINE 1 (4 ACTIONS) & LINE 2 (4 ACTIONS)) ─── */}
-        <View style={styles.quickActionsSectionWrap}>
-          <View style={styles.quickActionsHeaderRow}>
-            <Text style={{ fontSize: 18, color: '#2563eb' }}>⚡</Text>
-            <Text style={styles.quickActionsSectionTitle}>Quick Actions</Text>
-          </View>
-
-          <View style={styles.quickGridContainer}>
-            {/* ─── LINE 1: 4 ACTIONS ─── */}
-            {/* 1. Add Tenant */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowOnboardModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                  <Path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" fill="#1d4ed8" />
-                  <Circle cx="9" cy="7" r="4" fill="#1d4ed8" />
-                  <Path d="M19 8v6m3-3h-6" stroke="#1d4ed8" strokeWidth="2.5" strokeLinecap="round" />
-                </Svg>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>{t('home.addTenant')}</Text>
-            </TouchableOpacity>
-
-            {/* 2. Record Rent */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => {
-                if (activeTenants.length > 0) {
-                  setRecordRentSearch('');
-                  setShowRecordRentPickerModal(true);
-                } else {
-                  Alert.alert('No Active Tenants', 'Add a tenant first before recording rent.');
-                }
-              }}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20, fontWeight: '900', color: '#1d4ed8', lineHeight: 22 }}>₹</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Record Rent</Text>
-            </TouchableOpacity>
-
-            {/* 3. Add Expense */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => onNavigateTab ? onNavigateTab('finance') : null}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                  <Path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" fill="#1d4ed8" />
-                  <Path d="M14 2v6h6" fill="#1e40af" />
-                  <Path d="M8 13h8M8 17h5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
-                </Svg>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Add Expense</Text>
-            </TouchableOpacity>
-
-            {/* 4. View Reports */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowNeedToCollectModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                  <Rect x="4" y="13" width="4" height="8" rx="1.2" fill="#1d4ed8" />
-                  <Rect x="10" y="8" width="4" height="13" rx="1.2" fill="#1d4ed8" />
-                  <Rect x="16" y="3" width="4" height="18" rx="1.2" fill="#1d4ed8" />
-                </Svg>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>View Reports</Text>
-            </TouchableOpacity>
-
-            {/* ─── LINE 2: 4 ACTIONS (FOOD MENU, LOG ISSUE, GATE PASS, POWER BILL) ─── */}
-            {/* 5. Food Menu */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowFoodMenuModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>🍲</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Food Menu</Text>
-            </TouchableOpacity>
-
-            {/* 6. Log Issue */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowLogIssueModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>🛠️</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Log Issue</Text>
-            </TouchableOpacity>
-
-            {/* 7. Gate Pass / Visitor Log */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowVisitorLogModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>🚪</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Gate Pass</Text>
-            </TouchableOpacity>
-
-            {/* 8. Power Bill */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowElectricityModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                  <Path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="#1d4ed8" />
-                </Svg>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Power Bill</Text>
-            </TouchableOpacity>
-
-            {/* ─── LINE 3: 4 ACTIONS (AGREEMENT, ROOMS/BEDS, QR STANDEE, RECEIPTS) ─── */}
-            {/* 9. Digital Rental Agreement */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => {
-                if (activeTenants.length > 0) {
-                  setSelectedTenantForAgreement(activeTenants[0]);
-                  setShowRentalAgreementModal(true);
-                } else {
-                  Alert.alert('No Tenants', 'Please add or select a tenant first.');
-                }
-              }}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>📄</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Agreement</Text>
-            </TouchableOpacity>
-
-            {/* 10. Rooms / Beds */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => onNavigateTab ? onNavigateTab('rooms') : null}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                  <Path d="M3 21h18M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16M9 9h2M13 9h2M9 13h2M13 13h2" stroke="#1d4ed8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Rooms/Beds</Text>
-            </TouchableOpacity>
-
-            {/* 11. Complaint QR Standee */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowComplaintQrModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>📲</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>QR Standee</Text>
-            </TouchableOpacity>
-
-            {/* 12. Receipts */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => {
-                if (activeTenants.length > 0) {
-                  const t = activeTenants[0];
-                  const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
-                  const dueRent = typeof t.outstandingPaise === 'number' ? Math.round(t.outstandingPaise / 100) : 0;
-                  setPendingReceiptData({
-                    receiptNumber: generateReceiptNumber(t.id),
-                    tenantName: t.fullName,
-                    tenantPhone: t.phone,
-                    propertyName: t.propertyName || activePropertyName || 'StayNest PG',
-                    roomNumber: t.roomNumber,
-                    amountPaise: (totalRent - dueRent > 0 ? totalRent - dueRent : totalRent) * 100,
-                    paymentMethod: 'UPI',
-                    paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                    rentMonth: selectedMonthOption?.label || 'Nov 2026',
-                    outstandingBalancePaise: dueRent * 100,
-                    ownerName: user?.fullName || 'Property Manager',
-                    ownerPhone: user?.phone || '+91 95156 14331',
-                  });
-                  setShowReceiptModal(true);
-                } else {
-                  Alert.alert('No Tenants', 'Add a tenant first to view receipts.');
-                }
-              }}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>🧾</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Receipts</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        {/* ─── 3. QUICK ACTIONS (MODERN SAAS FINTECH GRID: 3 ROWS × 4 COLS) ─── */}
+        <QuickActionsGrid
+          onAddTenant={() => setShowOnboardModal(true)}
+          onRecordRent={() => {
+            if (activeTenants.length > 0) {
+              setRecordRentSearch('');
+              setShowRecordRentPickerModal(true);
+            } else {
+              Alert.alert('No Active Tenants', 'Add a tenant first before recording rent.');
+            }
+          }}
+          onAddExpense={() => (onNavigateTab ? onNavigateTab('finance') : null)}
+          onViewReports={() => setShowNeedToCollectModal(true)}
+          onFoodMenu={() => setShowFoodMenuModal(true)}
+          onLogIssue={() => setShowLogIssueModal(true)}
+          onGatePass={() => setShowVisitorLogModal(true)}
+          onPowerBill={() => setShowElectricityModal(true)}
+          onAgreement={() => {
+            if (activeTenants.length > 0) {
+              setSelectedTenantForAgreement(activeTenants[0]);
+              setShowRentalAgreementModal(true);
+            } else {
+              Alert.alert('No Tenants', 'Please add or select a tenant first.');
+            }
+          }}
+          onRoomsBeds={() => (onNavigateTab ? onNavigateTab('rooms') : null)}
+          onQrStandee={() => setShowComplaintQrModal(true)}
+          onReceipts={() => {
+            if (activeTenants.length > 0) {
+              const t = activeTenants[0];
+              const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
+              const dueRent = typeof t.outstandingPaise === 'number' ? Math.round(t.outstandingPaise / 100) : 0;
+              setPendingReceiptData({
+                receiptNumber: generateReceiptNumber(t.id),
+                tenantName: t.fullName,
+                tenantPhone: t.phone,
+                propertyName: t.propertyName || activePropertyName || 'StayNest PG',
+                roomNumber: t.roomNumber,
+                amountPaise: (totalRent - dueRent > 0 ? totalRent - dueRent : totalRent) * 100,
+                paymentMethod: 'UPI',
+                paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+                rentMonth: selectedMonthOption?.label || 'Nov 2026',
+                outstandingBalancePaise: dueRent * 100,
+                ownerName: user?.fullName || 'Property Manager',
+                ownerPhone: user?.phone || '+91 95156 14331',
+              });
+              setShowReceiptModal(true);
+            } else {
+              Alert.alert('No Tenants', 'Add a tenant first to view receipts.');
+            }
+          }}
+        />
 
         {/* ─── 4. RENT DUE SECTION (WARM ORANGE GLASSMORPHISM) ─── */}
         <RentDueSection
