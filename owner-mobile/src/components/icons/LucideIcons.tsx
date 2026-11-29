@@ -41,12 +41,11 @@ export const BarChart3Icon: React.FC<LucideIconProps> = ({ size = 20, color = '#
   </Svg>
 );
 
-export const UtensilsIcon: React.FC<LucideIconProps> = ({ size = 20, color = '#F59E0B', strokeWidth = 1.75 }) => (
+export const UtensilsIcon: React.FC<LucideIconProps> = ({ size = 22, color = '#F59E0B', strokeWidth = 1.75 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-    <Path d="M18 2v6a3 3 0 0 1-3 3 3 3 0 0 1-3-3V2" />
-    <Path d="M15 11v11" />
-    <Path d="M6 2v20" />
-    <Path d="M6 6h4a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6" />
+    <Path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+    <Path d="M7 2v20" />
+    <Path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
   </Svg>
 );
 
@@ -72,11 +71,11 @@ export const ZapIcon: React.FC<LucideIconProps> = ({ size = 20, color = '#EAB308
   </Svg>
 );
 
-export const FileSignatureIcon: React.FC<LucideIconProps> = ({ size = 20, color = '#8B5CF6', strokeWidth = 1.75 }) => (
+export const FileSignatureIcon: React.FC<LucideIconProps> = ({ size = 22, color = '#8B5CF6', strokeWidth = 1.75 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-    <Path d="M20 19.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8.5L20 7.5V11" />
+    <Path d="M20 19v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8.5L20 7.5V10" />
     <Path d="M14 2v6h6" />
-    <Path d="M18.42 15.61a2.1 2.1 0 1 1 2.97 2.97L16.95 23 13 24l1-3.95 4.42-4.44Z" />
+    <Path d="M18.42 13.61a2.1 2.1 0 1 1 2.97 2.97L16.5 21.5 13 22.5l1-3.5 4.42-5.39Z" />
   </Svg>
 );
 
