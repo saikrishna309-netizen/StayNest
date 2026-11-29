@@ -159,52 +159,20 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
     try {
       const stored = await safeStorage.getItem('@staynest_maintenance_issues');
       if (stored) {
-        setIssuesList(JSON.parse(stored));
+        const parsed: MaintenanceIssue[] = JSON.parse(stored);
+        const mockIds = new Set(['ISS-101', 'ISS-102', 'ISS-103']);
+        const realIssues = Array.isArray(parsed)
+          ? parsed.filter((iss) => !mockIds.has(iss?.id))
+          : [];
+        if (Array.isArray(parsed) && realIssues.length !== parsed.length) {
+          await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(realIssues));
+        }
+        setIssuesList(realIssues);
       } else {
-        // Initial mock issues for realistic PG operations
-        const defaultIssues: MaintenanceIssue[] = [
-          {
-            id: 'ISS-101',
-            propertyId: 'prop-pg-1',
-            propertyName: "StayNest Elite Men's PG",
-            roomNumber: '101',
-            issueCategory: 'ELECTRICAL',
-            selectedOption: 'Ceiling Fan Issue / Not Rotating',
-            description: 'Regulator not controlling speed, stuck at 1.',
-            priority: 'MEDIUM',
-            status: 'OPEN',
-            reportedDate: new Date(Date.now() - 3600000 * 5).toISOString(),
-          },
-          {
-            id: 'ISS-102',
-            propertyId: 'prop-pg-1',
-            propertyName: "StayNest Elite Men's PG",
-            roomNumber: '201',
-            issueCategory: 'PLUMBING',
-            selectedOption: 'Tap Leaking / Broken Tap',
-            description: 'Washroom washbasin tap dripping continuously.',
-            priority: 'LOW',
-            status: 'IN_PROGRESS',
-            reportedDate: new Date(Date.now() - 3600000 * 22).toISOString(),
-          },
-          {
-            id: 'ISS-103',
-            propertyId: 'prop-pg-2',
-            propertyName: 'Sai Durga Executive Ladies PG',
-            roomNumber: '102',
-            issueCategory: 'INTERNET',
-            selectedOption: 'Wi-Fi Offline / No Internet',
-            description: '1st floor router keeps disconnecting.',
-            priority: 'HIGH',
-            status: 'OPEN',
-            reportedDate: new Date(Date.now() - 3600000 * 2).toISOString(),
-          },
-        ];
-        setIssuesList(defaultIssues);
-        await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(defaultIssues));
+        setIssuesList([]);
       }
     } catch {
-      // ignore
+      setIssuesList([]);
     }
   };
 

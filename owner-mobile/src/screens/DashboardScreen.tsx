@@ -559,39 +559,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     try {
       const stored = await safeStorage.getItem('@staynest_maintenance_issues');
       if (stored) {
-        setMaintenanceIssues(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        const mockIds = new Set(['ISS-101', 'ISS-102', 'ISS-103']);
+        const realIssues = Array.isArray(parsed)
+          ? parsed.filter((iss: any) => !mockIds.has(iss?.id))
+          : [];
+        if (Array.isArray(parsed) && realIssues.length !== parsed.length) {
+          await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(realIssues));
+        }
+        setMaintenanceIssues(realIssues);
       } else {
-        const defaultIssues = [
-          {
-            id: 'ISS-101',
-            propertyId: 'prop-pg-1',
-            propertyName: "StayNest Elite Men's PG",
-            roomNumber: '101',
-            issueCategory: 'ELECTRICAL',
-            selectedOption: 'Ceiling Fan Issue / Not Rotating',
-            description: 'Regulator not controlling speed, stuck at 1.',
-            priority: 'MEDIUM',
-            status: 'OPEN',
-            reportedDate: new Date(Date.now() - 3600000 * 5).toISOString(),
-          },
-          {
-            id: 'ISS-102',
-            propertyId: 'prop-pg-1',
-            propertyName: "StayNest Elite Men's PG",
-            roomNumber: '201',
-            issueCategory: 'PLUMBING',
-            selectedOption: 'Tap Leaking / Broken Tap',
-            description: 'Washroom washbasin tap dripping continuously.',
-            priority: 'LOW',
-            status: 'IN_PROGRESS',
-            reportedDate: new Date(Date.now() - 3600000 * 22).toISOString(),
-          },
-        ];
-        setMaintenanceIssues(defaultIssues);
-        await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(defaultIssues));
+        setMaintenanceIssues([]);
       }
     } catch {
-      // ignore
+      setMaintenanceIssues([]);
     }
   };
 
