@@ -3212,14 +3212,6 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
             >
               <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1D4ED8' }}>📥 Bulk Upload</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.topAddFloorBtn}
-              onPress={handleIncreaseFloors}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.topAddFloorBtnText}>{t('rooms.addFloor')}</Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -3269,6 +3261,17 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
             );
           })}
         </ScrollView>
+
+        {/* + Add Floor Button placed below All Floors */}
+        <View style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10, flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <TouchableOpacity
+            style={styles.topAddFloorBtn}
+            onPress={handleIncreaseFloors}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.topAddFloorBtnText}>{t('rooms.addFloor')}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ─── MAIN CONTENT SCROLLVIEW ─── */}

@@ -13,9 +13,14 @@ import {
   Modal,
   Linking,
   RefreshControl,
+  SafeAreaView,
+  KeyboardAvoidingView,
+  Keyboard,
 } from 'react-native';
 import { apiClient } from '../api/client';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
+import { AmbientOrangeBackground } from '../components/AmbientOrangeBackground';
+import { GlassCard } from '../components/GlassCard';
 import { safeStorage } from '../utils/safeStorage';
 import { Tenant, Property, Room, Bed } from '../types';
 import { getInitialFloorsForProperty, isValidUuid } from '../services/propertyDataService';
@@ -857,16 +862,33 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   // Record Manual Rent Payment
   const handleRecordManualPayment = async () => {
     if (!selectedTenantForAction) return;
+    Keyboard.dismiss();
     setRecordingPayment(true);
     const payAmount = Number(manualPayAmount || 0);
-    const totalRent = selectedTenantForAction.monthlyRentPaise
+    const currentMonthKey = new Date().toISOString().slice(0, 7);
+    const isFutureMonth = selectedMonth > currentMonthKey;
+    const existingBill = getMonthlyBill(monthlyBills, selectedTenantForAction.id, selectedMonth);
+    const totalRent = existingBill?.totalPayable ?? (selectedTenantForAction.monthlyRentPaise
       ? Math.round(selectedTenantForAction.monthlyRentPaise / 100)
-      : 8500;
-    const currentDue = typeof selectedTenantForAction.outstandingPaise === 'number'
-      ? Math.round(selectedTenantForAction.outstandingPaise / 100)
-      : (selectedTenantForAction.rentStatus === 'PAID' ? 0 : totalRent);
+      : 8500);
+    const currentPaid = existingBill
+      ? existingBill.paidAmount
+      : isFutureMonth
+        ? 0
+        : Math.max(
+            0,
+            totalRent -
+              (typeof selectedTenantForAction.outstandingPaise === 'number'
+                ? Math.round(selectedTenantForAction.outstandingPaise / 100)
+                : selectedTenantForAction.rentStatus === 'PAID'
+                  ? 0
+                  : totalRent)
+          );
+    const currentDue = Math.max(0, totalRent - currentPaid);
     const newDue = Math.max(0, currentDue - payAmount);
-    const newStatus = newDue === 0 ? 'PAID' : (newDue < totalRent ? 'PARTIALLY_PAID' : 'DUE');
+    const newTotalPaid = Math.min(totalRent, currentPaid + payAmount);
+    const newStatus: 'PAID' | 'PARTIALLY_PAID' | 'DUE' =
+      newDue === 0 ? 'PAID' : (newTotalPaid > 0 ? 'PARTIALLY_PAID' : 'DUE');
 
     try {
       await apiClient(`/owner/tenants/${selectedTenantForAction.id}/payments`, {
@@ -879,17 +901,42 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         }),
       }).catch(() => { });
 
-      // Immediately update local state
-      setTenants((prev) =>
-        prev.map((t) => {
-          if (t.id !== selectedTenantForAction.id) return t;
-          return {
-            ...t,
-            outstandingPaise: newDue * 100,
-            rentStatus: newStatus,
-          };
-        })
-      );
+      // Persist per-month bill record so selectedMonth (including future months) immediately reflects PAID/DUE
+      const monthBillRecord: MonthlyBillRecord = {
+        id: existingBill?.id || `bill-${selectedTenantForAction.id}-${selectedMonth}`,
+        tenancyId: selectedTenantForAction.id,
+        propertyId: selectedTenantForAction.propertyId,
+        billingMonth: selectedMonth,
+        prevReading: existingBill?.prevReading ?? 0,
+        currReading: existingBill?.currReading ?? 0,
+        units: existingBill?.units ?? 0,
+        ratePerUnit: existingBill?.ratePerUnit ?? 8,
+        electricityAmount: existingBill?.electricityAmount ?? 0,
+        electricityPaid: existingBill?.electricityPaid ?? 0,
+        baseRent: existingBill?.baseRent ?? totalRent,
+        maintenanceAmount: existingBill?.maintenanceAmount ?? 0,
+        totalPayable: totalRent,
+        paidAmount: newTotalPaid,
+        status: newStatus,
+        isDirectAmount: existingBill?.isDirectAmount ?? true,
+        updatedAt: new Date().toISOString(),
+      };
+      const updatedBills = await saveMonthlyBill(monthBillRecord);
+      setMonthlyBills(updatedBills);
+
+      // Update tenant state only when recording for current/past month (keep future month independent)
+      if (!isFutureMonth) {
+        setTenants((prev) =>
+          prev.map((t) => {
+            if (t.id !== selectedTenantForAction.id) return t;
+            return {
+              ...t,
+              outstandingPaise: newDue * 100,
+              rentStatus: newStatus,
+            };
+          })
+        );
+      }
 
       // Prepare digital receipt for WhatsApp sharing
       const receipt: PaymentReceiptData = {
@@ -1013,11 +1060,13 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(updatedCustom));
       } catch {}
 
+      Keyboard.dismiss();
       setBillTargetTenant(null);
-      Alert.alert(
-        '✓ Monthly Bill Saved',
-        `Electricity: ₹${elecAmt.toLocaleString('en-IN')} • Total Payable: ₹${totalPayable.toLocaleString('en-IN')}`
-      );
+      showGlassSuccess({
+        title: 'Current Bill Added',
+        message: `${billTargetTenant.fullName} • Electricity: ₹${elecAmt.toLocaleString('en-IN')} • Total Payable: ₹${totalPayable.toLocaleString('en-IN')}`,
+        buttonText: 'Done',
+      });
     } finally {
       setSavingBill(false);
     }
@@ -1516,6 +1565,33 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     return false;
   });
 
+  // Per-month payment helper (resets future months to DUE until paid for that month)
+  const currentMonthKey = new Date().toISOString().slice(0, 7);
+  const isFutureMonthSelected = selectedMonth > currentMonthKey;
+
+  const getTenantMonthSummary = (t: Tenant) => {
+    const monthBill = getMonthlyBill(monthlyBills, t.id, selectedMonth);
+    const baseRent = monthBill?.baseRent ?? (t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500);
+    const electricityAmt = monthBill?.electricityAmount ?? (isFutureMonthSelected ? 0 : (typeof t.electricityBillPaise === 'number' ? Math.round(t.electricityBillPaise / 100) : 0));
+    const totalRent = monthBill ? monthBill.totalPayable : baseRent + electricityAmt;
+    const paidRent = monthBill
+      ? monthBill.paidAmount
+      : isFutureMonthSelected
+        ? 0
+        : Math.max(
+            0,
+            totalRent -
+              ((typeof t.outstandingPaise === 'number'
+                ? Math.round(t.outstandingPaise / 100)
+                : t.rentStatus === 'PAID'
+                  ? 0
+                  : baseRent) +
+                (typeof t.electricityDuePaise === 'number' ? Math.round(t.electricityDuePaise / 100) : 0))
+          );
+    const dueRent = Math.max(0, totalRent - paidRent);
+    return { monthBill, baseRent, electricityAmt, totalRent, paidRent, dueRent, isPaidFull: dueRent === 0 };
+  };
+
   // Filtered tenants list
   const filteredTenants = propertyScopedTenants.filter((t) => {
     const hasAssignedUnit = Boolean(
@@ -1524,10 +1600,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       (t.bedId && propBedIds.has(t.bedId))
     );
     const isAct = hasAssignedUnit || (t.active !== false && t.stayStatus !== 'TERMINATED');
-    const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
-    const dueRent = typeof t.outstandingPaise === 'number'
-      ? Math.round(t.outstandingPaise / 100)
-      : (t.rentStatus === 'PAID' ? 0 : totalRent);
+    const { dueRent } = getTenantMonthSummary(t);
     const isDue = dueRent > 0;
 
     if (statusFilter === 'ACTIVE' && !isAct) return false;
@@ -1878,23 +1951,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         ) : (
           filteredTenants.map((t) => {
             const isAct = t.active !== false && t.stayStatus !== 'TERMINATED';
-            const monthBill = getMonthlyBill(monthlyBills, t.id, selectedMonth);
-            const baseRent = monthBill?.baseRent ?? (t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500);
-            const electricityAmt = monthBill?.electricityAmount ?? 0;
-            const totalRent = monthBill ? monthBill.totalPayable : baseRent;
-            const paidRent = monthBill
-              ? monthBill.paidAmount
-              : Math.max(
-                  0,
-                  baseRent -
-                    (typeof t.outstandingPaise === 'number'
-                      ? Math.round(t.outstandingPaise / 100)
-                      : t.rentStatus === 'PAID'
-                        ? 0
-                        : baseRent)
-                );
-            const dueRent = Math.max(0, totalRent - paidRent);
-            const isPaidFull = dueRent === 0;
+            const { monthBill, baseRent, electricityAmt, totalRent, paidRent, dueRent, isPaidFull } = getTenantMonthSummary(t);
 
             const initials = t.fullName
               ? t.fullName.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
@@ -2126,54 +2183,107 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           })
         )}
       </ScrollView>
-      {/* Modal: Full Resident Actions (Pay, Remind, Edit, Check Out, Delete) */}
+      {/* Modal: Full-Screen Glassy Resident Details & Actions (Pay, Remind, Edit, Check Out, Delete) */}
       <Modal
         visible={!!selectedTenantForAction}
-        transparent
+        transparent={false}
         animationType="slide"
         onRequestClose={() => setSelectedTenantForAction(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <View>
-                <Text style={styles.modalTitle}>{selectedTenantForAction?.fullName}</Text>
-                <Text style={styles.modalSub}>
-                  Room {selectedTenantForAction?.roomNumber || '101'} • {selectedTenantForAction?.bedLabel || 'Bed 1'} • {selectedTenantForAction?.propertyName || 'Ramesh PG'}
-                </Text>
+        <AmbientOrangeBackground>
+          <SafeAreaView style={{ flex: 1 }}>
+            <KeyboardAvoidingView
+              style={{ flex: 1 }}
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
+              {/* Glassy Top Header */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                  backgroundColor: 'rgba(255,255,255,0.78)',
+                  borderBottomWidth: 1,
+                  borderBottomColor: 'rgba(226,232,240,0.85)',
+                }}
+              >
+                <TouchableOpacity
+                  onPress={() => setSelectedTenantForAction(null)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 10,
+                    backgroundColor: 'rgba(241,245,249,0.9)',
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155' }}>← Back</Text>
+                </TouchableOpacity>
+                <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }}>
+                  <Text style={[styles.modalTitle, { fontSize: 17 }]} numberOfLines={1}>
+                    {selectedTenantForAction?.fullName}
+                  </Text>
+                  <Text style={styles.modalSub} numberOfLines={1}>
+                    Room/Flat {selectedTenantForAction?.roomNumber || '101'} • {selectedTenantForAction?.bedLabel || 'Bed 1'} • {selectedTenantForAction?.propertyName || 'StayNest'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setSelectedTenantForAction(null)}
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 17,
+                    backgroundColor: '#f1f5f9',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text style={{ fontSize: 15, color: '#334155', fontWeight: '800' }}>✕</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={() => setSelectedTenantForAction(null)}>
-                <Text style={{ fontSize: 16, color: '#64748b' }}>✕</Text>
-              </TouchableOpacity>
-            </View>
 
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-              {/* Tenant Summary Banner */}
-              <View style={styles.tenantModalInfoCard}>
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Contact Number:</Text>
-                  <Text style={styles.infoVal}>📱 {selectedTenantForAction?.phone}</Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Monthly Rent:</Text>
-                  <Text style={[styles.infoVal, { color: '#4f46e5', fontWeight: '900' }]}>
-                    ₹{selectedTenantForAction?.monthlyRentPaise ? (selectedTenantForAction.monthlyRentPaise / 100).toLocaleString('en-IN') : '8,500'}/mo
-                  </Text>
-                </View>
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>Rent Status:</Text>
-                  <Text
-                    style={[
-                      styles.infoVal,
-                      { color: selectedTenantForAction?.rentStatus === 'PAID' ? '#059669' : '#dc2626', fontWeight: '800' },
-                    ]}
-                  >
-                    {selectedTenantForAction?.rentStatus === 'PAID'
-                      ? '🟢 Paid'
-                      : `🔴 Payment Due: ₹${selectedTenantForAction?.outstandingPaise ? (selectedTenantForAction.outstandingPaise / 100).toLocaleString('en-IN') : (selectedTenantForAction?.monthlyRentPaise ? (selectedTenantForAction.monthlyRentPaise / 100).toLocaleString('en-IN') : '0')}`}
-                  </Text>
-                </View>
-              </View>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {/* Glassy Tenant Summary Banner */}
+                {(() => {
+                  const summary = selectedTenantForAction
+                    ? getTenantMonthSummary(selectedTenantForAction)
+                    : { totalRent: 8500, paidRent: 0, dueRent: 8500, isPaidFull: false };
+                  return (
+                    <GlassCard borderRadius={20} padding={16} style={{ marginBottom: 14 }}>
+                      <View style={styles.infoRow}>
+                        <Text style={styles.infoLabel}>Contact Number:</Text>
+                        <Text style={styles.infoVal}>📱 {selectedTenantForAction?.phone}</Text>
+                      </View>
+                      <View style={styles.infoRow}>
+                        <Text style={styles.infoLabel}>Monthly Rent ({selectedMonthOption.shortLabel}):</Text>
+                        <Text style={[styles.infoVal, { color: '#4f46e5', fontWeight: '900' }]}>
+                          ₹{summary.totalRent.toLocaleString('en-IN')}/mo
+                        </Text>
+                      </View>
+                      <View style={[styles.infoRow, { marginBottom: 0 }]}>
+                        <Text style={styles.infoLabel}>Rent Status:</Text>
+                        <Text
+                          style={[
+                            styles.infoVal,
+                            { color: summary.isPaidFull ? '#059669' : '#dc2626', fontWeight: '800' },
+                          ]}
+                        >
+                          {summary.isPaidFull
+                            ? '🟢 Paid in Full'
+                            : `🔴 Payment Due: ₹${summary.dueRent.toLocaleString('en-IN')}`}
+                        </Text>
+                      </View>
+                    </GlassCard>
+                  );
+                })()}
 
               <TouchableOpacity
                 style={{
@@ -2197,26 +2307,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
               {/* ACTION SECTION 1: LOCKED RECEIPT WHEN PAID OR RECORD PAYMENT WHEN DUE > 0 */}
               {(() => {
-                const tModalBill = selectedTenantForAction
-                  ? getMonthlyBill(monthlyBills, selectedTenantForAction.id, selectedMonth)
-                  : undefined;
-                const tModalBaseRent = tModalBill?.baseRent ?? (selectedTenantForAction?.monthlyRentPaise
-                  ? Math.round(selectedTenantForAction.monthlyRentPaise / 100)
-                  : 8500);
-                const tModalTotal = tModalBill ? tModalBill.totalPayable : tModalBaseRent;
-                const tModalPaid = tModalBill
-                  ? tModalBill.paidAmount
-                  : Math.max(
-                      0,
-                      tModalBaseRent -
-                        (typeof selectedTenantForAction?.outstandingPaise === 'number'
-                          ? Math.round(selectedTenantForAction.outstandingPaise / 100)
-                          : selectedTenantForAction?.rentStatus === 'PAID'
-                            ? 0
-                            : tModalBaseRent)
-                    );
-                const tModalDue = Math.max(0, tModalTotal - tModalPaid);
-                const isSettled = tModalDue === 0;
+                const { totalRent: tModalTotal, dueRent: tModalDue, isPaidFull: isSettled } = selectedTenantForAction
+                  ? getTenantMonthSummary(selectedTenantForAction)
+                  : { totalRent: 8500, dueRent: 0, isPaidFull: true };
 
                 if (isSettled) {
                   return (
@@ -2629,9 +2722,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                   </Text>
                 </TouchableOpacity>
               </View>
-            </ScrollView>
-          </View>
-        </View>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          </SafeAreaView>
+        </AmbientOrangeBackground>
       </Modal>
 
       {/* ─── MODAL 2: MONTH & YEAR PICKER (Past, Current & Future Years) ─── */}
@@ -2647,164 +2741,202 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         visible={!!billTargetTenant}
         transparent
         animationType="slide"
-        onRequestClose={() => setBillTargetTenant(null)}
+        onRequestClose={() => {
+          Keyboard.dismiss();
+          setBillTargetTenant(null);
+        }}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <View>
-                <Text style={styles.modalTitle}>⚡ Current Bill ({selectedMonthOption?.label || selectedMonth})</Text>
-                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[styles.modalCard, { maxHeight: '90%' }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={styles.modalTitle} numberOfLines={1}>
+                  ⚡ Current Bill ({selectedMonthOption?.shortLabel || selectedMonth})
+                </Text>
+                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }} numberOfLines={1}>
                   {billTargetTenant?.fullName} • {billTargetTenant?.roomNumber || '101'}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setBillTargetTenant(null)}>
-                <Text style={{ fontSize: 18, color: '#64748b', fontWeight: '800' }}>✕</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setBillTargetTenant(null);
+                }}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  backgroundColor: '#f1f5f9',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                activeOpacity={0.75}
+              >
+                <Text style={{ fontSize: 15, color: '#334155', fontWeight: '800' }}>✕</Text>
               </TouchableOpacity>
             </View>
 
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-              <TouchableOpacity
-                style={[styles.modePillLarge, billEntryMode === 'METER' && styles.modePillLargeActive]}
-                onPress={() => setBillEntryMode('METER')}
-              >
-                <Text style={[styles.modePillLargeText, billEntryMode === 'METER' && styles.modePillLargeTextActive]}>
-                  Meter Reading
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modePillLarge, billEntryMode === 'DIRECT' && styles.modePillLargeActive]}
-                onPress={() => setBillEntryMode('DIRECT')}
-              >
-                <Text style={[styles.modePillLargeText, billEntryMode === 'DIRECT' && styles.modePillLargeTextActive]}>
-                  Direct Amount (₹)
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 8 }}
+            >
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                <TouchableOpacity
+                  style={[styles.modePillLarge, billEntryMode === 'METER' && styles.modePillLargeActive]}
+                  onPress={() => setBillEntryMode('METER')}
+                >
+                  <Text style={[styles.modePillLargeText, billEntryMode === 'METER' && styles.modePillLargeTextActive]}>
+                    Meter Reading
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modePillLarge, billEntryMode === 'DIRECT' && styles.modePillLargeActive]}
+                  onPress={() => setBillEntryMode('DIRECT')}
+                >
+                  <Text style={[styles.modePillLargeText, billEntryMode === 'DIRECT' && styles.modePillLargeTextActive]}>
+                    Direct Amount (₹)
+                  </Text>
+                </TouchableOpacity>
+              </View>
 
-            {billEntryMode === 'METER' ? (
-              <>
-                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              {billEntryMode === 'METER' ? (
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, alignItems: 'flex-end' }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>PREV READING</Text>
+                    <Text style={[styles.fieldLabel, { fontSize: 10 }]} numberOfLines={1}>PREV (kWh)</Text>
                     <TextInput
-                      style={styles.input}
+                      style={[styles.input, { height: 44, marginBottom: 0 }]}
                       value={billPrevReading}
                       onChangeText={(v) => setBillPrevReading(v.replace(/\D/g, ''))}
                       keyboardType="numeric"
+                      returnKeyType="done"
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>CURR READING *</Text>
+                    <Text style={[styles.fieldLabel, { fontSize: 10 }]} numberOfLines={1}>CURRENT *</Text>
                     <TextInput
-                      style={styles.input}
+                      style={[styles.input, { height: 44, marginBottom: 0 }]}
                       value={billCurrReading}
                       onChangeText={(v) => setBillCurrReading(v.replace(/\D/g, ''))}
                       keyboardType="numeric"
-                      placeholder="e.g. 1355"
+                      placeholder="1355"
+                      returnKeyType="done"
                     />
                   </View>
-                  <View style={{ flex: 0.8 }}>
-                    <Text style={styles.fieldLabel}>RATE (₹/u)</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.fieldLabel, { fontSize: 10 }]} numberOfLines={1}>RATE (₹/u)</Text>
                     <TextInput
-                      style={styles.input}
+                      style={[styles.input, { height: 44, marginBottom: 0 }]}
                       value={billRatePerUnit}
                       onChangeText={(v) => setBillRatePerUnit(v.replace(/[^0-9.]/g, ''))}
                       keyboardType="numeric"
+                      returnKeyType="done"
                     />
                   </View>
                 </View>
-              </>
-            ) : (
-              <View style={{ marginBottom: 10 }}>
-                <Text style={styles.fieldLabel}>ELECTRICITY BILL AMOUNT (₹) *</Text>
+              ) : (
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={styles.fieldLabel}>ELECTRICITY BILL AMOUNT (₹) *</Text>
+                  <TextInput
+                    style={[styles.input, { height: 44, marginBottom: 0 }]}
+                    value={billDirectAmount}
+                    onChangeText={(v) => setBillDirectAmount(v.replace(/\D/g, ''))}
+                    keyboardType="numeric"
+                    placeholder="e.g. 1160"
+                    returnKeyType="done"
+                  />
+                </View>
+              )}
+
+              {/* Electricity Paid Input */}
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.fieldLabel}>⚡ ELECTRICITY PAID BY TENANT (₹)</Text>
                 <TextInput
-                  style={styles.input}
-                  value={billDirectAmount}
-                  onChangeText={(v) => setBillDirectAmount(v.replace(/\D/g, ''))}
+                  style={[styles.input, { height: 44, marginBottom: 0 }]}
+                  value={billElecPaid}
+                  onChangeText={(v) => setBillElecPaid(v.replace(/\D/g, ''))}
                   keyboardType="numeric"
-                  placeholder="e.g. 1160"
+                  placeholder="0"
+                  placeholderTextColor="#94a3b8"
+                  returnKeyType="done"
+                  onSubmitEditing={() => Keyboard.dismiss()}
                 />
               </View>
-            )}
 
-            {/* Electricity Paid Input */}
-            <View style={{ marginBottom: 10 }}>
-              <Text style={styles.fieldLabel}>⚡ ELECTRICITY PAID BY TENANT (₹)</Text>
-              <TextInput
-                style={styles.input}
-                value={billElecPaid}
-                onChangeText={(v) => setBillElecPaid(v.replace(/\D/g, ''))}
-                keyboardType="numeric"
-                placeholder="0"
-                placeholderTextColor="#94a3b8"
-              />
-            </View>
-
-            {(() => {
-              const prevR = Number(billPrevReading || 0);
-              const currR = Number(billCurrReading || prevR);
-              const rate = Number(billRatePerUnit || 8);
-              const units = billEntryMode === 'DIRECT' ? 0 : Math.max(0, currR - prevR);
-              const elecAmt = billEntryMode === 'DIRECT'
-                ? Math.max(0, Number(billDirectAmount || 0))
-                : Math.round(units * rate);
-              const elecPaid = Math.max(0, Number(billElecPaid || 0));
-              const elecDue = Math.max(0, elecAmt - elecPaid);
-              const totalPayable = billBaseRent + elecAmt + billMaintenance;
-              return (
-                <View style={styles.lockedRentCard}>
-                  <View style={styles.lockedRentRow}>
-                    <Text style={styles.lockedRentTitle}>Base Rent (Locked):</Text>
-                    <Text style={styles.lockedRentVal}>₹{billBaseRent.toLocaleString('en-IN')}</Text>
-                  </View>
-                  <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
-                    <Text style={styles.lockedRentTitle}>
-                      Electricity Bill {billEntryMode === 'METER' ? `(${units} units)` : '(Direct)'}:
-                    </Text>
-                    <Text style={styles.lockedRentVal}>₹{elecAmt.toLocaleString('en-IN')}</Text>
-                  </View>
-                  <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
-                    <Text style={styles.lockedRentTitle}>Electricity Paid:</Text>
-                    <Text style={[styles.lockedRentVal, { color: '#16a34a' }]}>₹{elecPaid.toLocaleString('en-IN')}</Text>
-                  </View>
-                  {elecDue > 0 && (
-                    <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
-                      <Text style={[styles.lockedRentTitle, { color: '#dc2626', fontWeight: '700' }]}>⚡ Electricity Due:</Text>
-                      <Text style={[styles.lockedRentVal, { color: '#dc2626' }]}>₹{elecDue.toLocaleString('en-IN')}</Text>
+              {(() => {
+                const prevR = Number(billPrevReading || 0);
+                const currR = Number(billCurrReading || prevR);
+                const rate = Number(billRatePerUnit || 8);
+                const units = billEntryMode === 'DIRECT' ? 0 : Math.max(0, currR - prevR);
+                const elecAmt = billEntryMode === 'DIRECT'
+                  ? Math.max(0, Number(billDirectAmount || 0))
+                  : Math.round(units * rate);
+                const elecPaid = Math.max(0, Number(billElecPaid || 0));
+                const elecDue = Math.max(0, elecAmt - elecPaid);
+                const totalPayable = billBaseRent + elecAmt + billMaintenance;
+                return (
+                  <View style={styles.lockedRentCard}>
+                    <View style={styles.lockedRentRow}>
+                      <Text style={styles.lockedRentTitle}>Base Rent (Locked):</Text>
+                      <Text style={styles.lockedRentVal}>₹{billBaseRent.toLocaleString('en-IN')}</Text>
                     </View>
-                  )}
-                  <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
-                    <Text style={styles.lockedRentTitle}>Maintenance:</Text>
-                    <Text style={styles.lockedRentVal}>₹{billMaintenance.toLocaleString('en-IN')}</Text>
+                    <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
+                      <Text style={styles.lockedRentTitle}>
+                        Electricity Bill {billEntryMode === 'METER' ? `(${units} units)` : '(Direct)'}:
+                      </Text>
+                      <Text style={styles.lockedRentVal}>₹{elecAmt.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
+                      <Text style={styles.lockedRentTitle}>Electricity Paid:</Text>
+                      <Text style={[styles.lockedRentVal, { color: '#16a34a' }]}>₹{elecPaid.toLocaleString('en-IN')}</Text>
+                    </View>
+                    {elecDue > 0 && (
+                      <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
+                        <Text style={[styles.lockedRentTitle, { color: '#dc2626', fontWeight: '700' }]}>⚡ Electricity Due:</Text>
+                        <Text style={[styles.lockedRentVal, { color: '#dc2626' }]}>₹{elecDue.toLocaleString('en-IN')}</Text>
+                      </View>
+                    )}
+                    <View style={[styles.lockedRentRow, { marginTop: 4 }]}>
+                      <Text style={styles.lockedRentTitle}>Maintenance:</Text>
+                      <Text style={styles.lockedRentVal}>₹{billMaintenance.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={[styles.lockedRentRow, { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#fed7aa' }]}>
+                      <Text style={[styles.lockedRentTitle, { fontWeight: '800', color: '#ea580c' }]}>Total Payable:</Text>
+                      <Text style={[styles.lockedRentVal, { color: '#ea580c', fontSize: 16 }]}>
+                        ₹{totalPayable.toLocaleString('en-IN')}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={[styles.lockedRentRow, { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#fed7aa' }]}>
-                    <Text style={[styles.lockedRentTitle, { fontWeight: '800', color: '#ea580c' }]}>Total Payable:</Text>
-                    <Text style={[styles.lockedRentVal, { color: '#ea580c', fontSize: 16 }]}>
-                      ₹{totalPayable.toLocaleString('en-IN')}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })()}
+                );
+              })()}
 
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-              <TouchableOpacity
-                style={[styles.cancelFormBtn, { flex: 1 }]}
-                onPress={() => setBillTargetTenant(null)}
-              >
-                <Text style={styles.cancelFormBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.submitBtn, { flex: 1.5 }, savingBill && { opacity: 0.6 }]}
-                onPress={handleSaveMonthlyBill}
-                disabled={savingBill}
-              >
-                <Text style={styles.submitBtnText}>{savingBill ? 'Saving...' : 'Save Monthly Bill'}</Text>
-              </TouchableOpacity>
-            </View>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+                <TouchableOpacity
+                  style={[styles.cancelFormBtn, { flex: 1 }]}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setBillTargetTenant(null);
+                  }}
+                >
+                  <Text style={styles.cancelFormBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.submitBtn, { flex: 1.5 }, savingBill && { opacity: 0.6 }]}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    handleSaveMonthlyBill();
+                  }}
+                  disabled={savingBill}
+                >
+                  <Text style={styles.submitBtnText}>{savingBill ? 'Saving...' : 'Save Monthly Bill'}</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Upgrade to Pro Paywall Sheet */}
