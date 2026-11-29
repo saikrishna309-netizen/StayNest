@@ -39,17 +39,40 @@ public class UserService {
 
         if (request.getEmail() != null && !request.getEmail().isBlank() && !request.getEmail().equalsIgnoreCase(user.getEmail())) {
             String newEmail = request.getEmail().trim().toLowerCase();
-            if (userRepository.existsByEmail(newEmail)) {
-                throw new ConflictException("EMAIL_ALREADY_EXISTS", "Email address is already in use by another account");
+            java.util.Optional<User> existingEmailUser = userRepository.findByEmail(newEmail);
+            if (existingEmailUser.isPresent() && !existingEmailUser.get().getId().equals(user.getId())) {
+                User conflictUser = existingEmailUser.get();
+                if (conflictUser.getStatus() == UserStatus.SUSPENDED) {
+                    String shortId = conflictUser.getId().toString().replace("-", "").substring(0, 12);
+                    conflictUser.setEmail("deleted_" + shortId + "@deleted.staynest.in");
+                    if (conflictUser.getPhone() != null && !conflictUser.getPhone().startsWith("del_")) {
+                        conflictUser.setPhone("del_" + shortId);
+                    }
+                    userRepository.saveAndFlush(conflictUser);
+                } else {
+                    throw new ConflictException("EMAIL_ALREADY_EXISTS", "Email address is already in use by another account");
+                }
             }
             user.setEmail(newEmail);
         }
 
         if (request.getPhone() != null && !request.getPhone().isBlank() && !request.getPhone().equals(user.getPhone())) {
-            if (userRepository.existsByPhone(request.getPhone().trim())) {
-                throw new ConflictException("PHONE_ALREADY_EXISTS", "Phone number is already registered with another account");
+            String newPhone = request.getPhone().trim();
+            java.util.Optional<User> existingPhoneUser = userRepository.findByPhone(newPhone);
+            if (existingPhoneUser.isPresent() && !existingPhoneUser.get().getId().equals(user.getId())) {
+                User conflictUser = existingPhoneUser.get();
+                if (conflictUser.getStatus() == UserStatus.SUSPENDED) {
+                    String shortId = conflictUser.getId().toString().replace("-", "").substring(0, 12);
+                    conflictUser.setPhone("del_" + shortId);
+                    if (conflictUser.getEmail() != null && !conflictUser.getEmail().startsWith("deleted_")) {
+                        conflictUser.setEmail("deleted_" + shortId + "@deleted.staynest.in");
+                    }
+                    userRepository.saveAndFlush(conflictUser);
+                } else {
+                    throw new ConflictException("PHONE_ALREADY_EXISTS", "Phone number is already registered with another account");
+                }
             }
-            user.setPhone(request.getPhone().trim());
+            user.setPhone(newPhone);
             user.setPhoneVerified(false);
         }
 

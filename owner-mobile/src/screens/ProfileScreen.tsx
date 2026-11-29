@@ -1051,7 +1051,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 setDeletingAccount(true);
                 try {
                   await apiClient('/users/me', { method: 'DELETE' });
-                } catch {}
+                } catch (err: any) {
+                  const msg = String(err?.message || '').toLowerCase();
+                  if (!msg.includes('401') && !msg.includes('404') && !msg.includes('not found') && !msg.includes('unauthorized')) {
+                    setDeletingAccount(false);
+                    Alert.alert('Delete Failed', err?.message || 'Could not delete your account from the server. Please try again.');
+                    return;
+                  }
+                }
                 try {
                   await Promise.all([
                     safeStorage.removeItem('@staynest_owner_custom_profile'),
