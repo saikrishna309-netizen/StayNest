@@ -719,13 +719,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             }
           }
 
+          const unitDeposit = (mUnit.deposit && mUnit.deposit > 0) ? mUnit.deposit : depositNum;
+
           floorRooms.push({
             id: roomId,
             roomNumber: roomNum,
             floorNumber: mFloor.floor_number,
             sharingType: mUnit.unit_type,
             rentRupees: unitRent,
-            depositRupees: depositNum,
+            depositRupees: unitDeposit,
             maintenanceRupees: mUnit.maintenance || 0,
             ac: newPgAmenities.includes('AC_ROOMS'),
             attachedBathroom: true,
@@ -740,7 +742,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             capacity: unitCapacity,
             floorNumber: mFloor.floor_number,
             rentMonthlyPaise: unitRent * 100,
-            depositPaise: depositNum * 100,
+            depositPaise: unitDeposit * 100,
             status: 'AVAILABLE',
             beds: bedsList,
           });
@@ -5138,6 +5140,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   propertyMode={propertyMode}
                   floors={matrixFloors}
                   defaultMaintenance={parseInt(newPgMaintFee.replace(/\D/g, '') || '0', 10)}
+                  defaultDeposit={parseInt(newPgDeposit.replace(/\D/g, '') || '0', 10)}
                   onChangeFloors={setMatrixFloors}
                   onBackStep={() => setAddPropStep(1)}
                   onSubmit={handleCreateNewPg}

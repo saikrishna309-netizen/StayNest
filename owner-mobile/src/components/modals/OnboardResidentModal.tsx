@@ -10,6 +10,7 @@ import {
   Alert,
   Modal,
   SafeAreaView,
+  ActivityIndicator,
 } from 'react-native';
 import { apiClient } from '../../api/client';
 import { safeStorage } from '../../utils/safeStorage';
@@ -1442,12 +1443,79 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
           </View>
         </ScrollView>
       </SafeAreaView>
+      {submitting && (
+        <View style={styles.creatingOverlay}>
+          <View style={[styles.creatingGlassCard, GLASS_TOKENS.webBlur20]}>
+            <View style={styles.creatingSpinnerCircle}>
+              <ActivityIndicator size="large" color="#ea580c" />
+            </View>
+            <Text style={styles.creatingTitle}>Creating Tenant...</Text>
+            <Text style={styles.creatingSubtitle}>
+              Saving resident details and assigning {isSelectedAddRentalMode ? 'flat' : 'bed'}
+            </Text>
+          </View>
+        </View>
+      )}
       </GlassBackground>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
+  creatingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    zIndex: 999,
+  },
+  creatingGlassCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: 'rgba(255, 255, 255, 0.90)',
+    borderRadius: 28,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.95)',
+    paddingTop: 32,
+    paddingBottom: 28,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.22,
+    shadowRadius: 34,
+    elevation: 16,
+  },
+  creatingSpinnerCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(234, 88, 12, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(234, 88, 12, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  creatingTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0f172a',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  creatingSubtitle: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
   separatePageContainer: {
     flex: 1,
     backgroundColor: 'transparent',

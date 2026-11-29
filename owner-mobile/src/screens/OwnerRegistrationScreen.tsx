@@ -108,14 +108,16 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
       return;
     }
     const parsedRent = Math.max(500, parseInt(startingRent.replace(/[^0-9]/g, ''), 10) || 8500);
+    const parsedDeposit = Math.max(0, parseInt(startingDeposit.replace(/[^0-9]/g, ''), 10) || 0);
     setMatrixFloors(
-      getInitialMatrixFloors(propertyMode === 'RENTAL_BUILDING' ? 'RENTAL' : 'PG', parsedRent, 0)
+      getInitialMatrixFloors(propertyMode === 'RENTAL_BUILDING' ? 'RENTAL' : 'PG', parsedRent, 0, parsedDeposit)
     );
     setStep(3);
   };
 
   const handleSubmitProperty = async () => {
     const parsedRent = Math.max(500, parseInt(startingRent.replace(/[^0-9]/g, ''), 10) || 8500);
+    const parsedDeposit = Math.max(0, parseInt(startingDeposit.replace(/[^0-9]/g, ''), 10) || 0);
     const isRentalMode = propertyMode === 'RENTAL_BUILDING';
 
     const generatedFloors = matrixFloors.map((mFloor) => ({
@@ -123,6 +125,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
       label: mFloor.label,
       rooms: mFloor.units.map((mUnit) => {
         const unitRent = Math.max(500, mUnit.monthly_rent || parsedRent);
+        const unitDeposit = (mUnit.deposit && mUnit.deposit > 0) ? mUnit.deposit : (parsedDeposit > 0 ? parsedDeposit : unitRent);
         const unitCap = isRentalMode ? 1 : Math.max(1, mUnit.sharing_capacity || 2);
         const beds = Array.from({ length: unitCap }, (_, idx) => ({
           id: `bed-${mUnit.unit_number}-${idx + 1}-${Date.now()}`,
@@ -135,7 +138,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
           floorNumber: mFloor.floor_number,
           sharingType: mUnit.unit_type || 'DOUBLE',
           rentRupees: unitRent,
-          depositRupees: unitRent,
+          depositRupees: unitDeposit,
           ac: true,
           attachedBathroom: true,
           beds,
@@ -204,7 +207,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
               floorNumber: flNum,
               sharingType: r.sharingType || 'DOUBLE',
               rentRupees: r.rentMonthlyPaise ? Math.round(r.rentMonthlyPaise / 100) : parsedRent,
-              depositRupees: r.depositPaise ? Math.round(r.depositPaise / 100) : parsedRent,
+              depositRupees: r.depositPaise ? Math.round(r.depositPaise / 100) : (parsedDeposit > 0 ? parsedDeposit : parsedRent),
               ac: true,
               attachedBathroom: true,
               beds: (r.beds || []).map((b) => ({

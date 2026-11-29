@@ -1882,8 +1882,9 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       return;
     }
     const parsedRent = parseInt(newPropRent.replace(/\D/g, '') || '0', 10);
+    const parsedDeposit = parseInt(newPropDeposit.replace(/\D/g, '') || '0', 10);
     const isRental = newPropType === 'RENTAL_BUILDING';
-    setMatrixFloors(getInitialMatrixFloors(isRental ? 'RENTAL' : 'PG', parsedRent, 0));
+    setMatrixFloors(getInitialMatrixFloors(isRental ? 'RENTAL' : 'PG', parsedRent, 0, parsedDeposit));
     setAddPropStep(2);
   };
 
@@ -1912,6 +1913,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           const roomNum = mUnit.unit_number.trim() || `${mFloor.floor_number}01`;
           const unitCap = isRentalMode ? 1 : Math.max(1, mUnit.sharing_capacity || 2);
           const unitRent = Math.max(500, mUnit.monthly_rent || parsedRentNum);
+          const unitDeposit = (mUnit.deposit && mUnit.deposit > 0) ? mUnit.deposit : parsedDepositNum;
           const beds: BedConfig[] = Array.from({ length: unitCap }, (_, idx) => ({
             id: `bed-${roomNum}-${idx + 1}-${Date.now()}`,
             bedLabel: isRentalMode ? 'Unit' : `Bed ${idx + 1}`,
@@ -1923,7 +1925,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
             floorNumber: mFloor.floor_number,
             sharingType: mUnit.unit_type || (isRentalMode ? '1BHK' : 'DOUBLE'),
             rentRupees: unitRent,
-            depositRupees: parsedDepositNum,
+            depositRupees: unitDeposit,
             ac: true,
             attachedBathroom: true,
             beds,
@@ -4187,6 +4189,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                   propertyMode={newPropType === 'RENTAL_BUILDING' ? 'RENTAL' : 'PG'}
                   floors={matrixFloors}
                   defaultMaintenance={0}
+                  defaultDeposit={parseInt(newPropDeposit.replace(/\D/g, '') || '0', 10)}
                   onChangeFloors={setMatrixFloors}
                   onBackStep={() => setAddPropStep(1)}
                   onSubmit={handleCreateNewProperty}
