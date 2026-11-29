@@ -348,8 +348,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                     const rNum = (r.roomNumber || '').trim();
                     const existingMatch = loadedTenants.find(
                       (t) =>
-                        (t.roomNumber && t.roomNumber.trim().toLowerCase() === rNum.toLowerCase()) ||
-                        (t.roomId && t.roomId === r.id)
+                        (!t.propertyId || t.propertyId === p.id) &&
+                        ((t.roomNumber && t.roomNumber.trim().toLowerCase() === rNum.toLowerCase()) ||
+                          (t.roomId && t.roomId === r.id))
                     );
                     if (!existingMatch && rNum) {
                       const isRentalProp = p.propertyType === 'RENTAL_BUILDING';
@@ -1582,18 +1583,19 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     if (propertyFilter === 'ALL') return true;
     if (!activeScopedPropId) return true;
 
-    // 1. Direct propertyId match
-    if (t.propertyId && t.propertyId === activeScopedPropId) return true;
-
-    // 2. ID alias equivalence (prop-pg-1 <-> staynest-pg-01)
-    if (
-      (activeScopedPropId === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
-      (activeScopedPropId === 'staynest-pg-01' && t.propertyId === 'prop-pg-1')
-    ) {
-      return true;
+    // 1. If tenant has an explicit propertyId, strictly match that property (prevents cross-property leakage on matching room numbers like 101/401)
+    if (t.propertyId) {
+      if (t.propertyId === activeScopedPropId) return true;
+      if (
+        (activeScopedPropId === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
+        (activeScopedPropId === 'staynest-pg-01' && t.propertyId === 'prop-pg-1')
+      ) {
+        return true;
+      }
+      return false;
     }
 
-    // 3. Property Name match
+    // 2. Fallback only when tenant has NO propertyId
     if (
       currentScopedProp?.name &&
       t.propertyName &&
@@ -1601,18 +1603,12 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     ) {
       return true;
     }
-
-    // 4. Room/Flat Number match in this property's rooms
+    if (t.roomId && propRoomIds.has(t.roomId)) return true;
+    if (t.bedId && propBedIds.has(t.bedId)) return true;
     if (t.roomNumber && propRoomNumbers.has(t.roomNumber.trim().toLowerCase())) {
       return true;
     }
-
-    // 5. Room ID or Bed ID match in this property
-    if (t.roomId && propRoomIds.has(t.roomId)) return true;
-    if (t.bedId && propBedIds.has(t.bedId)) return true;
-
-    // 6. If tenant has no propertyId, attribute to the active/single property
-    if (!t.propertyId && (properties.length <= 1 || activeScopedPropId === properties[0]?.id)) {
+    if (properties.length <= 1 || activeScopedPropId === properties[0]?.id) {
       return true;
     }
 

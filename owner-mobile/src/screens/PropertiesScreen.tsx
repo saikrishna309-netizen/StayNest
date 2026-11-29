@@ -1695,13 +1695,32 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           });
 
           const metrics = computeOccupancyMetrics(uniqueRooms as any, pTenants);
+          const isRentalProp = p.propertyType === 'RENTAL_BUILDING';
+          const occupiedFlatsCount = isRentalProp
+            ? uniqueRooms.filter((r: any) => {
+                const rNum = String(r.roomNumber || '').trim().toLowerCase();
+                return (
+                  r.status === 'OCCUPIED' ||
+                  (r.beds || []).some((b: any) => b.status === 'OCCUPIED') ||
+                  pTenants.some(
+                    (t) =>
+                      t.roomId === r.id ||
+                      (rNum && String(t.roomNumber || '').trim().toLowerCase() === rNum)
+                  )
+                );
+              }).length
+            : metrics.occupiedBeds;
+          const availableFlatsCount = isRentalProp
+            ? Math.max(0, uniqueRooms.length - occupiedFlatsCount)
+            : metrics.emptyBeds;
+
           return [
             p.id,
             {
               rooms: uniqueRooms.length,
-              totalBeds: metrics.totalBeds,
-              available: metrics.emptyBeds,
-              occupied: metrics.occupiedBeds,
+              totalBeds: isRentalProp ? uniqueRooms.length : metrics.totalBeds,
+              available: availableFlatsCount,
+              occupied: occupiedFlatsCount,
             },
           ] as const;
         })

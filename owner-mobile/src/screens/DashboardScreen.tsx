@@ -1130,8 +1130,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     const rNum = (r.roomNumber || '').trim();
                     const existingMatch = loadedTenants.find(
                       (t) =>
-                        (t.roomNumber && t.roomNumber.trim().toLowerCase() === rNum.toLowerCase()) ||
-                        (t.roomId && t.roomId === r.id)
+                        (!t.propertyId || t.propertyId === p.id) &&
+                        ((t.roomNumber && t.roomNumber.trim().toLowerCase() === rNum.toLowerCase()) ||
+                          (t.roomId && t.roomId === r.id))
                     );
                     if (!existingMatch && rNum) {
                       const isRentalProp = p.propertyType === 'RENTAL_BUILDING';
@@ -1309,12 +1310,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const activeTenants = tenants.filter((t) => {
     if (t.active === false || t.stayStatus === 'TERMINATED') return false;
     if (!selectedPropId) return true;
-    if (t.propertyId === selectedPropId) return true;
-    if (
-      (selectedPropId === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
-      (selectedPropId === 'staynest-pg-01' && t.propertyId === 'prop-pg-1')
-    ) {
-      return true;
+    // Strictly respect explicit propertyId so tenants from other properties never leak on matching room numbers
+    if (t.propertyId) {
+      if (t.propertyId === selectedPropId) return true;
+      if (
+        (selectedPropId === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
+        (selectedPropId === 'staynest-pg-01' && t.propertyId === 'prop-pg-1')
+      ) {
+        return true;
+      }
+      return false;
     }
     if (
       currentSelectedPropObj?.name &&
@@ -1327,7 +1332,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     if (t.roomNumber && currentRooms.some((r) => (r.roomNumber || '').trim().toLowerCase() === t.roomNumber!.trim().toLowerCase())) {
       return true;
     }
-    if (!t.propertyId && (properties.length <= 1 || selectedPropId === properties[0]?.id)) return true;
+    if (properties.length <= 1 || selectedPropId === properties[0]?.id) return true;
     return false;
   });
 
