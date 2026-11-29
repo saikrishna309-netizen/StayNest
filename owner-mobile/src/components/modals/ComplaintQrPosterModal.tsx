@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,9 +11,15 @@ import {
   Platform,
   Alert,
   Linking,
+  TextInput,
 } from 'react-native';
 import { Property } from '../../types';
 import { QrCodeIcon } from '../icons/LucideIcons';
+import {
+  buildResidentReportUrl,
+  getSavedReportDomain,
+  saveReportDomain,
+} from '../../services/reportUrlService';
 
 interface ComplaintQrPosterModalProps {
   visible: boolean;
@@ -31,6 +37,18 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
   onOpenReportForm,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [customDomain, setCustomDomain] = useState('');
+  const [domainInput, setDomainInput] = useState('');
+  const [showDomainInput, setShowDomainInput] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      getSavedReportDomain().then((d) => {
+        setCustomDomain(d);
+        setDomainInput(d);
+      });
+    }
+  }, [visible]);
 
   if (!property) return null;
 
@@ -39,15 +57,32 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
     ? `${property.addressLine}, ${property.cityName || ''}`
     : 'Building Premises';
 
-  // Construct complaint URL (direct link for residents)
-  const reportUrl = `https://staynest.app/report?propertyId=${encodeURIComponent(
-    property.id
-  )}&propertyName=${encodeURIComponent(propName)}`;
+  // Construct complaint URL (direct live link for residents, reachable on local Wi-Fi / LAN or custom domain)
+  const reportUrl = buildResidentReportUrl(property.id, propName, customDomain);
 
-  // Public QR Code API that returns a crisp 300x300 PNG QR code image
+  // Public QR Code API that returns a crisp 350x350 PNG QR code image
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=350x350&data=${encodeURIComponent(
     reportUrl
   )}&margin=10`;
+
+  const handleSaveDomain = async () => {
+    await saveReportDomain(domainInput.trim());
+    setCustomDomain(domainInput.trim());
+    setShowDomainInput(false);
+    Alert.alert('Domain Saved', 'QR code updated with your custom domain/URL.');
+  };
+
+  const handleTestOpenInBrowser = () => {
+    try {
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(reportUrl, '_blank');
+      } else {
+        Linking.openURL(reportUrl);
+      }
+    } catch {
+      Alert.alert('Error', 'Unable to open link in browser.');
+    }
+  };
 
   const handleShareWhatsApp = () => {
     try {
@@ -328,25 +363,75 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
             </View>
           </View>
 
+          {/* Live Reachable QR URL Box */}
+          <View style={styles.urlCard}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }}>Live QR Destination URL</Text>
+                <View style={styles.badgeLive}><Text style={styles.badgeLiveText}>ONLINE</Text></View>
+              </View>
+              <TouchableOpacity onPress={() => setShowDomainInput(!showDomainInput)} activeOpacity={0.7}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c' }}>
+                  {showDomainInput ? 'Hide' : '⚙️ Custom Domain'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.urlDisplay} numberOfLines={2} selectable>
+              {reportUrl}
+            </Text>
+
+            {showDomainInput && (
+              <View style={styles.domainInputWrap}>
+                <Text style={styles.domainHelpText}>
+                  Enter your public domain or IP (e.g. https://staynest.in or https://staynest.vercel.app):
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                  <TextInput
+                    style={styles.domainTextInput}
+                    value={domainInput}
+                    onChangeText={setDomainInput}
+                    placeholder="https://staynest.in"
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="none"
+                  />
+                  <TouchableOpacity style={styles.domainSaveBtn} onPress={handleSaveDomain} activeOpacity={0.8}>
+                    <Text style={styles.domainSaveBtnText}>Save</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity
+                style={styles.actionBtnOutlineSmall}
+                onPress={handleTestOpenInBrowser}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.actionBtnOutlineSmallText}>🌐 Test Open in Browser</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionBtnOutlineSmall}
+                onPress={handleCopyLink}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.actionBtnOutlineSmallText}>
+                  {copied ? '✓ Link Copied' : '🔗 Copy Link'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           {/* Direct Actions */}
           <View style={styles.actionGrid}>
-            <TouchableOpacity
-              style={styles.actionBtnOutline}
-              onPress={handleCopyLink}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.actionBtnOutlineText}>
-                {copied ? '✓ Link Copied' : '🔗 Copy QR Link'}
-              </Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={styles.actionBtnWhatsApp}
               onPress={handleShareWhatsApp}
               activeOpacity={0.85}
             >
               <Text style={styles.actionBtnWhatsAppText}>
-                📲 Share on WhatsApp
+                📲 Share Link on WhatsApp
               </Text>
             </TouchableOpacity>
           </View>
@@ -361,7 +446,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
               activeOpacity={0.8}
             >
               <Text style={styles.testReportBtnText}>
-                📝 Open Resident Issue Form (Test as Resident)
+                📝 Open Resident Issue Form (In-App Dialog)
               </Text>
             </TouchableOpacity>
           )}
@@ -562,6 +647,89 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#475569',
     lineHeight: 17,
+  },
+  urlCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginBottom: 14,
+  },
+  badgeLive: {
+    backgroundColor: '#dcfce7',
+    borderWidth: 1,
+    borderColor: '#86efac',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+  },
+  badgeLiveText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  urlDisplay: {
+    fontSize: 12,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    color: '#334155',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 8,
+    borderRadius: 8,
+  },
+  domainInputWrap: {
+    marginTop: 10,
+    backgroundColor: '#fff7ed',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  domainHelpText: {
+    fontSize: 11,
+    color: '#c2410c',
+    fontWeight: '600',
+  },
+  domainTextInput: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 12,
+    color: '#0f172a',
+  },
+  domainSaveBtn: {
+    backgroundColor: '#ea580c',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  domainSaveBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  actionBtnOutlineSmall: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBtnOutlineSmallText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
   },
   actionGrid: {
     flexDirection: 'row',

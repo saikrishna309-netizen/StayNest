@@ -16,6 +16,7 @@ import { TenantsScreen } from './src/screens/TenantsScreen';
 import { ManagementScreen } from './src/screens/ManagementScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { SubscriptionPaywallModal } from './src/components/modals/SubscriptionPaywallModal';
+import { ResidentIssueReportModal } from './src/components/modals/ResidentIssueReportModal';
 import {
   getSubscriptionState,
   isProActive,
@@ -149,6 +150,35 @@ const MainNavigator: React.FC = () => {
   }, [isAuthenticated]);
 
   const isTrialExpired = Boolean(subState && subState.trialExpired === true && !isProActive(subState));
+
+  // 0A. Public Resident Complaint Desk Route (Accessible directly via building QR code without owner login)
+  const isResidentReportRoute = typeof window !== 'undefined' && window.location && (
+    window.location.search.includes('report=true') ||
+    window.location.search.includes('report=1') ||
+    window.location.hash.includes('report') ||
+    window.location.pathname.endsWith('/report')
+  );
+
+  if (isResidentReportRoute) {
+    const urlParams = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
+    const reportPropId = urlParams?.get('propertyId') || 'prop-pg-1';
+    const reportPropName = urlParams?.get('propertyName') || 'StayNest Residence';
+
+    return (
+      <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+        <ResidentIssueReportModal
+          visible={true}
+          onClose={() => {
+            if (typeof window !== 'undefined' && window.location) {
+              window.location.href = window.location.origin;
+            }
+          }}
+          initialPropertyId={reportPropId}
+          initialPropertyName={reportPropName}
+        />
+      </View>
+    );
+  }
 
   // 0. Show loading splash while hydrating JWT & GET /users/me
   if (hydrating) {

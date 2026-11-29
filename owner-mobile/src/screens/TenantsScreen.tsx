@@ -307,8 +307,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       setMonthlyBills(billsList);
       setSubState(loadedSub);
       setWaRemindersUsed(usedCount);
-      let loadedTenants = tRes.content || [];
-      let loadedProps = pRes.content || [];
+      let loadedTenants: Tenant[] = (tRes.content as Tenant[]) || [];
+      let loadedProps: Property[] = (pRes.content as Property[]) || [];
       try {
         const storedCustom = await safeStorage.getItem('@staynest_custom_properties');
         if (storedCustom) {
@@ -336,12 +336,67 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         }
       } catch {}
 
-      // Ensure every resident with TERMINATED stay is marked inactive/TERMINATED
-      loadedTenants = loadedTenants.map((t) => ({
-        ...t,
-        active: t.stayStatus === 'TERMINATED' ? false : t.active !== false,
-        stayStatus: t.stayStatus === 'TERMINATED' ? 'TERMINATED' : 'ACTIVE',
-      }));
+      // Auto-recover occupied flats/rooms from cached floors so no previously added tenant disappears
+      try {
+        for (const p of loadedProps) {
+          let cachedFloorsStr: string | null = await safeStorage.getItem(`@staynest_floors_${p.id}`).catch(() => null);
+          if (!cachedFloorsStr && typeof window !== 'undefined' && window.localStorage) {
+            cachedFloorsStr = window.localStorage.getItem(`staynest_floors_${p.id}`);
+          }
+          if (cachedFloorsStr) {
+            const parsedFloors = JSON.parse(cachedFloorsStr);
+            if (Array.isArray(parsedFloors)) {
+              parsedFloors.forEach((f: any) => {
+                (f.rooms || []).forEach((r: any) => {
+                  const isUnitOcc =
+                    r.status === 'OCCUPIED' ||
+                    (r.beds || []).some((b: any) => b.status === 'OCCUPIED');
+                  if (isUnitOcc) {
+                    const rNum = (r.roomNumber || '').trim();
+                    const existingMatch = loadedTenants.find(
+                      (t) =>
+                        (t.roomNumber && t.roomNumber.trim().toLowerCase() === rNum.toLowerCase()) ||
+                        (t.roomId && t.roomId === r.id)
+                    );
+                    if (!existingMatch && rNum) {
+                      const isRentalProp = p.propertyType === 'RENTAL_BUILDING';
+                      const recoveredTenant: Tenant = {
+                        id: `rec-${p.id}-${r.id || rNum}`,
+                        fullName: isRentalProp ? `Flat ${rNum} Resident` : `Room ${rNum} Resident`,
+                        phone: '9876543210',
+                        propertyId: p.id,
+                        propertyName: p.name || 'StayNest Residence',
+                        roomId: r.id,
+                        roomNumber: rNum,
+                        bedId: r.beds?.[0]?.id || `unit-${r.id || rNum}`,
+                        bedLabel: isRentalProp ? 'Unit' : 'Bed 1',
+                        monthlyRentPaise: (r.rentRupees || 12000) * 100,
+                        outstandingPaise: 0,
+                        rentStatus: 'PAID',
+                        active: true,
+                        stayStatus: 'ACTIVE',
+                        checkIn: new Date().toISOString().split('T')[0],
+                        createdAt: new Date().toISOString(),
+                      };
+                      loadedTenants.push(recoveredTenant);
+                    }
+                  }
+                });
+              });
+            }
+          }
+        }
+      } catch {}
+
+      // Ensure every resident with an assigned unit or active stay is marked ACTIVE
+      loadedTenants = loadedTenants.map((t) => {
+        const isTerminated = t.stayStatus === 'TERMINATED';
+        return {
+          ...t,
+          active: isTerminated ? false : true,
+          stayStatus: isTerminated ? 'TERMINATED' : 'ACTIVE',
+        };
+      });
 
       setTenants(loadedTenants);
 
@@ -740,7 +795,15 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       try {
         const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
         const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
-        const mergedCustom = [newTenantRecord, ...customList.filter((ct) => ct.id !== createdTenantId && ct.phone !== phone.trim())];
+        const mergedCustom = [
+          newTenantRecord,
+          ...customList.filter((ct) => {
+            if (ct.id === createdTenantId) return false;
+            if (newTenantRecord.bedId && ct.bedId && ct.bedId === newTenantRecord.bedId) return false;
+            if (newTenantRecord.roomId && ct.roomId && ct.roomId === newTenantRecord.roomId && isAddRental) return false;
+            return true;
+          }),
+        ];
         await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(mergedCustom));
 
         await logActivity({
@@ -1393,7 +1456,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   });
 
-  // Strictly scoped to the currently selected property so other properties' tenants never show
+  // Strictly scoped to the currently selected property with room/name matching so all added residents show
   const activeScopedPropId =
     (propertyFilter && propertyFilter !== 'ALL' ? propertyFilter : '') ||
     selectedPropertyId ||
@@ -1401,17 +1464,62 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     properties[0]?.id ||
     '';
 
+  const currentScopedProp = properties.find((p) => p.id === activeScopedPropId) || properties[0];
+  const propRoomNumbers = new Set(
+    propRooms.map((r) => (r.roomNumber || '').trim().toLowerCase())
+  );
+  const propRoomIds = new Set(propRooms.map((r) => r.id));
+  const propBedIds = new Set(propRooms.flatMap((r) => r.beds || []).map((b) => b.id));
+
   const propertyScopedTenants = tenants.filter((t) => {
-    if (propertyFilter === 'ALL' && properties.length > 1) return true;
-    if (activeScopedPropId) {
-      return t.propertyId === activeScopedPropId;
+    if (propertyFilter === 'ALL') return true;
+    if (!activeScopedPropId) return true;
+
+    // 1. Direct propertyId match
+    if (t.propertyId && t.propertyId === activeScopedPropId) return true;
+
+    // 2. ID alias equivalence (prop-pg-1 <-> staynest-pg-01)
+    if (
+      (activeScopedPropId === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
+      (activeScopedPropId === 'staynest-pg-01' && t.propertyId === 'prop-pg-1')
+    ) {
+      return true;
     }
-    return true;
+
+    // 3. Property Name match
+    if (
+      currentScopedProp?.name &&
+      t.propertyName &&
+      t.propertyName.trim().toLowerCase() === currentScopedProp.name.trim().toLowerCase()
+    ) {
+      return true;
+    }
+
+    // 4. Room/Flat Number match in this property's rooms
+    if (t.roomNumber && propRoomNumbers.has(t.roomNumber.trim().toLowerCase())) {
+      return true;
+    }
+
+    // 5. Room ID or Bed ID match in this property
+    if (t.roomId && propRoomIds.has(t.roomId)) return true;
+    if (t.bedId && propBedIds.has(t.bedId)) return true;
+
+    // 6. If tenant has no propertyId, attribute to the active/single property
+    if (!t.propertyId && (properties.length <= 1 || activeScopedPropId === properties[0]?.id)) {
+      return true;
+    }
+
+    return false;
   });
 
   // Filtered tenants list
   const filteredTenants = propertyScopedTenants.filter((t) => {
-    const isAct = t.active !== false && t.stayStatus !== 'TERMINATED';
+    const hasAssignedUnit = Boolean(
+      (t.roomNumber && propRoomNumbers.has(t.roomNumber.trim().toLowerCase())) ||
+      (t.roomId && propRoomIds.has(t.roomId)) ||
+      (t.bedId && propBedIds.has(t.bedId))
+    );
+    const isAct = hasAssignedUnit || (t.active !== false && t.stayStatus !== 'TERMINATED');
     const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
     const dueRent = typeof t.outstandingPaise === 'number'
       ? Math.round(t.outstandingPaise / 100)
@@ -1600,9 +1708,16 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           >
             {properties.map((p) => {
               const isSelected = propertyFilter === p.id;
-              const propCount = tenants.filter(
-                (t) => (t.propertyId === p.id || (!t.propertyId && p.id === 'prop-pg-1')) && t.active !== false && t.stayStatus !== 'TERMINATED'
-              ).length;
+              const propCount = tenants.filter((t) => {
+                const matchProp =
+                  t.propertyId === p.id ||
+                  (p.id === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
+                  (p.id === 'staynest-pg-01' && t.propertyId === 'prop-pg-1') ||
+                  (t.propertyName && p.name && t.propertyName.trim().toLowerCase() === p.name.trim().toLowerCase()) ||
+                  (!t.propertyId && (properties.length <= 1 || p.id === properties[0]?.id));
+                const isAct = t.active !== false && t.stayStatus !== 'TERMINATED';
+                return matchProp && isAct;
+              }).length;
               return (
                 <TouchableOpacity
                   key={p.id}

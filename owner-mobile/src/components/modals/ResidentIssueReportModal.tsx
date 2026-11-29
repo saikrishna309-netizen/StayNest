@@ -17,7 +17,9 @@ import { safeStorage } from '../../utils/safeStorage';
 interface ResidentIssueReportModalProps {
   visible: boolean;
   onClose: () => void;
-  property: Property | null;
+  property?: Property | null;
+  initialPropertyId?: string;
+  initialPropertyName?: string;
   onIssueReported?: (newIssue: MaintenanceIssue) => void;
 }
 
@@ -75,6 +77,8 @@ export const ResidentIssueReportModal: React.FC<ResidentIssueReportModalProps> =
   visible,
   onClose,
   property,
+  initialPropertyId,
+  initialPropertyName,
   onIssueReported,
 }) => {
   const [roomNumber, setRoomNumber] = useState('');
@@ -87,9 +91,8 @@ export const ResidentIssueReportModal: React.FC<ResidentIssueReportModalProps> =
   const [submitting, setSubmitting] = useState(false);
   const [submittedIssue, setSubmittedIssue] = useState<MaintenanceIssue | null>(null);
 
-  if (!property) return null;
-
-  const propName = property.name || 'StayNest Residence';
+  const effectivePropId = property?.id || initialPropertyId || 'prop-pg-1';
+  const propName = property?.name || initialPropertyName || 'StayNest Residence';
 
   const handleSelectCategory = (cat: IssueCategory) => {
     setSelectedCategory(cat);
@@ -113,7 +116,7 @@ export const ResidentIssueReportModal: React.FC<ResidentIssueReportModalProps> =
       const issueId = `ISS-${Date.now().toString().slice(-4)}`;
       const newIssue: MaintenanceIssue = {
         id: issueId,
-        propertyId: property.id,
+        propertyId: effectivePropId,
         propertyName: propName,
         roomNumber: roomNumber.trim(),
         issueCategory: selectedCategory,

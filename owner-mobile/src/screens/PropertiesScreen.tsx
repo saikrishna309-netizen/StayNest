@@ -908,7 +908,12 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         const existingCustom: Tenant[] = existingCustomStr ? JSON.parse(existingCustomStr) : [];
         const nextCustom = [
           fullTenant,
-          ...existingCustom.filter((c) => c.id !== fullTenant.id && c.phone !== fullTenant.phone),
+          ...existingCustom.filter((c) => {
+            if (c.id === fullTenant.id) return false;
+            if (fullTenant.bedId && c.bedId && c.bedId === fullTenant.bedId) return false;
+            if (fullTenant.roomId && c.roomId && c.roomId === fullTenant.roomId && isRentalMode) return false;
+            return true;
+          }),
         ];
         await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(nextCustom));
         await logActivity({

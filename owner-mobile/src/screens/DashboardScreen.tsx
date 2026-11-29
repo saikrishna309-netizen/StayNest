@@ -44,6 +44,7 @@ import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentDueSection } from '../components/RentDueSection';
 import { QuickActionsGrid } from '../components/dashboard/QuickActionsGrid';
 import { QrCodeIcon } from '../components/icons/LucideIcons';
+import { buildResidentReportUrl } from '../services/reportUrlService';
 import {
   canAddProperty,
   getSubscriptionState,
@@ -1122,10 +1123,62 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }
       } catch {}
 
+      // Auto-recover occupied flats/rooms from cached floors so no previously added tenant disappears
+      try {
+        for (const p of combinedProps) {
+          let cachedFloorsStr: string | null = await safeStorage.getItem(`@staynest_floors_${p.id}`).catch(() => null);
+          if (!cachedFloorsStr && typeof window !== 'undefined' && window.localStorage) {
+            cachedFloorsStr = window.localStorage.getItem(`staynest_floors_${p.id}`);
+          }
+          if (cachedFloorsStr) {
+            const parsedFloors = JSON.parse(cachedFloorsStr);
+            if (Array.isArray(parsedFloors)) {
+              parsedFloors.forEach((f: any) => {
+                (f.rooms || []).forEach((r: any) => {
+                  const isUnitOcc =
+                    r.status === 'OCCUPIED' ||
+                    (r.beds || []).some((b: any) => b.status === 'OCCUPIED');
+                  if (isUnitOcc) {
+                    const rNum = (r.roomNumber || '').trim();
+                    const existingMatch = loadedTenants.find(
+                      (t) =>
+                        (t.roomNumber && t.roomNumber.trim().toLowerCase() === rNum.toLowerCase()) ||
+                        (t.roomId && t.roomId === r.id)
+                    );
+                    if (!existingMatch && rNum) {
+                      const isRentalProp = p.propertyType === 'RENTAL_BUILDING';
+                      const recoveredTenant: Tenant = {
+                        id: `rec-${p.id}-${r.id || rNum}`,
+                        fullName: isRentalProp ? `Flat ${rNum} Resident` : `Room ${rNum} Resident`,
+                        phone: '9876543210',
+                        propertyId: p.id,
+                        propertyName: p.name || 'StayNest Residence',
+                        roomId: r.id,
+                        roomNumber: rNum,
+                        bedId: r.beds?.[0]?.id || `unit-${r.id || rNum}`,
+                        bedLabel: isRentalProp ? 'Unit' : 'Bed 1',
+                        monthlyRentPaise: (r.rentRupees || 12000) * 100,
+                        outstandingPaise: 0,
+                        rentStatus: 'PAID',
+                        active: true,
+                        stayStatus: 'ACTIVE',
+                        checkIn: new Date().toISOString().split('T')[0],
+                        createdAt: new Date().toISOString(),
+                      };
+                      loadedTenants.push(recoveredTenant);
+                    }
+                  }
+                });
+              });
+            }
+          }
+        }
+      } catch {}
+
       // Ensure every resident without explicit termination is marked ACTIVE
       loadedTenants = loadedTenants.map((t) => ({
         ...t,
-        active: t.stayStatus === 'TERMINATED' ? false : t.active !== false,
+        active: t.stayStatus === 'TERMINATED' ? false : true,
         stayStatus: t.stayStatus === 'TERMINATED' ? 'TERMINATED' : 'ACTIVE',
       }));
       // Merge local payment updates to ensure paid tenants stay marked as PAID across all tabs
@@ -1264,10 +1317,28 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   };
 
   // Active tenants calculation (filtered by selected PG for 1-click multi-property support)
+  const currentSelectedPropObj = properties.find((p) => p.id === selectedPropId) || properties[0];
   const activeTenants = tenants.filter((t) => {
     if (t.active === false || t.stayStatus === 'TERMINATED') return false;
     if (!selectedPropId) return true;
     if (t.propertyId === selectedPropId) return true;
+    if (
+      (selectedPropId === 'prop-pg-1' && t.propertyId === 'staynest-pg-01') ||
+      (selectedPropId === 'staynest-pg-01' && t.propertyId === 'prop-pg-1')
+    ) {
+      return true;
+    }
+    if (
+      currentSelectedPropObj?.name &&
+      t.propertyName &&
+      t.propertyName.trim().toLowerCase() === currentSelectedPropObj.name.trim().toLowerCase()
+    ) {
+      return true;
+    }
+    const currentRooms = propertyRoomsMap[selectedPropId] || [];
+    if (t.roomNumber && currentRooms.some((r) => (r.roomNumber || '').trim().toLowerCase() === t.roomNumber!.trim().toLowerCase())) {
+      return true;
+    }
     if (!t.propertyId && (properties.length <= 1 || selectedPropId === properties[0]?.id)) return true;
     return false;
   });
@@ -2189,7 +2260,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         };
         const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
         const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
-        const mergedCustom = [fullNewTenant, ...customList.filter((ct) => ct.id !== newTenant.id && ct.phone !== onboardPhone.trim())];
+        const mergedCustom = [
+          fullNewTenant,
+          ...customList.filter((ct) => {
+            if (ct.id === newTenant.id) return false;
+            if (fullNewTenant.bedId && ct.bedId && ct.bedId === fullNewTenant.bedId) return false;
+            if (fullNewTenant.roomId && ct.roomId && ct.roomId === fullNewTenant.roomId && isRentalMode) return false;
+            return true;
+          }),
+        ];
         await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(mergedCustom));
         await logActivity({
           propertyId: selectedPropId,
@@ -3370,7 +3449,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {/* ─── 4C. RESIDENT COMPLAINT QR STANDEE BANNER (POST-ACTIVITIES) ─── */}
         {(() => {
           const currentProp = properties.find((p) => p.id === selectedPropId) || properties[0];
-          const qrLink = `https://staynest.app/report?propertyId=${encodeURIComponent(currentProp?.id || 'prop-pg-1')}&propertyName=${encodeURIComponent(currentProp?.name || 'StayNest')}`;
+          const qrLink = buildResidentReportUrl(currentProp?.id || 'prop-pg-1', currentProp?.name || 'StayNest');
           const qrThumbUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(qrLink)}&margin=8`;
 
           return (

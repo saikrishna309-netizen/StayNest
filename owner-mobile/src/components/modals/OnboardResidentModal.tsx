@@ -745,7 +745,12 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
         const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
         const mergedCustom = [
           newTenantRecord,
-          ...customList.filter((ct) => ct.id !== createdTenantId && ct.phone !== phone.trim()),
+          ...customList.filter((ct) => {
+            if (ct.id === createdTenantId) return false;
+            if (newTenantRecord.bedId && ct.bedId && ct.bedId === newTenantRecord.bedId) return false;
+            if (newTenantRecord.roomId && ct.roomId && ct.roomId === newTenantRecord.roomId && isAddRental) return false;
+            return true;
+          }),
         ];
         await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(mergedCustom));
 
