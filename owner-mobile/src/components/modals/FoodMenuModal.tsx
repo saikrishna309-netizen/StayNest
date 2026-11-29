@@ -11,6 +11,7 @@ import {
   Platform,
   SafeAreaView,
   StatusBar,
+  Linking,
 } from 'react-native';
 import { Property, DailyFoodMenu } from '../../types';
 import { safeStorage } from '../../utils/safeStorage';
@@ -201,6 +202,37 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
       }
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to disable menu');
+    }
+  };
+
+  const handleShareMenuWhatsApp = () => {
+    try {
+      const dayMenu = weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay];
+      const propName = currentPropObj?.name || 'StayNest PG';
+      const text = [
+        '━━━━━━━━━━━━━━━━━━━━',
+        `🍽️ *${propName.toUpperCase()} - DAILY FOOD MENU*`,
+        `📅 *Day: ${selectedDay}*`,
+        '━━━━━━━━━━━━━━━━━━━━',
+        '🌅 *Morning Breakfast (7:30 AM - 9:30 AM):*',
+        `${dayMenu.breakfast || 'Not scheduled'}`,
+        '',
+        '🍛 *Afternoon Lunch (12:30 PM - 2:30 PM):*',
+        `${dayMenu.lunch || 'Not scheduled'}`,
+        '',
+        '☕ *High Tea & Evening Snacks (5:00 PM - 6:30 PM):*',
+        `${dayMenu.snacks || 'Not scheduled'}`,
+        '',
+        '🌙 *Night Dinner (7:30 PM - 10:00 PM):*',
+        `${dayMenu.dinner || 'Not scheduled'}`,
+        '━━━━━━━━━━━━━━━━━━━━',
+        'Enjoy your meals! ✨ Managed via StayNest',
+      ].join('\n');
+
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      Linking.openURL(waUrl);
+    } catch {
+      Alert.alert('Error', 'Unable to open WhatsApp.');
     }
   };
 
@@ -529,6 +561,14 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                   </View>
                 ) : (
                   <View style={styles.viewModeActionRow}>
+                    <TouchableOpacity
+                      style={styles.shareWhatsAppBtn}
+                      onPress={handleShareMenuWhatsApp}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.shareWhatsAppBtnText}>📲 Share Menu on WhatsApp</Text>
+                    </TouchableOpacity>
+
                     <TouchableOpacity
                       style={styles.editThisDayBtn}
                       onPress={() => setIsEditing(true)}
@@ -951,6 +991,17 @@ const styles = StyleSheet.create({
   viewModeActionRow: {
     marginTop: 14,
     gap: 10,
+  },
+  shareWhatsAppBtn: {
+    backgroundColor: '#16a34a',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  shareWhatsAppBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
   },
   editThisDayBtn: {
     backgroundColor: '#ea580c',

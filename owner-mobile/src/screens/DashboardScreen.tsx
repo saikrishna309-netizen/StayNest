@@ -24,12 +24,16 @@ import { useLanguage } from '../context/LanguageContext';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { syncTenantVacateOrDelete } from '../services/tenantSyncHelper';
 import { apiClient } from '../api/client';
-import { Property, Tenant, RentInvoice, Expense, Room, Bed, ResidentEnquiry } from '../types';
+import { Property, Tenant, RentInvoice, Expense, Room, Bed, ResidentEnquiry, PaymentReceiptData } from '../types';
 import { GooglePayLogo, PhonePeLogo, PaytmLogo, BhimUpiLogo, CardPaymentLogo } from '../components/PaymentLogos';
 import { validateVerhoeffAadhaar, parseAadhaarQrPayload } from '../utils/aadhaar';
 import { ElectricityBillModal } from '../components/modals/ElectricityBillModal';
 import { LogIssueModal } from '../components/modals/LogIssueModal';
 import { FoodMenuModal } from '../components/modals/FoodMenuModal';
+import { VisitorLogModal } from '../components/modals/VisitorLogModal';
+import { RentalAgreementModal } from '../components/modals/RentalAgreementModal';
+import { PaymentReceiptModal } from '../components/modals/PaymentReceiptModal';
+import { generateReceiptNumber } from '../services/receiptService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
 import { OnboardResidentModal } from '../components/modals/OnboardResidentModal';
 import { LocationPickerModal } from '../components/modals/LocationPickerModal';
@@ -531,6 +535,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showElectricityModal, setShowElectricityModal] = useState(false);
   const [showLogIssueModal, setShowLogIssueModal] = useState(false);
   const [showFoodMenuModal, setShowFoodMenuModal] = useState(false);
+  const [showVisitorLogModal, setShowVisitorLogModal] = useState(false);
+  const [showRentalAgreementModal, setShowRentalAgreementModal] = useState(false);
+  const [selectedTenantForAgreement, setSelectedTenantForAgreement] = useState<Tenant | null>(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [pendingReceiptData, setPendingReceiptData] = useState<PaymentReceiptData | null>(null);
   const [electricityBoard, setElectricityBoard] = useState('BESCOM - Bengaluru');
   const [consumerNumber, setConsumerNumber] = useState('1029384756');
   const [billAmount, setBillAmount] = useState('4,280');
@@ -1680,10 +1689,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         amountRupees: Number(manualPayAmount || 8500),
       });
 
-      Alert.alert(
-        '✓ Payment Recorded!',
-        `Successfully recorded ₹${Number(manualPayAmount).toLocaleString('en-IN')} via ${manualPayMode} for ${selectedTenantForAction.fullName}.`
-      );
+      const totalRent = selectedTenantForAction.monthlyRentPaise ? Math.round(selectedTenantForAction.monthlyRentPaise / 100) : 8500;
+      const currentDue = typeof selectedTenantForAction.outstandingPaise === 'number'
+        ? Math.round(selectedTenantForAction.outstandingPaise / 100)
+        : (selectedTenantForAction.rentStatus === 'PAID' ? 0 : totalRent);
+      const payAmount = Number(manualPayAmount || 8500);
+      const newDue = Math.max(0, currentDue - payAmount);
+
+      const receipt: PaymentReceiptData = {
+        receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
+        tenantName: selectedTenantForAction.fullName,
+        tenantPhone: selectedTenantForAction.phone,
+        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNest PG',
+        roomNumber: selectedTenantForAction.roomNumber,
+        amountPaise: payAmount * 100,
+        paymentMethod: manualPayMode,
+        paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+        outstandingBalancePaise: newDue * 100,
+        ownerName: user?.fullName || 'Property Manager',
+        ownerPhone: user?.phone || '+91 95156 14331',
+      };
+      setPendingReceiptData(receipt);
+      setShowReceiptModal(true);
       setSelectedTenantForAction(null);
       loadData();
     } catch {
@@ -1694,11 +1722,30 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         subtitle: `${selectedTenantForAction.roomNumber ? `Room ${selectedTenantForAction.roomNumber} • ` : ''}${manualPayMode}`,
         amountRupees: Number(manualPayAmount || 8500),
       });
-      // Local fallback mark paid
-      Alert.alert(
-        '✓ Payment Recorded!',
-        `Recorded ₹${Number(manualPayAmount).toLocaleString('en-IN')} payment for ${selectedTenantForAction.fullName}.`
-      );
+
+      const totalRent = selectedTenantForAction.monthlyRentPaise ? Math.round(selectedTenantForAction.monthlyRentPaise / 100) : 8500;
+      const currentDue = typeof selectedTenantForAction.outstandingPaise === 'number'
+        ? Math.round(selectedTenantForAction.outstandingPaise / 100)
+        : (selectedTenantForAction.rentStatus === 'PAID' ? 0 : totalRent);
+      const payAmount = Number(manualPayAmount || 8500);
+      const newDue = Math.max(0, currentDue - payAmount);
+
+      const receipt: PaymentReceiptData = {
+        receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
+        tenantName: selectedTenantForAction.fullName,
+        tenantPhone: selectedTenantForAction.phone,
+        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNest PG',
+        roomNumber: selectedTenantForAction.roomNumber,
+        amountPaise: payAmount * 100,
+        paymentMethod: manualPayMode,
+        paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+        outstandingBalancePaise: newDue * 100,
+        ownerName: user?.fullName || 'Property Manager',
+        ownerPhone: user?.phone || '+91 95156 14331',
+      };
+      setPendingReceiptData(receipt);
+      setShowReceiptModal(true);
       setSelectedTenantForAction(null);
       loadData();
     } finally {
@@ -3058,6 +3105,37 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </View>
               <Text style={styles.quickCompactLabel} numberOfLines={2}>Power Bill</Text>
             </TouchableOpacity>
+
+            {/* 9. Gate Pass / Visitor Log */}
+            <TouchableOpacity
+              style={styles.quickCompactCard}
+              onPress={() => setShowVisitorLogModal(true)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.quickIconCircle}>
+                <Text style={{ fontSize: 20 }}>🚪</Text>
+              </View>
+              <Text style={styles.quickCompactLabel} numberOfLines={2}>Gate Pass</Text>
+            </TouchableOpacity>
+
+            {/* 10. Digital Rental Agreement */}
+            <TouchableOpacity
+              style={styles.quickCompactCard}
+              onPress={() => {
+                if (activeTenants.length > 0) {
+                  setSelectedTenantForAgreement(activeTenants[0]);
+                  setShowRentalAgreementModal(true);
+                } else {
+                  Alert.alert('No Tenants', 'Please add or select a tenant first.');
+                }
+              }}
+              activeOpacity={0.75}
+            >
+              <View style={styles.quickIconCircle}>
+                <Text style={{ fontSize: 20 }}>📄</Text>
+              </View>
+              <Text style={styles.quickCompactLabel} numberOfLines={2}>Agreement</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -3414,6 +3492,26 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 >
                   <Text style={styles.sendReminderBtnText}>
                     📩 Send Rent Reminder (WhatsApp / SMS)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* ACTION SECTION 2B: DIGITAL RENTAL AGREEMENT */}
+              <View style={styles.actionSectionBox}>
+                <Text style={styles.actionSectionTitle}>📄 Digital Rental Agreement</Text>
+                <Text style={styles.actionSectionSub}>
+                  Standard 11-month agreement preview, WhatsApp sharing & PDF
+                </Text>
+
+                <TouchableOpacity
+                  style={[styles.sendReminderBtn, { backgroundColor: '#0284c7' }]}
+                  onPress={() => {
+                    setSelectedTenantForAgreement(selectedTenantForAction);
+                    setShowRentalAgreementModal(true);
+                  }}
+                >
+                  <Text style={styles.sendReminderBtnText}>
+                    📄 View & Share Rental Agreement
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -4503,6 +4601,38 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         onClose={() => setShowFoodMenuModal(false)}
         properties={properties}
         initialPropertyId={selectedPropId}
+      />
+
+      {/* ─── MODAL 10D: GATE PASS / VISITOR LOG MODAL ─── */}
+      <VisitorLogModal
+        visible={showVisitorLogModal}
+        onClose={() => setShowVisitorLogModal(false)}
+        properties={properties}
+        tenants={tenants}
+        initialPropertyId={selectedPropId}
+      />
+
+      {/* ─── MODAL 10E: DIGITAL RENTAL AGREEMENT MODAL ─── */}
+      <RentalAgreementModal
+        visible={showRentalAgreementModal}
+        onClose={() => {
+          setShowRentalAgreementModal(false);
+          setSelectedTenantForAgreement(null);
+        }}
+        tenant={selectedTenantForAgreement}
+        property={properties.find((p) => p.id === (selectedTenantForAgreement?.propertyId || selectedPropId)) || properties[0]}
+        ownerName={user?.fullName || 'Property Manager'}
+        ownerPhone={user?.phone || '+91 95156 14331'}
+      />
+
+      {/* ─── MODAL 10F: PAYMENT RECEIPT MODAL ─── */}
+      <PaymentReceiptModal
+        visible={showReceiptModal}
+        onClose={() => {
+          setShowReceiptModal(false);
+          setPendingReceiptData(null);
+        }}
+        receiptData={pendingReceiptData}
       />
 
       {/* ─── MODAL 11: MULTI-PG SELECTOR DROPDOWN (1-CLICK SWITCHER) ─── */}

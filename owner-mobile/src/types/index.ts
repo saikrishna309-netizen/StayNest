@@ -174,3 +174,70 @@ export interface DailyFoodMenu {
   snacks: string;
   dinner: string;
 }
+
+export interface VisitorEntry {
+  id: string;
+  propertyId: string;
+  propertyName?: string;
+  visitorName: string;
+  visitorPhone: string;
+  tenantId?: string;
+  tenantName: string;
+  roomNumber?: string;
+  purpose: string;
+  personCount: number;
+  vehicleNumber?: string;
+  checkInTime: string;
+  checkOutTime?: string;
+  status: 'INSIDE' | 'CHECKED_OUT';
+  notes?: string;
+}
+
+export interface RentalAgreementData {
+  agreementNumber: string;
+  propertyId: string;
+  propertyName: string;
+  propertyAddress: string;
+  propertyType: string;
+  ownerName: string;
+  ownerPhone: string;
+  tenantName: string;
+  tenantPhone: string;
+  tenantAadhaar?: string;
+  roomNumber: string;
+  bedLabel?: string;
+  startDate: string;
+  tenureMonths: number;
+  monthlyRentPaise: number;
+  depositPaise: number;
+  noticePeriodDays: number;
+  rules?: string[];
+  createdAt: string;
+}
+
+export interface PaymentReceiptData {
+  receiptNumber: string;
+  paymentId?: string;
+  tenantName: string;
+  tenantPhone: string;
+  propertyName: string;
+  roomNumber?: string;
+  amountPaise: number;
+  paymentMethod: string;
+  paymentDate: string;
+  rentMonth: string;
+  outstandingBalancePaise: number;
+  ownerName?: string;
+  ownerPhone?: string;
+}
+
+export interface MealSkipRecord {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  propertyId: string;
+  date: string; // YYYY-MM-DD
+  meals: ('BREAKFAST' | 'LUNCH' | 'SNACKS' | 'DINNER')[];
+  reason?: string;
+}
+

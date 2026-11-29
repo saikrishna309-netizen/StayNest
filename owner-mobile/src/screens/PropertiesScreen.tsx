@@ -1424,13 +1424,6 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           loadedTenants = [...validCustom, ...loadedTenants];
         }
       } catch { }
-          const cIds = new Set(customList.map((c) => c.id));
-          loadedTenants = [
-            ...customList,
-            ...loadedTenants.filter((lt) => !cIds.has(lt.id)),
-          ];
-        }
-      } catch {}
 
       // Filter tenants for target property (include unassigned propertyId on single/first property)
       const propTenants = loadedTenants.filter(
@@ -2069,6 +2062,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
 
     return Array.from(floorMap.values()).sort((a, b) => a.floorNumber - b.floorNumber);
   }, [floors]);
+
+  const isRentalMode = activeProperty?.propertyType === 'RENTAL_BUILDING';
 
   // Strict 1-to-1 Bed to Tenant map (1 tenant can never appear on 2 beds)
   const bedOccupantMap = React.useMemo(() => {
@@ -2833,7 +2828,6 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     ? propertiesList.slice(0, 2)
     : [activeProperty || { id: 'b1', name: 'Building 01', genderPolicy: 'BOYS' as any }];
 
-  const isRentalMode = activeProperty?.propertyType === 'RENTAL_BUILDING';
   const totalRoomsCount = displayFloors.reduce((sum, fl) => sum + fl.rooms.length, 0);
 
   if (false) {
