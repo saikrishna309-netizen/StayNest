@@ -33,6 +33,8 @@ import { FoodMenuModal } from '../components/modals/FoodMenuModal';
 import { VisitorLogModal } from '../components/modals/VisitorLogModal';
 import { RentalAgreementModal } from '../components/modals/RentalAgreementModal';
 import { PaymentReceiptModal } from '../components/modals/PaymentReceiptModal';
+import { ComplaintQrPosterModal } from '../components/modals/ComplaintQrPosterModal';
+import { ResidentIssueReportModal } from '../components/modals/ResidentIssueReportModal';
 import { generateReceiptNumber } from '../services/receiptService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
 import { OnboardResidentModal } from '../components/modals/OnboardResidentModal';
@@ -540,6 +542,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [selectedTenantForAgreement, setSelectedTenantForAgreement] = useState<Tenant | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [pendingReceiptData, setPendingReceiptData] = useState<PaymentReceiptData | null>(null);
+  const [showComplaintQrModal, setShowComplaintQrModal] = useState(false);
+  const [showResidentReportModal, setShowResidentReportModal] = useState(false);
   const [electricityBoard, setElectricityBoard] = useState('BESCOM - Bengaluru');
   const [consumerNumber, setConsumerNumber] = useState('1029384756');
   const [billAmount, setBillAmount] = useState('4,280');
@@ -3053,7 +3057,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <Text style={styles.quickCompactLabel} numberOfLines={2}>View Reports</Text>
             </TouchableOpacity>
 
-            {/* ─── LINE 2: 4 ACTIONS (FOOD MENU, LOG ISSUE, ROOMS/BEDS, POWER BILL) ─── */}
+            {/* ─── LINE 2: 4 ACTIONS (FOOD MENU, LOG ISSUE, GATE PASS, POWER BILL) ─── */}
             {/* 5. Food Menu */}
             <TouchableOpacity
               style={styles.quickCompactCard}
@@ -3078,18 +3082,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <Text style={styles.quickCompactLabel} numberOfLines={2}>Log Issue</Text>
             </TouchableOpacity>
 
-            {/* 7. Rooms / Beds */}
+            {/* 7. Gate Pass / Visitor Log */}
             <TouchableOpacity
               style={styles.quickCompactCard}
-              onPress={() => onNavigateTab ? onNavigateTab('rooms') : null}
+              onPress={() => setShowVisitorLogModal(true)}
               activeOpacity={0.75}
             >
               <View style={styles.quickIconCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-                  <Path d="M3 21h18M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16M9 9h2M13 9h2M9 13h2M13 13h2" stroke="#1d4ed8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
+                <Text style={{ fontSize: 20 }}>🚪</Text>
               </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Rooms / Beds</Text>
+              <Text style={styles.quickCompactLabel} numberOfLines={2}>Gate Pass</Text>
             </TouchableOpacity>
 
             {/* 8. Power Bill */}
@@ -3106,19 +3108,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <Text style={styles.quickCompactLabel} numberOfLines={2}>Power Bill</Text>
             </TouchableOpacity>
 
-            {/* 9. Gate Pass / Visitor Log */}
-            <TouchableOpacity
-              style={styles.quickCompactCard}
-              onPress={() => setShowVisitorLogModal(true)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.quickIconCircle}>
-                <Text style={{ fontSize: 20 }}>🚪</Text>
-              </View>
-              <Text style={styles.quickCompactLabel} numberOfLines={2}>Gate Pass</Text>
-            </TouchableOpacity>
-
-            {/* 10. Digital Rental Agreement */}
+            {/* ─── LINE 3: 4 ACTIONS (AGREEMENT, ROOMS/BEDS, QR STANDEE, RECEIPTS) ─── */}
+            {/* 9. Digital Rental Agreement */}
             <TouchableOpacity
               style={styles.quickCompactCard}
               onPress={() => {
@@ -3135,6 +3126,67 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={{ fontSize: 20 }}>📄</Text>
               </View>
               <Text style={styles.quickCompactLabel} numberOfLines={2}>Agreement</Text>
+            </TouchableOpacity>
+
+            {/* 10. Rooms / Beds */}
+            <TouchableOpacity
+              style={styles.quickCompactCard}
+              onPress={() => onNavigateTab ? onNavigateTab('rooms') : null}
+              activeOpacity={0.75}
+            >
+              <View style={styles.quickIconCircle}>
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                  <Path d="M3 21h18M5 21V5a2 2 0 012-2h10a2 2 0 012 2v16M9 9h2M13 9h2M9 13h2M13 13h2" stroke="#1d4ed8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              </View>
+              <Text style={styles.quickCompactLabel} numberOfLines={2}>Rooms/Beds</Text>
+            </TouchableOpacity>
+
+            {/* 11. Complaint QR Standee */}
+            <TouchableOpacity
+              style={styles.quickCompactCard}
+              onPress={() => setShowComplaintQrModal(true)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.quickIconCircle}>
+                <Text style={{ fontSize: 20 }}>📲</Text>
+              </View>
+              <Text style={styles.quickCompactLabel} numberOfLines={2}>QR Standee</Text>
+            </TouchableOpacity>
+
+            {/* 12. Receipts */}
+            <TouchableOpacity
+              style={styles.quickCompactCard}
+              onPress={() => {
+                if (activeTenants.length > 0) {
+                  const t = activeTenants[0];
+                  const totalRent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
+                  const dueRent = typeof t.outstandingPaise === 'number' ? Math.round(t.outstandingPaise / 100) : 0;
+                  setPendingReceiptData({
+                    receiptNumber: generateReceiptNumber(t.id),
+                    tenantName: t.fullName,
+                    tenantPhone: t.phone,
+                    propertyName: t.propertyName || activePropertyName || 'StayNest PG',
+                    roomNumber: t.roomNumber,
+                    amountPaise: (totalRent - dueRent > 0 ? totalRent - dueRent : totalRent) * 100,
+                    paymentMethod: 'UPI',
+                    paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+                    rentMonth: selectedMonthOption?.label || 'Nov 2026',
+                    outstandingBalancePaise: dueRent * 100,
+                    ownerName: user?.fullName || 'Property Manager',
+                    ownerPhone: user?.phone || '+91 95156 14331',
+                  });
+                  setShowReceiptModal(true);
+                } else {
+                  Alert.alert('No Tenants', 'Add a tenant first to view receipts.');
+                }
+              }}
+              activeOpacity={0.75}
+            >
+              <View style={styles.quickIconCircle}>
+                <Text style={{ fontSize: 20 }}>🧾</Text>
+              </View>
+              <Text style={styles.quickCompactLabel} numberOfLines={2}>Receipts</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3238,6 +3290,67 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   })}
                 </View>
               )}
+            </View>
+          );
+        })()}
+
+        {/* ─── 4C. RESIDENT COMPLAINT QR STANDEE BANNER (POST-ACTIVITIES) ─── */}
+        {(() => {
+          const currentProp = properties.find((p) => p.id === selectedPropId) || properties[0];
+          const qrLink = `https://staynest.app/report?propertyId=${encodeURIComponent(currentProp?.id || 'prop-pg-1')}&propertyName=${encodeURIComponent(currentProp?.name || 'StayNest')}`;
+          const qrThumbUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrLink)}&margin=6`;
+
+          return (
+            <View style={styles.qrStandeeCard}>
+              <View style={styles.qrStandeeHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                  <Text style={{ fontSize: 20 }}>📲</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.qrStandeeTitle}>Building Maintenance QR Standee</Text>
+                    <Text style={styles.qrStandeeSub}>Scan to Report Wi-Fi, Plumbing & Electrical Issues</Text>
+                  </View>
+                </View>
+                <View style={styles.qrLiveBadge}>
+                  <Text style={styles.qrLiveBadgeText}>🟢 ACTIVE</Text>
+                </View>
+              </View>
+
+              <View style={styles.qrStandeeBody}>
+                {/* QR Preview Thumbnail */}
+                <TouchableOpacity
+                  style={styles.qrThumbBox}
+                  onPress={() => setShowComplaintQrModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Image source={{ uri: qrThumbUrl }} style={styles.qrThumbImg} resizeMode="contain" />
+                  <Text style={styles.qrThumbTapLabel}>🔍 View & Print</Text>
+                </TouchableOpacity>
+
+                {/* Info & Action Buttons */}
+                <View style={styles.qrRightInfo}>
+                  <Text style={styles.qrInfoDescription}>
+                    Print & paste in corridors or lift. Residents scan to report room issues — tickets appear right here on your dashboard!
+                  </Text>
+
+                  <View style={styles.qrActionsRow}>
+                    <TouchableOpacity
+                      style={styles.qrPrintBtn}
+                      onPress={() => setShowComplaintQrModal(true)}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.qrPrintBtnText}>🖨️ Print Poster</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.qrTestBtn}
+                      onPress={() => setShowResidentReportModal(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.qrTestBtnText}>📝 Log Issue</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
             </View>
           );
         })()}
@@ -4633,6 +4746,31 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           setPendingReceiptData(null);
         }}
         receiptData={pendingReceiptData}
+      />
+
+      {/* ─── MODAL 10G: COMPLAINT QR CODE POSTER MODAL ─── */}
+      <ComplaintQrPosterModal
+        visible={showComplaintQrModal}
+        onClose={() => setShowComplaintQrModal(false)}
+        property={properties.find((p) => p.id === selectedPropId) || properties[0]}
+        ownerPhone={user?.phone || '+91 95156 14331'}
+        onOpenReportForm={() => setShowResidentReportModal(true)}
+      />
+
+      {/* ─── MODAL 10H: RESIDENT ISSUE REPORT FORM ─── */}
+      <ResidentIssueReportModal
+        visible={showResidentReportModal}
+        onClose={() => setShowResidentReportModal(false)}
+        property={properties.find((p) => p.id === selectedPropId) || properties[0]}
+        onIssueReported={async (newIssue) => {
+          await logActivity({
+            propertyId: selectedPropId || properties[0]?.id,
+            type: 'MAINTENANCE_LOGGED' as any,
+            title: `Issue: ${newIssue.selectedOption} (${newIssue.issueCategory})`,
+            subtitle: `Room ${newIssue.roomNumber} • Priority ${newIssue.priority}`,
+          });
+          loadData();
+        }}
       />
 
       {/* ─── MODAL 11: MULTI-PG SELECTOR DROPDOWN (1-CLICK SWITCHER) ─── */}
@@ -6637,9 +6775,10 @@ const styles = StyleSheet.create({
   },
   quickCompactCard: {
     width: '23.2%',
+    height: 72,
     backgroundColor: GLASS_TOKENS.apricotBg,
-    borderRadius: 16,
-    paddingVertical: 10,
+    borderRadius: 14,
+    paddingVertical: 6,
     paddingHorizontal: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -6654,18 +6793,19 @@ const styles = StyleSheet.create({
     height: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   quickCompactIcon: {
     fontSize: 18,
     marginBottom: 2,
   },
   quickCompactLabel: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
     color: '#0f172a',
     textAlign: 'center',
-    lineHeight: 13,
+    lineHeight: 12,
+    marginTop: 2,
   },
   enquiryHoldBtn: {
     backgroundColor: '#fff7ed',
@@ -6810,6 +6950,115 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     textAlign: 'center',
+  },
+
+  // ─── QR Standee Banner ───
+  qrStandeeCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    marginHorizontal: 16,
+    marginTop: 10,
+    marginBottom: 20,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+    shadowColor: '#ea580c',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  qrStandeeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  qrStandeeTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  qrStandeeSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 1,
+  },
+  qrLiveBadge: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  qrLiveBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803d',
+  },
+  qrStandeeBody: {
+    flexDirection: 'row',
+    gap: 14,
+    alignItems: 'center',
+  },
+  qrThumbBox: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 14,
+    padding: 8,
+    alignItems: 'center',
+  },
+  qrThumbImg: {
+    width: 88,
+    height: 88,
+  },
+  qrThumbTapLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#ea580c',
+    marginTop: 4,
+  },
+  qrRightInfo: {
+    flex: 1,
+  },
+  qrInfoDescription: {
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 16,
+    marginBottom: 10,
+  },
+  qrActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  qrPrintBtn: {
+    flex: 1.2,
+    backgroundColor: '#ea580c',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrPrintBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  qrTestBtn: {
+    flex: 1,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrTestBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
   },
   dueTenantCard: {
     backgroundColor: '#ffffff',
