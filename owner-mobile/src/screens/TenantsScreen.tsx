@@ -974,7 +974,14 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       selectedMonth,
       (tenant as any).startingMeterReading || 0
     );
-    const paidAmt = existing?.paidAmount ?? (tenant.rentStatus === 'PAID' ? baseRent : Math.max(0, baseRent - (typeof tenant.outstandingPaise === 'number' ? Math.round(tenant.outstandingPaise / 100) : baseRent)));
+    const isFutureMonth = selectedMonth > new Date().toISOString().slice(0, 7);
+    const paidAmt = existing
+      ? Math.max(0, (existing.paidAmount || 0) - (existing.electricityPaid || 0))
+      : isFutureMonth
+        ? 0
+        : (tenant.rentStatus === 'PAID'
+            ? baseRent
+            : Math.max(0, baseRent - (typeof tenant.outstandingPaise === 'number' ? Math.round(tenant.outstandingPaise / 100) : baseRent)));
 
     setBillTargetTenant(tenant);
     setBillEntryMode(existing?.isDirectAmount ? 'DIRECT' : 'METER');
@@ -1034,37 +1041,40 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       const updatedBills = await saveMonthlyBill(newBill);
       setMonthlyBills(updatedBills);
 
-      // Update tenant outstandingPaise, electricity fields & status in local state + storage
-      const tenantPatch = {
-        outstandingPaise: rentPending * 100,
-        electricityBillPaise: elecAmt * 100,
-        electricityPaidPaise: elecPaid * 100,
-        electricityDuePaise: elecDue * 100,
-        rentStatus: status,
-      };
-      setTenants((prev) =>
-        prev.map((t) =>
-          t.id === billTargetTenant.id
-            ? { ...t, ...tenantPatch }
-            : t
-        )
-      );
-      try {
-        const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
-        const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
-        const target = billTargetTenant;
-        const updatedCustom = [
-          { ...target, ...tenantPatch },
-          ...customList.filter((ct) => ct.id !== target.id),
-        ];
-        await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(updatedCustom));
-      } catch {}
+      // Update tenant outstandingPaise, electricity fields & status in local state + storage for current/past months
+      const isFutureMonth = selectedMonth > new Date().toISOString().slice(0, 7);
+      if (!isFutureMonth) {
+        const tenantPatch = {
+          outstandingPaise: rentPending * 100,
+          electricityBillPaise: elecAmt * 100,
+          electricityPaidPaise: elecPaid * 100,
+          electricityDuePaise: elecDue * 100,
+          rentStatus: status,
+        };
+        setTenants((prev) =>
+          prev.map((t) =>
+            t.id === billTargetTenant.id
+              ? { ...t, ...tenantPatch }
+              : t
+          )
+        );
+        try {
+          const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+          const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+          const target = billTargetTenant;
+          const updatedCustom = [
+            { ...target, ...tenantPatch },
+            ...customList.filter((ct) => ct.id !== target.id),
+          ];
+          await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(updatedCustom));
+        } catch {}
+      }
 
       Keyboard.dismiss();
       setBillTargetTenant(null);
       showGlassSuccess({
         title: 'Current Bill Added',
-        message: `${billTargetTenant.fullName} • Electricity: ₹${elecAmt.toLocaleString('en-IN')} • Total Payable: ₹${totalPayable.toLocaleString('en-IN')}`,
+        message: `${billTargetTenant.fullName} (${selectedMonthOption.shortLabel})\nElectricity: ₹${elecAmt.toLocaleString('en-IN')} (Paid ₹${elecPaid.toLocaleString('en-IN')}, Due ₹${elecDue.toLocaleString('en-IN')})\nRent Due: ₹${rentPending.toLocaleString('en-IN')}`,
         buttonText: 'Done',
       });
     } finally {
@@ -1333,32 +1343,76 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         } catch {}
       }
 
+      const oldRentRupees = selectedTenantForAction.monthlyRentPaise
+        ? Math.round(selectedTenantForAction.monthlyRentPaise / 100)
+        : 8500;
+      const newRentRupees = editMonthlyRent ? Math.max(0, Number(editMonthlyRent)) : oldRentRupees;
+      const oldOutstandingRupees =
+        typeof selectedTenantForAction.outstandingPaise === 'number'
+          ? Math.round(selectedTenantForAction.outstandingPaise / 100)
+          : selectedTenantForAction.rentStatus === 'PAID'
+            ? 0
+            : oldRentRupees;
+      const rentAlreadyPaid = Math.max(0, oldRentRupees - oldOutstandingRupees);
+      const newOutstandingRupees = Math.max(0, newRentRupees - rentAlreadyPaid);
+      const newRentStatus: 'PAID' | 'PARTIALLY_PAID' | 'DUE' =
+        newOutstandingRupees === 0 ? 'PAID' : rentAlreadyPaid > 0 ? 'PARTIALLY_PAID' : 'DUE';
+
+      const updatedTenantObj: Tenant = {
+        ...selectedTenantForAction,
+        fullName: editTenantName.trim(),
+        phone: editTenantPhone.trim(),
+        emergencyContact: editEmergencyContact.trim() || undefined,
+        monthlyRentPaise: newRentRupees * 100,
+        outstandingPaise: newOutstandingRupees * 100,
+        rentStatus: newRentStatus,
+        idProofType: editIdProofType,
+        idProofNumber: editIdProofNumber.trim() || selectedTenantForAction.idProofNumber,
+        idProof: editIdProofNumber.trim() || selectedTenantForAction.idProof,
+        aadhaarVerified: isEditVerified || selectedTenantForAction.aadhaarVerified,
+        kycStatus: isEditVerified ? 'VERIFIED' : selectedTenantForAction.kycStatus,
+      };
+
       setTenants((prev) =>
-        prev.map((t) => {
-          if (t.id !== selectedTenantForAction.id) return t;
-          return {
-            ...t,
-            fullName: editTenantName.trim(),
-            phone: editTenantPhone.trim(),
-            emergencyContact: editEmergencyContact.trim() || undefined,
-            monthlyRentPaise: editMonthlyRent ? Number(editMonthlyRent) * 100 : t.monthlyRentPaise,
-            idProofType: editIdProofType,
-            idProofNumber: editIdProofNumber.trim() || t.idProofNumber,
-            idProof: editIdProofNumber.trim() || t.idProof,
-            aadhaarVerified: isEditVerified || t.aadhaarVerified,
-            kycStatus: isEditVerified ? 'VERIFIED' : t.kycStatus,
-          };
-        })
+        prev.map((t) => (t.id === selectedTenantForAction.id ? updatedTenantObj : t))
       );
+
+      // Persist updated rent & profile to @staynest_custom_tenants so it syncs everywhere
+      try {
+        const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+        const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+        const nextCustom = [
+          updatedTenantObj,
+          ...customList.filter((ct) => ct.id !== updatedTenantObj.id),
+        ];
+        await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(nextCustom));
+      } catch {}
+
+      // Update MonthlyBillRecord for selectedMonth if one exists
+      const existingMonthBill = getMonthlyBill(monthlyBills, selectedTenantForAction.id, selectedMonth);
+      if (existingMonthBill) {
+        const newTotalPayable = newRentRupees + (existingMonthBill.electricityAmount || 0) + (existingMonthBill.maintenanceAmount || 0);
+        const billPending = Math.max(0, newTotalPayable - (existingMonthBill.paidAmount || 0));
+        const updatedBill: MonthlyBillRecord = {
+          ...existingMonthBill,
+          baseRent: newRentRupees,
+          totalPayable: newTotalPayable,
+          status: billPending === 0 ? 'PAID' : (existingMonthBill.paidAmount || 0) > 0 ? 'PARTIALLY_PAID' : 'DUE',
+          updatedAt: new Date().toISOString(),
+        };
+        const updatedBillsList = await saveMonthlyBill(updatedBill);
+        setMonthlyBills(updatedBillsList);
+      }
+
+      emitDataChanged();
 
       showGlassSuccess({
         title: 'Saved',
-        message: 'Resident profile, ID proof and rent updated successfully!',
+        message: `Resident profile & rent (₹${newRentRupees.toLocaleString('en-IN')}/mo) updated across all screens!`,
         buttonText: 'Done',
       });
       setIsEditingTenant(false);
       setSelectedTenantForAction(null);
-      loadData();
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Could not update resident');
     } finally {
@@ -2041,6 +2095,28 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
                 {/* Zone 3: Inset tinted financial summary box (#F9FAFB) */}
                 <View style={styles.financialInsetBox}>
+                  {/* Billing Month & Breakdown Strip */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 8,
+                      paddingBottom: 6,
+                      borderBottomWidth: 1,
+                      borderBottomColor: '#e2e8f0',
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155' }}>
+                      📅 {selectedMonthOption.label} Bill
+                    </Text>
+                    <Text style={{ fontSize: 10.5, fontWeight: '700', color: electricityAmt > 0 ? '#ea580c' : '#64748b' }}>
+                      {electricityAmt > 0
+                        ? `Rent ₹${baseRent.toLocaleString('en-IN')} + Elec ₹${electricityAmt.toLocaleString('en-IN')}`
+                        : `Monthly Rent ₹${baseRent.toLocaleString('en-IN')}`}
+                    </Text>
+                  </View>
+
                   <View style={styles.financialGrid}>
                     <View style={styles.financialCol}>
                       <Text style={styles.financialLabel}>TOTAL RENT</Text>

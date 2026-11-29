@@ -2670,6 +2670,67 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       });
     }
 
+    // Sync updated room/flat rent to all active tenants staying in this room/flat
+    const normalizedRoomNum = (updated.roomNumber || '').trim().toLowerCase();
+    const roomBedIds = new Set((updated.beds || []).map((b) => b.id));
+    const newRentPaise = Math.max(0, updated.rentRupees * 100);
+    setTenants((prev) =>
+      prev.map((t) => {
+        const isMatch =
+          t.active !== false &&
+          t.stayStatus !== 'TERMINATED' &&
+          (t.roomId === updated.id ||
+            (t.bedId && roomBedIds.has(t.bedId)) ||
+            (t.roomNumber && t.roomNumber.trim().toLowerCase() === normalizedRoomNum));
+        if (!isMatch) return t;
+        const oldRent = t.monthlyRentPaise || newRentPaise;
+        const oldOut = typeof t.outstandingPaise === 'number' ? t.outstandingPaise : (t.rentStatus === 'PAID' ? 0 : oldRent);
+        const paidSoFar = Math.max(0, oldRent - oldOut);
+        const nextOut = Math.max(0, newRentPaise - paidSoFar);
+        const nextStatus: 'PAID' | 'PARTIALLY_PAID' | 'DUE' =
+          nextOut === 0 ? 'PAID' : paidSoFar > 0 ? 'PARTIALLY_PAID' : 'DUE';
+        return {
+          ...t,
+          monthlyRentPaise: newRentPaise,
+          outstandingPaise: nextOut,
+          rentStatus: nextStatus,
+        };
+      })
+    );
+    (async () => {
+      try {
+        const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+        if (storedCustomStr) {
+          const customList: Tenant[] = JSON.parse(storedCustomStr);
+          if (Array.isArray(customList)) {
+            const nextCustom = customList.map((t) => {
+              const isMatch =
+                t.active !== false &&
+                t.stayStatus !== 'TERMINATED' &&
+                (!t.propertyId || !activeProperty?.id || t.propertyId === activeProperty.id) &&
+                (t.roomId === updated.id ||
+                  (t.bedId && roomBedIds.has(t.bedId)) ||
+                  (t.roomNumber && t.roomNumber.trim().toLowerCase() === normalizedRoomNum));
+              if (!isMatch) return t;
+              const oldRent = t.monthlyRentPaise || newRentPaise;
+              const oldOut = typeof t.outstandingPaise === 'number' ? t.outstandingPaise : (t.rentStatus === 'PAID' ? 0 : oldRent);
+              const paidSoFar = Math.max(0, oldRent - oldOut);
+              const nextOut = Math.max(0, newRentPaise - paidSoFar);
+              return {
+                ...t,
+                monthlyRentPaise: newRentPaise,
+                outstandingPaise: nextOut,
+                rentStatus: nextOut === 0 ? ('PAID' as const) : paidSoFar > 0 ? ('PARTIALLY_PAID' as const) : ('DUE' as const),
+              };
+            });
+            await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(nextCustom));
+          }
+        }
+        fastDataCache.invalidateAll();
+        emitDataChanged();
+      } catch {}
+    })();
+
     setEditingRoomDetails(null);
   };
 
