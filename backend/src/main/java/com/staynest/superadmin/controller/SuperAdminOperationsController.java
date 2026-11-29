@@ -1,0 +1,166 @@
+package com.staynest.superadmin.controller;
+
+import com.staynest.superadmin.entity.FeatureFlag;
+import com.staynest.superadmin.entity.NotificationCampaign;
+import com.staynest.superadmin.entity.NotificationTemplate;
+import com.staynest.superadmin.repository.FeatureFlagRepository;
+import com.staynest.superadmin.repository.NotificationCampaignRepository;
+import com.staynest.superadmin.repository.NotificationTemplateRepository;
+import com.staynest.superadmin.security.AdminPrincipal;
+import com.staynest.superadmin.service.SuperAdminAuditService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/v1/super-admin")
+public class SuperAdminOperationsController {
+
+    private final JdbcTemplate jdbc;
+    private final FeatureFlagRepository flagRepo;
+    private final NotificationCampaignRepository campaignRepo;
+    private final NotificationTemplateRepository templateRepo;
+    private final SuperAdminAuditService auditService;
+
+    public SuperAdminOperationsController(
+            JdbcTemplate jdbc,
+            FeatureFlagRepository flagRepo,
+            NotificationCampaignRepository campaignRepo,
+            NotificationTemplateRepository templateRepo,
+            SuperAdminAuditService auditService) {
+        this.jdbc = jdbc;
+        this.flagRepo = flagRepo;
+        this.campaignRepo = campaignRepo;
+        this.templateRepo = templateRepo;
+        this.auditService = auditService;
+    }
+
+    // ── KYC & VERIFICATION ──
+    @GetMapping("/kyc")
+    public ResponseEntity<List<Map<String, Object>>> listKycRequests(
+            @RequestParam(defaultValue = "ALL") String status) {
+        String clause = "ALL".equalsIgnoreCase(status) ? "" : " WHERE op.kyc_status = ? ";
+        Object[] args = "ALL".equalsIgnoreCase(status) ? new Object[]{} : new Object[]{status};
+        return ResponseEntity.ok(jdbc.queryForList("""
+                SELECT op.id, op.user_id AS "ownerId", u.full_name AS "ownerName", u.email, u.phone,
+                       op.business_name AS "businessName", op.pan_masked AS "panMasked",
+                       op.gst_number AS "gstNumber", op.kyc_status AS "kycStatus",
+                       op.kyc_rejection_reason AS "rejectionReason",
+                       op.kyc_reviewed_at AS "reviewedAt",
+                       op.document_type AS "documentType",
+                       op.document_masked_number AS "documentMaskedNumber"
+                FROM owner_profiles op
+                JOIN users u ON op.user_id = u.id
+                """ + clause + """
+                ORDER BY CASE WHEN op.kyc_status = 'PENDING' THEN 0 ELSE 1 END, u.created_at DESC
+                """, args));
+    }
+
+    @PatchMapping("/kyc/{ownerId}")
+    @Transactional
+    public ResponseEntity<?> reviewKyc(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @PathVariable UUID ownerId,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest req) {
+        String nextStatus = body.getOrDefault("status", "VERIFIED");
+        String reason = body.getOrDefault("reason", "");
+        String prev = jdbc.queryForObject("SELECT kyc_status FROM owner_profiles WHERE user_id = ?", String.class, ownerId);
+        jdbc.update("""
+                UPDATE owner_profiles
+                SET kyc_status = ?, kyc_rejection_reason = ?, kyc_reviewed_by = ?, kyc_reviewed_at = CURRENT_TIMESTAMP
+                WHERE user_id = ?
+                """, nextStatus, "REJECTED".equals(nextStatus) ? reason : null, actor.getId(), ownerId);
+
+        auditService.log(actor, "KYC_" + nextStatus, "OWNER_KYC", ownerId.toString(), prev, nextStatus + (reason.isBlank() ? "" : " | " + reason), req.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("ownerId", ownerId, "kycStatus", nextStatus));
+    }
+
+    // ── FEATURE FLAGS ──
+    @GetMapping("/features")
+    public ResponseEntity<List<FeatureFlag>> listFeatures() {
+        return ResponseEntity.ok(flagRepo.findAll());
+    }
+
+    @PostMapping("/features")
+    @Transactional
+    public ResponseEntity<FeatureFlag> upsertFeature(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @RequestBody FeatureFlag body,
+            HttpServletRequest req) {
+        FeatureFlag flag = flagRepo.findByFlagKey(body.getFlagKey()).orElse(new FeatureFlag());
+        String prev = flag.getId() != null ? String.valueOf(flag.isEnabledGlobally()) : null;
+        flag.setFlagKey(body.getFlagKey().trim().toUpperCase());
+        flag.setName(body.getName());
+        flag.setDescription(body.getDescription());
+        flag.setEnabledGlobally(body.isEnabledGlobally());
+        if (body.getBetaOwnerIds() != null) flag.setBetaOwnerIds(body.getBetaOwnerIds());
+        if (body.getAllowedPlans() != null) flag.setAllowedPlans(body.getAllowedPlans());
+        FeatureFlag saved = flagRepo.save(flag);
+        auditService.log(actor, "FEATURE_FLAG_UPDATED", "FEATURE_FLAG", saved.getFlagKey(), prev, String.valueOf(saved.isEnabledGlobally()), req.getRemoteAddr());
+        return ResponseEntity.ok(saved);
+    }
+
+    @PatchMapping("/features/{id}/toggle")
+    @Transactional
+    public ResponseEntity<FeatureFlag> toggleFeature(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @PathVariable UUID id,
+            HttpServletRequest req) {
+        FeatureFlag flag = flagRepo.findById(id).orElseThrow();
+        String prev = String.valueOf(flag.isEnabledGlobally());
+        flag.setEnabledGlobally(!flag.isEnabledGlobally());
+        FeatureFlag saved = flagRepo.save(flag);
+        auditService.log(actor, "FEATURE_FLAG_TOGGLED", "FEATURE_FLAG", saved.getFlagKey(), prev, String.valueOf(saved.isEnabledGlobally()), req.getRemoteAddr());
+        return ResponseEntity.ok(saved);
+    }
+
+    // ── NOTIFICATIONS & TEMPLATES ──
+    @GetMapping("/campaigns")
+    public ResponseEntity<List<NotificationCampaign>> listCampaigns() {
+        return ResponseEntity.ok(campaignRepo.findAllByOrderByCreatedAtDesc());
+    }
+
+    @PostMapping("/campaigns")
+    @Transactional
+    public ResponseEntity<NotificationCampaign> sendCampaign(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @RequestBody NotificationCampaign body,
+            HttpServletRequest req) {
+        Long recipientCount = jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE role = 'ROLE_OWNER' AND status = 'ACTIVE'", Long.class);
+        body.setSentCount(recipientCount != null ? recipientCount.intValue() : 0);
+        body.setFailedCount(0);
+        body.setStatus("SENT");
+        body.setCreatedBy(actor.getEmail());
+        NotificationCampaign saved = campaignRepo.save(body);
+        auditService.log(actor, "NOTIFICATION_CAMPAIGN_SENT", "CAMPAIGN", saved.getId().toString(), null, saved.getTitle(), req.getRemoteAddr());
+        return ResponseEntity.ok(saved);
+    }
+
+    @GetMapping("/templates")
+    public ResponseEntity<List<NotificationTemplate>> listTemplates() {
+        return ResponseEntity.ok(templateRepo.findAll());
+    }
+
+    @PostMapping("/templates")
+    @Transactional
+    public ResponseEntity<NotificationTemplate> saveTemplate(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @RequestBody NotificationTemplate body,
+            HttpServletRequest req) {
+        NotificationTemplate t = templateRepo.findByTemplateKey(body.getTemplateKey()).orElse(new NotificationTemplate());
+        t.setTemplateKey(body.getTemplateKey().trim().toUpperCase());
+        t.setName(body.getName());
+        t.setChannel(body.getChannel());
+        t.setSubject(body.getSubject());
+        t.setBody(body.getBody());
+        NotificationTemplate saved = templateRepo.save(t);
+        auditService.log(actor, "TEMPLATE_UPDATED", "NOTIFICATION_TEMPLATE", saved.getTemplateKey(), null, saved.getName(), req.getRemoteAddr());
+        return ResponseEntity.ok(saved);
+    }
+}

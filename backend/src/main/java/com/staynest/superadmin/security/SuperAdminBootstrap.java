@@ -1,0 +1,47 @@
+package com.staynest.superadmin.security;
+
+import com.staynest.superadmin.entity.AdminRole;
+import com.staynest.superadmin.entity.AdminUser;
+import com.staynest.superadmin.repository.AdminUserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SuperAdminBootstrap implements CommandLineRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(SuperAdminBootstrap.class);
+
+    private final AdminUserRepository adminUserRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @Value("${staynest.superadmin.bootstrap.email:superadmin@staynest.in}")
+    private String bootstrapEmail;
+
+    @Value("${staynest.superadmin.bootstrap.password:StayNest@Admin2026}")
+    private String bootstrapPassword;
+
+    public SuperAdminBootstrap(AdminUserRepository adminUserRepository, PasswordEncoder passwordEncoder) {
+        this.adminUserRepository = adminUserRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Override
+    public void run(String... args) {
+        if (adminUserRepository.count() == 0) {
+            AdminUser superAdmin = new AdminUser();
+            superAdmin.setEmail(bootstrapEmail.toLowerCase());
+            superAdmin.setFullName("StayNest Super Admin");
+            superAdmin.setPasswordHash(passwordEncoder.encode(bootstrapPassword));
+            superAdmin.setRole(AdminRole.SUPER_ADMIN);
+            superAdmin.setPermissionsJson("[\"*\"]");
+            superAdmin.setActive(true);
+            superAdmin.setEmailVerified(true);
+            adminUserRepository.save(superAdmin);
+            log.info("Bootstrapped initial Super Admin account: {}", bootstrapEmail);
+        }
+    }
+}

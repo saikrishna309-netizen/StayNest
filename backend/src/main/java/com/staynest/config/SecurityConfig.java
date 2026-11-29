@@ -1,6 +1,7 @@
 package com.staynest.config;
 
 import com.staynest.security.JwtAuthenticationFilter;
+import com.staynest.superadmin.security.SuperAdminJwtFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,9 +29,11 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final SuperAdminJwtFilter superAdminJwtFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, SuperAdminJwtFilter superAdminJwtFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.superAdminJwtFilter = superAdminJwtFilter;
     }
 
     @Bean
@@ -75,6 +78,14 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**", "/api-docs/**").permitAll()
                         // Actuator
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // Super Admin Portal Auth & Protected APIs
+                        .requestMatchers(
+                                "/api/v1/super-admin/auth/login",
+                                "/api/v1/super-admin/auth/forgot-password",
+                                "/api/v1/super-admin/auth/reset-password",
+                                "/api/v1/super-admin/auth/verify-2fa"
+                        ).permitAll()
+                        .requestMatchers("/api/v1/super-admin/**").hasRole("SUPER_ADMIN_PORTAL")
                         // Admin restricted
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         // Owner restricted
@@ -83,6 +94,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 );
 
+        http.addFilterBefore(superAdminJwtFilter, UsernamePasswordAuthenticationFilter.class);
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
