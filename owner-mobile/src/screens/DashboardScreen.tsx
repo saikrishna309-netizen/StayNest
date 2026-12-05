@@ -3614,13 +3614,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <View style={styles.subPriceRow}>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <Text style={styles.subPriceAmount}>
-                  {selectedPlanPeriod === 'MONTHLY' ? '₹149' : '₹1,099'}
+                  {selectedPlanPeriod === 'MONTHLY' ? '₹149 / ₹399' : '₹1,609 / ₹4,309'}
                   <Text style={styles.subPricePeriod}>
-                    {selectedPlanPeriod === 'MONTHLY' ? ' / month' : ' / year (Save 8%)'}
+                    {selectedPlanPeriod === 'MONTHLY' ? ' / month' : ' / year (Save 10%)'}
                   </Text>
                 </Text>
                 <Text style={styles.subFreeTrialNote} numberOfLines={2}>
-                  🎉 First 30 Days Free • ₹0 charged today with Auto-Pay
+                  🎉 ₹149 (≤2 props) • ₹399 (&gt;2 props) • First 30 Days Free
                 </Text>
               </View>
 
@@ -4488,11 +4488,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   onPress={() => setSelectedPlanPeriod('MONTHLY')}
                 >
                   <View style={styles.modalPlanCardTop}>
-                    <Text style={styles.modalPlanCardTitle}>Monthly Plan</Text>
-                    <Text style={styles.modalPlanCardBadge}>RECOMMENDED</Text>
+                    <Text style={styles.modalPlanCardTitle}>Pro (≤2 Props)</Text>
+                    <Text style={styles.modalPlanCardBadge}>₹149 / MO</Text>
                   </View>
-                  <Text style={styles.modalPlanCardPrice}>₹149 <Text style={{ fontSize: 12, color: '#64748b' }}>/ mo</Text></Text>
-                  <Text style={styles.modalPlanCardSub}>Billed monthly after 30-day trial</Text>
+                  <Text style={styles.modalPlanCardPrice}>
+                    {selectedPlanPeriod === 'MONTHLY' ? '₹149' : '₹1,609'} <Text style={{ fontSize: 12, color: '#64748b' }}>{selectedPlanPeriod === 'MONTHLY' ? '/ mo' : '/ yr'}</Text>
+                  </Text>
+                  <Text style={styles.modalPlanCardSub}>Up to 2 properties • 10% off yearly</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -4503,11 +4505,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   onPress={() => setSelectedPlanPeriod('YEARLY')}
                 >
                   <View style={styles.modalPlanCardTop}>
-                    <Text style={styles.modalPlanCardTitle}>Annual Plan</Text>
-                    <Text style={[styles.modalPlanCardBadge, { backgroundColor: '#dcfce7', color: '#15803d' }]}>SAVE 8%</Text>
+                    <Text style={styles.modalPlanCardTitle}>Pro Plus (&gt;2)</Text>
+                    <Text style={[styles.modalPlanCardBadge, { backgroundColor: '#dcfce7', color: '#15803d' }]}>SAVE 10%</Text>
                   </View>
-                  <Text style={styles.modalPlanCardPrice}>₹1,099 <Text style={{ fontSize: 12, color: '#64748b' }}>/ yr</Text></Text>
-                  <Text style={styles.modalPlanCardSub}>2 months free included</Text>
+                  <Text style={styles.modalPlanCardPrice}>
+                    {selectedPlanPeriod === 'MONTHLY' ? '₹399' : '₹4,309'} <Text style={{ fontSize: 12, color: '#64748b' }}>{selectedPlanPeriod === 'MONTHLY' ? '/ mo' : '/ yr'}</Text>
+                  </Text>
+                  <Text style={styles.modalPlanCardSub}>Unlimited properties (&gt;2) • Yearly 10% off</Text>
                 </TouchableOpacity>
               </View>
 
@@ -4519,7 +4523,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateLabel}>Recurring Auto-Pay:</Text>
-                  <Text style={styles.mandateVal}>{selectedPlanPeriod === 'MONTHLY' ? '₹149 / month' : '₹1,099 / year'}</Text>
+                  <Text style={styles.mandateVal}>{selectedPlanPeriod === 'MONTHLY' ? '₹149 / ₹399 per month' : '₹1,609 / ₹4,309 per year'}</Text>
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateLabel}>First Auto-Debit Date:</Text>

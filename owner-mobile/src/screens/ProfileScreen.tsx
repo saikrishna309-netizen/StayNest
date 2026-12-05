@@ -1332,11 +1332,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onPress={() => setSelectedPlanPeriod('MONTHLY')}
                 >
                   <View style={styles.modalPlanTopRow}>
-                    <Text style={styles.modalPlanTitle}>Monthly Plan</Text>
-                    <Text style={styles.modalPlanTag}>POPULAR</Text>
+                    <Text style={styles.modalPlanTitle}>Pro (≤2 Props)</Text>
+                    <Text style={styles.modalPlanTag}>₹149 / MO</Text>
                   </View>
-                  <Text style={styles.modalPlanPrice}>₹149 <Text style={{ fontSize: 12, color: '#64748b' }}>/ mo</Text></Text>
-                  <Text style={styles.modalPlanSub}>Billed monthly after trial</Text>
+                  <Text style={styles.modalPlanPrice}>
+                    {selectedPlanPeriod === 'MONTHLY' ? '₹149' : '₹1,609'} <Text style={{ fontSize: 12, color: '#64748b' }}>{selectedPlanPeriod === 'MONTHLY' ? '/ mo' : '/ yr'}</Text>
+                  </Text>
+                  <Text style={styles.modalPlanSub}>Up to 2 properties • 10% off yearly</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1347,11 +1349,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onPress={() => setSelectedPlanPeriod('YEARLY')}
                 >
                   <View style={styles.modalPlanTopRow}>
-                    <Text style={styles.modalPlanTitle}>Yearly Plan</Text>
-                    <Text style={[styles.modalPlanTag, { backgroundColor: '#dcfce7', color: '#15803d' }]}>SAVE 8%</Text>
+                    <Text style={styles.modalPlanTitle}>Pro Plus (&gt;2)</Text>
+                    <Text style={[styles.modalPlanTag, { backgroundColor: '#dcfce7', color: '#15803d' }]}>SAVE 10%</Text>
                   </View>
-                  <Text style={styles.modalPlanPrice}>₹1,099 <Text style={{ fontSize: 12, color: '#64748b' }}>/ yr</Text></Text>
-                  <Text style={styles.modalPlanSub}>2 months free included</Text>
+                  <Text style={styles.modalPlanPrice}>
+                    {selectedPlanPeriod === 'MONTHLY' ? '₹399' : '₹4,309'} <Text style={{ fontSize: 12, color: '#64748b' }}>{selectedPlanPeriod === 'MONTHLY' ? '/ mo' : '/ yr'}</Text>
+                  </Text>
+                  <Text style={styles.modalPlanSub}>Unlimited properties (&gt;2) • Yearly 10% off</Text>
                 </TouchableOpacity>
               </View>
 
@@ -1363,7 +1367,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateKey}>Auto-Pay Recurring:</Text>
-                  <Text style={styles.mandateVal}>{selectedPlanPeriod === 'MONTHLY' ? '₹149 / month' : '₹1,099 / year'}</Text>
+                  <Text style={styles.mandateVal}>{selectedPlanPeriod === 'MONTHLY' ? '₹149 / ₹399 per month' : '₹1,609 / ₹4,309 per year'}</Text>
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateKey}>First Deduction Date:</Text>
@@ -1474,7 +1478,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   : policyModalType === 'REFUND'
                   ? '1. Free Trial & AutoPay Cancellation: New owners receive a 30-day free trial (₹0 initial charge). You can cancel UPI AutoPay anytime in 1 tap under Profile → StayNest Plan → Cancel AutoPay, with zero cancellation fee.\n\n2. Subscription Refunds: If a renewal charge occurs after a verified cancellation request or due to a duplicate transaction, a full refund is processed within 5–7 business days to the original payment method.\n\n3. Tenant Booking Cancellations: Property booking refunds follow the individual property cancellation policy displayed prior to confirmation.'
                   : policyModalType === 'PRICING'
-                  ? '• Starter (Free Plan): ₹0/month — Manage 1 property, rooms/beds, tenant directory, and up to 5 WhatsApp rent reminders/month.\n\n• StayNest Pro (Monthly): ₹0 for first 30 days, then ₹149/month via Razorpay UPI AutoPay — Unlimited properties, unlimited WhatsApp reminders, automated rent invoices, and reports.\n\n• StayNest Pro (Yearly): ₹1,099/year — Includes 2 months free compared to monthly billing.\n\nAll prices are inclusive of applicable taxes with no hidden fees.'
+                  ? '• StayNest Pro (Up to 2 Properties): ₹149/month (or ₹1,609/year — 10% off) — Manage up to 2 properties with full WhatsApp reminders, automated rent invoices, and reports.\n\n• StayNest Pro Plus (Unlimited Properties): ₹399/month (or ₹4,309/year — 10% off) — Add more than 2 properties with unlimited buildings, rooms, beds & staff.\n\nAll prices are inclusive of applicable taxes with no hidden fees.'
                   : 'StayNest Smart PG & Rental Management\n\nStayNest helps PG, hostel, and rental property owners digitize rooms, tenant onboarding, rent collection, and financial tracking.\n\n• Support Phone: +91 9515614331\n• Support Email: n.saikrishna@gmail.com\n• Grievance Officer: Saikrishna Naraharisetti\n• Support Hours: Mon–Sat, 9:00 AM – 7:00 PM IST'}
               </Text>
             </ScrollView>
