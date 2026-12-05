@@ -44,12 +44,13 @@ public class SuperAdminOperationsController {
     @GetMapping("/kyc")
     public ResponseEntity<List<Map<String, Object>>> listKycRequests(
             @RequestParam(defaultValue = "ALL") String status) {
-        String clause = "ALL".equalsIgnoreCase(status) ? "" : " WHERE op.kyc_status = ? ";
+        String clause = "ALL".equalsIgnoreCase(status) ? "" : " WHERE op.verification_status = ? ";
         Object[] args = "ALL".equalsIgnoreCase(status) ? new Object[]{} : new Object[]{status};
         return ResponseEntity.ok(jdbc.queryForList("""
                 SELECT op.id, op.user_id AS "ownerId", u.full_name AS "ownerName", u.email, u.phone,
-                       op.business_name AS "businessName", op.pan_masked AS "panMasked",
-                       op.gst_number AS "gstNumber", op.kyc_status AS "kycStatus",
+                       op.business_name AS "businessName",
+                       CASE WHEN op.pan_number IS NOT NULL AND LENGTH(op.pan_number) >= 4 THEN CONCAT('XXXXXX', RIGHT(op.pan_number, 4)) ELSE NULL END AS "panMasked",
+                       op.gst_number AS "gstNumber", op.verification_status AS "kycStatus",
                        op.kyc_rejection_reason AS "rejectionReason",
                        op.kyc_reviewed_at AS "reviewedAt",
                        op.document_type AS "documentType",
@@ -57,7 +58,7 @@ public class SuperAdminOperationsController {
                 FROM owner_profiles op
                 JOIN users u ON op.user_id = u.id
                 """ + clause + """
-                ORDER BY CASE WHEN op.kyc_status = 'PENDING' THEN 0 ELSE 1 END, u.created_at DESC
+                ORDER BY CASE WHEN op.verification_status = 'PENDING' THEN 0 ELSE 1 END, u.created_at DESC
                 """, args));
     }
 
@@ -70,10 +71,10 @@ public class SuperAdminOperationsController {
             HttpServletRequest req) {
         String nextStatus = body.getOrDefault("status", "VERIFIED");
         String reason = body.getOrDefault("reason", "");
-        String prev = jdbc.queryForObject("SELECT kyc_status FROM owner_profiles WHERE user_id = ?", String.class, ownerId);
+        String prev = jdbc.queryForObject("SELECT verification_status FROM owner_profiles WHERE user_id = ?", String.class, ownerId);
         jdbc.update("""
                 UPDATE owner_profiles
-                SET kyc_status = ?, kyc_rejection_reason = ?, kyc_reviewed_by = ?, kyc_reviewed_at = CURRENT_TIMESTAMP
+                SET verification_status = ?, kyc_rejection_reason = ?, kyc_reviewed_by = ?, kyc_reviewed_at = CURRENT_TIMESTAMP
                 WHERE user_id = ?
                 """, nextStatus, "REJECTED".equals(nextStatus) ? reason : null, actor.getId(), ownerId);
 

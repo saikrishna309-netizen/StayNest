@@ -70,7 +70,7 @@ public class SuperAdminOwnerController {
                 SELECT u.id, u.full_name AS "fullName", u.email, u.phone, u.status,
                        u.email_verified AS "emailVerified", u.phone_verified AS "phoneVerified",
                        u.created_at AS "createdAt", u.updated_at AS "updatedAt",
-                       op.business_name AS "businessName", op.kyc_status AS "kycStatus",
+                       op.business_name AS "businessName", op.verification_status AS "kycStatus",
                        (SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id) AS "propertyCount",
                        (SELECT COUNT(*) FROM beds b JOIN rooms r ON b.room_id = r.id JOIN properties p ON r.property_id = p.id WHERE p.owner_id = u.id) AS "bedCount",
                        (SELECT sp.name FROM owner_subscriptions os JOIN subscription_plans sp ON os.plan_id = sp.id WHERE os.owner_id = u.id ORDER BY os.created_at DESC LIMIT 1) AS "planName",
@@ -98,8 +98,8 @@ public class SuperAdminOwnerController {
                 SELECT u.id, u.full_name AS "fullName", u.email, u.phone, u.status,
                        u.email_verified AS "emailVerified", u.phone_verified AS "phoneVerified",
                        u.created_at AS "createdAt", u.updated_at AS "updatedAt",
-                       op.business_name AS "businessName", op.kyc_status AS "kycStatus",
-                       op.pan_masked AS "panMasked", op.gst_number AS "gstNumber",
+                       op.business_name AS "businessName", op.verification_status AS "kycStatus",
+                       CASE WHEN op.pan_number IS NOT NULL AND LENGTH(op.pan_number) >= 4 THEN CONCAT('XXXXXX', RIGHT(op.pan_number, 4)) ELSE NULL END AS "panMasked", op.gst_number AS "gstNumber",
                        op.kyc_rejection_reason AS "kycRejectionReason"
                 FROM users u
                 LEFT JOIN owner_profiles op ON op.user_id = u.id
