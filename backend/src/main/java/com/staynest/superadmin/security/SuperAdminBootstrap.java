@@ -46,7 +46,8 @@ public class SuperAdminBootstrap implements CommandLineRunner {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V7__super_admin_advanced_upgrade.sql"));
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V8__sync_149_399_plans.sql"));
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V9__owner_kyc_aadhaar_and_alerts.sql"));
-            log.info("Verified Super Admin Portal schema (V6, V7, V8 & V9)");
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V10__property_photos_text_url.sql"));
+            log.info("Verified Super Admin Portal schema (V6, V7, V8, V9 & V10)");
         } catch (Exception e) {
             log.warn("Super Admin schema check warning: {}", e.getMessage());
         }

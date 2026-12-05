@@ -24,6 +24,7 @@ import { Property } from '../types';
 import { getInitialFloorsForProperty } from '../services/propertyDataService';
 import { GooglePayLogo, PhonePeLogo, PaytmLogo, CardPaymentLogo } from '../components/PaymentLogos';
 import { pickImageFromDevice } from '../utils/imagePicker';
+import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import {
   getOwnerPayoutDetails,
   saveOwnerPayoutDetails,
@@ -128,8 +129,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   const handleSubmitOwnerKyc = async () => {
     const cleanAadhaar = kycAadhaarInput.replace(/\D/g, '');
-    if (cleanAadhaar.length !== 12) {
-      Alert.alert('Invalid Aadhaar', 'Please enter a valid 12-digit Aadhaar number.');
+    const aadhaarCheck = validateVerhoeffAadhaar(cleanAadhaar);
+    if (!/^\d{12}$/.test(cleanAadhaar) || !aadhaarCheck.isValid) {
+      Alert.alert(
+        'Invalid Aadhaar Number',
+        aadhaarCheck.message || 'Please enter a valid 12-digit Aadhaar number (Verhoeff checksum failed).'
+      );
       return;
     }
     if (!kycFrontImg || !kycBackImg) {
@@ -157,6 +162,46 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     } finally {
       setSubmittingKyc(false);
     }
+  };
+
+  const handleUploadBuildingPhoto = async (prop: Property) => {
+    const picked = await pickImageFromDevice();
+    if (!picked) return;
+    try {
+      await apiClient(`/owner/properties/${prop.id}/photos`, {
+        method: 'POST',
+        body: JSON.stringify({
+          photoUrl: picked,
+          caption: `${prop.name} Building Photo`,
+          isPrimary: true,
+          displayOrder: 0,
+        }),
+      });
+    } catch {
+      // Offline / local fallback continues below
+    }
+    const updatedProp: Property = { ...prop, primaryPhotoUrl: picked };
+    setProperties((prev) => prev.map((p) => (p.id === prop.id ? updatedProp : p)));
+    if (activeProperty?.id === prop.id) {
+      onActivePropertyChange?.(updatedProp);
+    }
+    try {
+      const savedRaw = await safeStorage.getItem('@staynest_custom_properties');
+      if (savedRaw) {
+        const list = JSON.parse(savedRaw);
+        if (Array.isArray(list)) {
+          await safeStorage.setItem(
+            '@staynest_custom_properties',
+            JSON.stringify(list.map((p: any) => (p.id === prop.id ? { ...p, primaryPhotoUrl: picked } : p)))
+          );
+        }
+      }
+      await safeStorage.setItem(`staynest_building_photo_${prop.id}`, picked);
+    } catch {}
+    showGlassSuccess({
+      title: 'Building Photo Updated',
+      message: 'This photo will now appear in StayNest User PG Search.',
+    });
   };
 
   useEffect(() => {
@@ -654,11 +699,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onPress={() => onActivePropertyChange?.(prop)}
                   activeOpacity={0.8}
                 >
-                  <Image
-                    source={{ uri: pPhoto }}
-                    style={styles.propertyThumb}
-                    resizeMode="cover"
-                  />
+                  {pPhoto ? (
+                    <Image
+                      source={{ uri: pPhoto }}
+                      style={styles.propertyThumb}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.propertyThumb,
+                        {
+                          backgroundColor: '#fff7ed',
+                          borderWidth: 1,
+                          borderColor: '#fed7aa',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 22 }}>🏢</Text>
+                    </View>
+                  )}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.propertyTitleRow}>
                       <Text style={[styles.pgCardName, { flex: 1, flexShrink: 1 }]} numberOfLines={1}>
@@ -677,6 +739,24 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <Text style={styles.pgCardLocation} numberOfLines={1}>
                       📍 {pLoc}
                     </Text>
+                    <TouchableOpacity
+                      onPress={() => void handleUploadBuildingPhoto(prop)}
+                      activeOpacity={0.8}
+                      style={{
+                        marginTop: 6,
+                        alignSelf: 'flex-start',
+                        backgroundColor: '#fff7ed',
+                        borderWidth: 1,
+                        borderColor: '#fdba74',
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 99,
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c' }}>
+                        {pPhoto ? '📷 Change Building Photo' : '📷 Add Building Photo (Shows in PG Search)'}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
 
@@ -967,61 +1047,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* ─── GROUP 2: POLICIES & LEGAL (RAZORPAY & PLAY STORE) ─── */}
-        <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 12, marginBottom: 8 }]}>
-          Policies & Legal
-        </Text>
-        <View style={styles.settingsCard}>
-          <TouchableOpacity
-            style={styles.settingsRow}
-            onPress={() => setPolicyModalType('PRIVACY')}
-            activeOpacity={0.7}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>🔒 Privacy Policy</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>How your property, tenant & KYC data is protected</Text>
-            </View>
-            <Text style={styles.settingsChevron}>›</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.settingsRow}
-            onPress={() => setPolicyModalType('TERMS')}
-            activeOpacity={0.7}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>📜 Terms & Conditions</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Platform usage rules & owner responsibilities</Text>
-            </View>
-            <Text style={styles.settingsChevron}>›</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.settingsRow}
-            onPress={() => setPolicyModalType('REFUND')}
-            activeOpacity={0.7}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>💸 Refund & Cancellation Policy</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>AutoPay cancellation & booking refund terms</Text>
-            </View>
-            <Text style={styles.settingsChevron}>›</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.settingsRow, { borderBottomWidth: 0 }]}
-            onPress={() => setPolicyModalType('PRICING')}
-            activeOpacity={0.7}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>💳 Pricing & Billing Transparency</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Free plan, ₹0 trial & ₹149/mo Pro breakdown</Text>
-            </View>
-            <Text style={styles.settingsChevron}>›</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* ─── GROUP 3: SUPPORT & BUSINESS DETAILS ─── */}
+        {/* ─── GROUP 2: SUPPORT & BUSINESS DETAILS ─── */}
         <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 12, marginBottom: 8 }]}>
           {t('profile.contactUs')} & Business Info
         </Text>
@@ -1077,42 +1103,56 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* ─── GROUP 4: DATA & PREFERENCES ─── */}
+        {/* ─── GROUP 3: POLICIES & LEGAL (RAZORPAY & PLAY STORE) ─── */}
         <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 12, marginBottom: 8 }]}>
-          Data & Preferences
+          Policies & Legal
         </Text>
         <View style={styles.settingsCard}>
           <TouchableOpacity
             style={styles.settingsRow}
-            onPress={async () => {
-              try {
-                await safeStorage.removeItem('@staynest_custom_tenants');
-                await safeStorage.removeItem('@staynest_custom_properties');
-                fastDataCache.invalidateAll();
-                if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                  window.localStorage.removeItem('staynest_custom_properties');
-                  window.localStorage.removeItem('staynest_customer_enquiries');
-                }
-                Alert.alert(
-                  'Live Data Synced! 🔄',
-                  'Local cache cleared. The app is fetching fresh live data from the backend.'
-                );
-              } catch (err: any) {
-                Alert.alert('Error', err.message || 'Could not clear cache');
-              }
-            }}
+            onPress={() => setPolicyModalType('PRIVACY')}
             activeOpacity={0.7}
           >
-            <Text style={styles.settingsRowText}>🔄 {t('profile.syncBackend')}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsRowText}>🔒 Privacy Policy</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>How your property, tenant & KYC data is protected</Text>
+            </View>
+            <Text style={styles.settingsChevron}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.settingsRow}
+            onPress={() => setPolicyModalType('TERMS')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsRowText}>📜 Terms & Conditions</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Platform usage rules & owner responsibilities</Text>
+            </View>
+            <Text style={styles.settingsChevron}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.settingsRow}
+            onPress={() => setPolicyModalType('REFUND')}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsRowText}>💸 Refund & Cancellation Policy</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>AutoPay cancellation & booking refund terms</Text>
+            </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.settingsRow, { borderBottomWidth: 0 }]}
-            onPress={() => setIsSubscriptionModalOpen(true)}
+            onPress={() => setPolicyModalType('PRICING')}
             activeOpacity={0.7}
           >
-            <Text style={styles.settingsRowText}>⚙️ {t('profile.preferencesSub')}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsRowText}>💳 Pricing & Billing Transparency</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Free plan, ₹0 trial & ₹149/mo Pro breakdown</Text>
+            </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
         </View>
@@ -1558,6 +1598,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 maxLength={12}
                 placeholder="Enter 12-digit Aadhaar number"
               />
+              {kycAadhaarInput.length > 0 && (() => {
+                const check = validateVerhoeffAadhaar(kycAadhaarInput);
+                return (
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      marginTop: -6,
+                      marginBottom: 10,
+                      color: check.isValid ? '#059669' : '#dc2626',
+                    }}
+                  >
+                    {check.isValid ? '✓ Valid Aadhaar number (Verhoeff verified)' : `✗ ${check.message}`}
+                  </Text>
+                );
+              })()}
 
               <Text style={styles.fieldLabel}>AADHAAR FRONT SIDE PHOTO *</Text>
               <TouchableOpacity

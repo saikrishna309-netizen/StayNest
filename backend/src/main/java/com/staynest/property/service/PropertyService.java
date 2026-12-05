@@ -334,6 +334,16 @@ public class PropertyService {
             throw new ForbiddenException("You do not have access to this property");
         }
 
+        if (request.isPrimary()) {
+            List<PropertyPhoto> existing = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(propertyId);
+            for (PropertyPhoto ep : existing) {
+                if (ep.isPrimary()) {
+                    ep.setPrimary(false);
+                    propertyPhotoRepository.save(ep);
+                }
+            }
+        }
+
         PropertyPhoto photo = new PropertyPhoto(propertyId, request.getPhotoUrl(), request.getCaption(), request.isPrimary());
         photo.setDisplayOrder(request.getDisplayOrder());
         photo = propertyPhotoRepository.save(photo);
