@@ -25,3 +25,17 @@ body {
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(251, 146, 60, 0.22);
 }
+
+button,
+[role="button"],
+a[href],
+select,
+input[type="checkbox"],
+input[type="radio"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}

@@ -226,8 +226,8 @@ public class SuperAdminSubscriptionController {
 
         String planTier = "TRIAL".equalsIgnoreCase(status) ? "PRO_TRIAL" : "PRO_ACTIVE";
         jdbc.update("""
-                INSERT INTO owner_subscriptions (id, owner_id, plan_id, status, plan_tier, start_date, end_date, auto_renew, admin_notes, grace_period_days, is_complimentary, complimentary_reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?)
+                INSERT INTO owner_subscriptions (id, owner_id, plan_id, status, plan_tier, start_date, end_date, auto_renew, admin_notes, grace_period_days, is_complimentary, complimentary_reason, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?, NOW(), NOW())
                 """, subId, ownerId, planId, status, planTier, start, end, notes, graceDays, isComplimentary, isComplimentary ? compReason : null);
 
         String adjReason = isComplimentary ? ("Complimentary: " + compReason) : notes;

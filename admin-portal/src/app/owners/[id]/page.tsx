@@ -48,6 +48,9 @@ export default function OwnerDetailPage() {
   const [assignDays, setAssignDays] = useState('30');
   const [isComp, setIsComp] = useState(true);
   const [compReason, setCompReason] = useState('Super Admin complimentary grant');
+  const [upiId, setUpiId] = useState('');
+  const [sendingAutoPay, setSendingAutoPay] = useState(false);
+  const [autoPayResult, setAutoPayResult] = useState<{ shortUrl?: string; upiId?: string } | null>(null);
   const [noteText, setNoteText] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -137,6 +140,32 @@ export default function OwnerDetailPage() {
       load();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to assign plan');
+    }
+  };
+
+  const handleSendAutoPay = async () => {
+    setError('');
+    if (!upiId.trim() || !upiId.includes('@')) {
+      setError('Please enter a valid owner UPI ID (e.g. owner@okaxis)');
+      return;
+    }
+    setSendingAutoPay(true);
+    try {
+      const res = await adminApi<{ shortUrl?: string; upiId?: string }>('/subscriptions/send-autopay', {
+        method: 'POST',
+        body: JSON.stringify({
+          ownerId: id,
+          planId: selectedPlanId,
+          upiId: upiId.trim(),
+        }),
+      });
+      setAutoPayResult(res);
+      setMsg(`Razorpay UPI AutoPay request sent to ${upiId.trim()}.`);
+      load();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to send UPI AutoPay request');
+    } finally {
+      setSendingAutoPay(false);
     }
   };
 
@@ -318,27 +347,58 @@ export default function OwnerDetailPage() {
 
       {data && tab === 'Subscription' && (
         <div className="space-y-6">
-          <form onSubmit={handleAssignPlan} className="bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap items-end gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Assign Plan</label>
-              <select value={selectedPlanId} onChange={(e) => setSelectedPlanId(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm">
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name} ({formatINR(p.priceMonthlyPaise)}/mo)</option>
-                ))}
-              </select>
+          <form onSubmit={handleAssignPlan} className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-wrap items-end gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Assign Plan</label>
+                <select value={selectedPlanId} onChange={(e) => setSelectedPlanId(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm">
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({formatINR(p.priceMonthlyPaise)}/mo)</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Days</label>
+                <input type="number" value={assignDays} onChange={(e) => setAssignDays(e.target.value)} className="w-24 px-3 py-2 rounded-lg border border-slate-200 text-sm" />
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 pb-2">
+                <input type="checkbox" checked={isComp} onChange={(e) => setIsComp(e.target.checked)} />
+                Complimentary Entitlement
+              </label>
+              {isComp && (
+                <input value={compReason} onChange={(e) => setCompReason(e.target.value)} placeholder="Complimentary reason" className="px-3 py-2 rounded-lg border border-slate-200 text-sm flex-1 min-w-44" />
+              )}
+              <button type="submit" className="px-4 py-2 bg-emerald-900 text-white rounded-lg text-sm font-semibold hover:bg-emerald-800">Assign Plan</button>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Days</label>
-              <input type="number" value={assignDays} onChange={(e) => setAssignDays(e.target.value)} className="w-24 px-3 py-2 rounded-lg border border-slate-200 text-sm" />
+
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-end gap-3">
+              <div className="flex-1 min-w-56">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Owner UPI ID (Razorpay AutoPay Request)</label>
+                <input
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="e.g. ownername@okaxis"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={sendingAutoPay}
+                onClick={handleSendAutoPay}
+                className="px-4 py-2 bg-orange-600 text-white rounded-lg text-sm font-semibold hover:bg-orange-700 disabled:opacity-50"
+              >
+                {sendingAutoPay ? 'Sending AutoPay...' : 'Send UPI AutoPay Request'}
+              </button>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 pb-2">
-              <input type="checkbox" checked={isComp} onChange={(e) => setIsComp(e.target.checked)} />
-              Complimentary Entitlement
-            </label>
-            {isComp && (
-              <input value={compReason} onChange={(e) => setCompReason(e.target.value)} placeholder="Complimentary reason" className="px-3 py-2 rounded-lg border border-slate-200 text-sm flex-1 min-w-44" />
+
+            {autoPayResult?.shortUrl && (
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                <div className="font-semibold">Razorpay UPI AutoPay Mandate Link ({autoPayResult.upiId}):</div>
+                <a href={autoPayResult.shortUrl} target="_blank" rel="noreferrer" className="underline break-all font-mono">
+                  {autoPayResult.shortUrl}
+                </a>
+              </div>
             )}
-            <button type="submit" className="px-4 py-2 bg-emerald-900 text-white rounded-lg text-sm font-semibold">Assign Plan</button>
           </form>
 
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
