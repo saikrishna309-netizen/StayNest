@@ -1,5 +1,8 @@
 export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1/super-admin';
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === 'production'
+    ? 'https://staynest-6ylx.onrender.com/api/v1/super-admin'
+    : 'http://localhost:8081/api/v1/super-admin');
 
 const TOKEN_KEY = 'staynest_super_admin_token';
 
