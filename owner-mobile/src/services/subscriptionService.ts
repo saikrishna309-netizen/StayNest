@@ -63,6 +63,68 @@ export const isFeatureFlagEnabled = (config: OwnerAppConfig | null, flagKey: str
   return Boolean(config.featureFlags[flagKey]);
 };
 
+export interface BackendSubscriptionPlan {
+  id: string;
+  planCode: string;
+  name: string;
+  priceMonthlyPaise: number;
+  maxProperties: number;
+  maxRooms: number;
+  maxStaffSeats: number;
+  reportsAccess: boolean;
+  exportAccess: boolean;
+}
+
+export const fetchActiveSubscriptionPlans = async (): Promise<BackendSubscriptionPlan[]> => {
+  try {
+    const plans = await apiClient<BackendSubscriptionPlan[]>('/subscription-plans');
+    if (Array.isArray(plans) && plans.length > 0) {
+      return plans;
+    }
+  } catch {
+    // Offline fallback matching DB V8 plans
+  }
+  return [
+    {
+      id: 'e1490000-0000-0000-0000-000000000149',
+      planCode: 'PRO_149',
+      name: 'StayNest Pro (Up to 2 Properties)',
+      priceMonthlyPaise: 14900,
+      maxProperties: 2,
+      maxRooms: 100,
+      maxStaffSeats: 3,
+      reportsAccess: true,
+      exportAccess: true,
+    },
+    {
+      id: 'e3990000-0000-0000-0000-000000000399',
+      planCode: 'PRO_399',
+      name: 'StayNest Pro Plus (Unlimited Properties)',
+      priceMonthlyPaise: 39900,
+      maxProperties: 999,
+      maxRooms: 2000,
+      maxStaffSeats: 20,
+      reportsAccess: true,
+      exportAccess: true,
+    },
+  ];
+};
+
+export const activatePlanById = async (planId: string): Promise<SubscriptionState> => {
+  await apiClient('/owner/subscriptions', {
+    method: 'POST',
+    body: JSON.stringify({ planId, autoRenew: true }),
+  });
+  return syncSubscriptionFromServer();
+};
+
+export const canAddMoreProperties = (currentCount: number, state: SubscriptionState | null): boolean => {
+  if (!state) return currentCount < 2;
+  if (!isProActive(state)) return currentCount < 1;
+  const maxAllowed = state.maxProperties && state.maxProperties > 0 ? state.maxProperties : 2;
+  return currentCount < maxAllowed;
+};
+
 export const FREE_MAX_PROPERTIES = 1;
 export const FREE_MAX_WHATSAPP_REMINDERS_PER_MONTH = 5;
 

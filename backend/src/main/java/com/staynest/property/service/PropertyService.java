@@ -150,9 +150,13 @@ public class PropertyService {
 
     @Transactional
     public PropertyDetailResponse createDraftProperty(UUID ownerId, CreatePropertyRequest request) {
-        if (propertyRepository.findByOwnerId(ownerId).size() >= 1 && !subscriptionService.hasActiveProSubscription(ownerId)) {
+        int existingCount = propertyRepository.findByOwnerId(ownerId).size();
+        var sub = subscriptionService.getCurrentSubscription(ownerId);
+        int maxAllowed = sub.isHasFullAccess() ? Math.max(1, sub.getMaxProperties()) : 1;
+        if (existingCount >= maxAllowed) {
             throw new ForbiddenException(
-                    "Free plan includes 1 property. Start your 1-Month Free Trial (₹0 today, ₹99/mo after) to manage unlimited properties."
+                    "Your current plan (" + (sub.getPlanName() != null ? sub.getPlanName() : "StayNest Pro") + ") allows up to "
+                            + maxAllowed + " properties. Upgrade to the ₹399/mo Unlimited Properties plan to add more."
             );
         }
 

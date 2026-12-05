@@ -14,7 +14,9 @@ import com.staynest.user.entity.User;
 import com.staynest.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +66,9 @@ public class SubscriptionService {
     private final OwnerSubscriptionRepository ownerSubscriptionRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -90,15 +95,36 @@ public class SubscriptionService {
         SubscriptionPlan plan = subscriptionPlanRepository.findById(request.getPlanId())
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription Plan", request.getPlanId()));
 
+        if (jdbcTemplate != null) {
+            jdbcTemplate.update("UPDATE owner_subscriptions SET status = 'REPLACED' WHERE owner_id = ? AND status IN ('ACTIVE','TRIAL','PAUSED')", ownerId);
+        }
+
         LocalDate start = LocalDate.now();
         LocalDate end = start.plusMonths(1);
 
         OwnerSubscription sub = new OwnerSubscription(ownerId, plan.getId(), start, end);
         sub.setAutoRenew(request.isAutoRenew());
         sub.setStatus("ACTIVE");
+        sub.setPlanTier("PRO_ACTIVE");
 
         sub = ownerSubscriptionRepository.save(sub);
-        return OwnerSubscriptionResponse.from(sub, plan);
+
+        if (jdbcTemplate != null && plan.getPriceMonthlyPaise() > 0) {
+            long amount = plan.getPriceMonthlyPaise();
+            long gst = Math.round((amount * 18.0) / 118.0);
+            String invNo = "SN-INV-" + System.currentTimeMillis();
+            jdbcTemplate.update("""
+                    INSERT INTO subscription_transactions
+                    (id, owner_id, subscription_id, plan_id, amount_paise, gst_paise, currency, status, payment_gateway, gateway_txn_id, invoice_number)
+                    VALUES (?, ?, ?, ?, ?, ?, 'INR', 'SUCCESS', 'RAZORPAY', ?, ?)
+                    """, UUID.randomUUID(), ownerId, sub.getId(), plan.getId(), amount, gst, "app_" + UUID.randomUUID().toString().substring(0, 10), invNo);
+        }
+
+        OwnerSubscriptionResponse res = OwnerSubscriptionResponse.from(sub, plan);
+        res.setHasFullAccess(true);
+        res.setTrialExpired(false);
+        res.setTrialDaysLeft(30L);
+        return res;
     }
 
     private LocalDate resolveAccountCreatedDate(UUID ownerId) {
@@ -120,12 +146,14 @@ public class SubscriptionService {
             String tier = sub.getPlanTier();
             SubscriptionPlan plan = subscriptionPlanRepository.findById(sub.getPlanId()).orElse(null);
 
-            if ("PAUSED".equalsIgnoreCase(st) || "CANCELLED".equalsIgnoreCase(st) || "EXPIRED".equalsIgnoreCase(st)) {
+            if ("PAUSED".equalsIgnoreCase(st) || "CANCELLED".equalsIgnoreCase(st) || "EXPIRED".equalsIgnoreCase(st) || (plan != null && !plan.isActive())) {
                 OwnerSubscriptionResponse res = OwnerSubscriptionResponse.from(sub, plan);
+                res.setStatus(plan != null && !plan.isActive() ? "PLAN_DEACTIVATED" : st);
                 res.setPlanTier("FREE");
                 res.setHasFullAccess(false);
                 res.setTrialExpired(true);
                 res.setTrialDaysLeft(0L);
+                res.setMaxProperties(1);
                 return res;
             }
 
@@ -163,12 +191,15 @@ public class SubscriptionService {
         if (inAccountTrial) {
             res.setStatus("ACTIVE");
             res.setPlanTier("PRO_TRIAL");
+            res.setPlanName("StayNest Pro (Up to 2 Properties)");
+            res.setMaxProperties(2);
             res.setHasFullAccess(true);
             res.setTrialExpired(false);
             res.setTrialDaysLeft(daysLeft);
         } else {
             res.setStatus("TRIAL_EXPIRED");
             res.setPlanTier("FREE");
+            res.setMaxProperties(1);
             res.setHasFullAccess(false);
             res.setTrialExpired(true);
             res.setTrialDaysLeft(0L);

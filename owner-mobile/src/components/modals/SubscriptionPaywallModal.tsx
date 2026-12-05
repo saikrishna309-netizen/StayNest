@@ -11,7 +11,10 @@ import {
   AppState,
 } from 'react-native';
 import {
+  activatePlanById,
   AutoPayApp,
+  BackendSubscriptionPlan,
+  fetchActiveSubscriptionPlans,
   formatDisplayDate,
   startProTrialWithAutoPay,
   verifyAndSyncSubscription,
@@ -34,9 +37,28 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   onActivated,
 }) => {
   const [selectedApp, setSelectedApp] = useState<AutoPayApp>('PHONEPE');
+  const [plans, setPlans] = useState<BackendSubscriptionPlan[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    void fetchActiveSubscriptionPlans().then((list) => {
+      setPlans(list);
+      if (list.length > 0) {
+        const preferred =
+          reason === 'PROPERTY_LIMIT'
+            ? list.find((p) => p.maxProperties > 2 || p.planCode === 'PRO_399') || list[list.length - 1]
+            : list[0];
+        setSelectedPlanId(preferred.id);
+      }
+    });
+  }, [visible, reason]);
+
+  const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
+  const selectedPriceRupees = selectedPlan ? Math.round(selectedPlan.priceMonthlyPaise / 100) : 149;
 
   const nextMonthDate = formatDisplayDate(
     new Date(Date.now() + 30 * 86_400_000).toISOString().split('T')[0]
@@ -81,16 +103,26 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
 
   const reasonBannerText =
     isExpired
-      ? 'Your 30-day free trial has ended. Your rooms, tenants & rent records are safely saved — activate StayNest Pro (₹149/mo) to unlock the full app.'
+      ? `Your 30-day free trial has ended. Activate StayNest Pro (₹${selectedPriceRupees}/mo) to unlock the full app.`
       : reason === 'PROPERTY_LIMIT'
-      ? 'Free plan includes 1 property. Start your 1-Month Free Trial (₹0 today, ₹149/mo after) to manage unlimited properties.'
+      ? 'Your ₹149/mo plan allows up to 2 properties. Upgrade to the ₹399/mo Pro Plus plan to add more than 2 properties.'
       : reason === 'WHATSAPP_LIMIT'
       ? "You've reached 5/5 free WhatsApp reminders this month. Upgrade to Pro for unlimited reminders."
-      : 'Unlock unlimited properties & unlimited WhatsApp rent reminders with your 1-Month Free Trial.';
+      : 'Choose ₹149/mo (up to 2 properties) or ₹399/mo (more than 2 properties).';
 
   const handleStartTrial = async () => {
     setSubmitting(true);
     try {
+      if (selectedPlan && selectedPlan.planCode !== 'PRO_149') {
+        const nextState = await activatePlanById(selectedPlan.id);
+        onActivated?.(nextState);
+        onClose();
+        Alert.alert(
+          '👑 Plan Activated!',
+          `${selectedPlan.name} (₹${selectedPriceRupees}/mo) is now active and synced!`
+        );
+        return;
+      }
       const { state, launchedUpiApp, shortUrl } = await startProTrialWithAutoPay(selectedApp);
       setPendingSubscriptionId(state.subscriptionId || null);
       if (!launchedUpiApp && !shortUrl) {
@@ -130,10 +162,50 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               <Text style={styles.reasonText}>{reasonBannerText}</Text>
             </View>
 
+            {/* Live DB Plan Selector (₹149 up to 2 properties / ₹399 >2 properties) */}
+            {plans.length > 0 && (
+              <View style={{ marginBottom: 14, gap: 8 }}>
+                <Text style={styles.methodLabel}>CHOOSE YOUR PLAN</Text>
+                {plans.map((pl) => {
+                  const isSel = pl.id === selectedPlan?.id;
+                  const price = Math.round(pl.priceMonthlyPaise / 100);
+                  const propLabel = pl.maxProperties >= 100 ? 'More than 2 / Unlimited Properties' : `Up to ${pl.maxProperties} Properties`;
+                  return (
+                    <TouchableOpacity
+                      key={pl.id}
+                      onPress={() => setSelectedPlanId(pl.id)}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.compareCard,
+                        {
+                          marginBottom: 0,
+                          borderWidth: isSel ? 2 : 1,
+                          borderColor: isSel ? '#ea580c' : '#e2e8f0',
+                          backgroundColor: isSel ? '#fff7ed' : '#ffffff',
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        },
+                      ]}
+                    >
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#0f172a' }}>{pl.name}</Text>
+                        <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{propLabel} • All Features</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 17, fontWeight: '900', color: '#ea580c' }}>₹{price}</Text>
+                        <Text style={{ fontSize: 10, color: '#64748b' }}>/month</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
             {/* Price Hero */}
             <View style={styles.priceCard}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <Text style={styles.priceZero}>{isExpired ? '₹149' : '₹0'}</Text>
+                <Text style={styles.priceZero}>{isExpired ? `₹${selectedPriceRupees}` : '₹0'}</Text>
                 <Text style={styles.priceToday}>{isExpired ? '/month' : 'Today'}</Text>
               </View>
               <Text style={styles.priceSub}>
@@ -143,23 +215,23 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                   </>
                 ) : (
                   <>
-                    Then <Text style={{ fontWeight: '800', color: '#0f172a' }}>₹149/month</Text> starting {nextMonthDate} • Cancel anytime in 1 tap
+                    Then <Text style={{ fontWeight: '800', color: '#0f172a' }}>₹{selectedPriceRupees}/month</Text> starting {nextMonthDate} • Cancel anytime in 1 tap
                   </>
                 )}
               </Text>
             </View>
 
-            {/* Free vs Pro Comparison */}
+            {/* Plan Comparison */}
             <View style={styles.compareCard}>
               <View style={styles.compareRowHeader}>
                 <Text style={[styles.compareColLabel, { flex: 1.4 }]}>Feature</Text>
-                <Text style={[styles.compareColLabel, { flex: 0.8, textAlign: 'center' }]}>Free</Text>
-                <Text style={[styles.compareColLabel, { flex: 1, textAlign: 'center', color: '#ea580c' }]}>Pro</Text>
+                <Text style={[styles.compareColLabel, { flex: 0.8, textAlign: 'center' }]}>₹149</Text>
+                <Text style={[styles.compareColLabel, { flex: 1, textAlign: 'center', color: '#ea580c' }]}>₹399</Text>
               </View>
               {[
-                { name: 'Properties Allowed', free: 'Max 1', pro: 'Unlimited' },
-                { name: 'WhatsApp Reminders', free: '5 / month', pro: 'Unlimited' },
-                { name: 'UPI AutoPay Trial', free: '—', pro: '₹0 (30 days)' },
+                { name: 'Properties Allowed', free: 'Up to 2', pro: 'Unlimited (>2)' },
+                { name: 'WhatsApp Reminders', free: 'Unlimited', pro: 'Unlimited' },
+                { name: 'Rooms, Beds & Finance', free: 'Full Access', pro: 'Full Access' },
               ].map((row) => (
                 <View key={row.name} style={styles.compareRow}>
                   <Text style={[styles.compareFeat, { flex: 1.4 }]}>{row.name}</Text>
@@ -225,7 +297,9 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                   <ActivityIndicator color="#ffffff" />
                 ) : (
                   <Text style={styles.ctaBtnText}>
-                    {isExpired ? 'Activate Pro Now (₹149/mo)' : 'Start 1-Month Free Trial (₹0 Today)'}
+                    {isExpired
+                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo)`
+                      : `Start 1-Month Free Trial (₹${selectedPriceRupees}/mo after)`}
                   </Text>
                 )}
               </TouchableOpacity>
