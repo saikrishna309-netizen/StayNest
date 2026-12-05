@@ -1,5 +1,6 @@
 package com.staynest.superadmin.controller;
 
+import com.staynest.subscription.service.SubscriptionService;
 import com.staynest.superadmin.entity.DiscountCoupon;
 import com.staynest.superadmin.repository.DiscountCouponRepository;
 import com.staynest.superadmin.security.AdminPrincipal;
@@ -21,14 +22,17 @@ public class SuperAdminSubscriptionController {
     private final JdbcTemplate jdbc;
     private final DiscountCouponRepository couponRepo;
     private final SuperAdminAuditService auditService;
+    private final SubscriptionService subscriptionService;
 
     public SuperAdminSubscriptionController(
             JdbcTemplate jdbc,
             DiscountCouponRepository couponRepo,
-            SuperAdminAuditService auditService) {
+            SuperAdminAuditService auditService,
+            SubscriptionService subscriptionService) {
         this.jdbc = jdbc;
         this.couponRepo = couponRepo;
         this.auditService = auditService;
+        this.subscriptionService = subscriptionService;
     }
 
     // ── PLANS ──
@@ -231,6 +235,35 @@ public class SuperAdminSubscriptionController {
         auditService.log(actor, "SUBSCRIPTION_ASSIGNED", "OWNER_SUBSCRIPTION", subId.toString(), null,
                 "Owner=" + ownerId + " Plan=" + planId + " End=" + end + " Comp=" + isComplimentary, req.getRemoteAddr());
         return ResponseEntity.ok(Map.of("id", subId, "status", status, "endDate", end));
+    }
+
+    @PostMapping("/subscriptions/send-autopay")
+    @Transactional
+    public ResponseEntity<?> sendUpiAutoPayRequest(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest req) {
+        UUID ownerId = UUID.fromString(String.valueOf(body.get("ownerId")));
+        UUID planId = UUID.fromString(String.valueOf(body.get("planId")));
+        String upiId = String.valueOf(body.getOrDefault("upiId", "")).trim();
+        if (!upiId.contains("@")) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Please enter a valid customer UPI ID (e.g. name@okaxis)"));
+        }
+        Map<String, Object> mandate = subscriptionService.createAutoPayMandate(ownerId, "UPI");
+        String gwSubId = String.valueOf(mandate.getOrDefault("subscriptionId", ""));
+        jdbc.update("""
+                UPDATE owner_subscriptions
+                SET plan_id = ?, customer_upi_id = ?, admin_notes = ?
+                WHERE owner_id = ? AND gateway_subscription_id = ?
+                """, planId, upiId, "Razorpay AutoPay request sent to " + upiId, ownerId, gwSubId);
+
+        recordAdjustment(null, ownerId, actor, "SEND_UPI_AUTOPAY", "Razorpay AutoPay request sent to UPI " + upiId, null, "Mandate=" + gwSubId);
+        auditService.log(actor, "RAZORPAY_AUTOPAY_REQUEST_SENT", "OWNER", ownerId.toString(), null, "UPI=" + upiId + " Mandate=" + gwSubId, req.getRemoteAddr());
+
+        Map<String, Object> res = new LinkedHashMap<>(mandate);
+        res.put("upiId", upiId);
+        res.put("planId", planId);
+        return ResponseEntity.ok(res);
     }
 
     @PatchMapping("/subscriptions/{id}/extend")

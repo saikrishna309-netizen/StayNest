@@ -13,6 +13,8 @@ import com.staynest.user.entity.User;
 import com.staynest.user.entity.UserRole;
 import com.staynest.user.entity.UserStatus;
 import com.staynest.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final SmsService smsService;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
     private final WhatsAppService whatsAppService;
 
     public AuthService(UserRepository userRepository,
@@ -157,8 +162,12 @@ public class AuthService {
         Optional<User> existingUser = userRepository.findByPhone(phone)
                 .or(() -> userRepository.findByPhone(request.getPhone().trim()));
         User user;
+        boolean isNewOwner = false;
         if (existingUser.isPresent()) {
             user = existingUser.get();
+            if (user.getStatus() == UserStatus.SUSPENDED) {
+                throw new BadRequestException("ACCOUNT_SUSPENDED", "This account has been disabled by StayNest Admin. Please press OK to use a different mobile number.");
+            }
         } else {
             // Auto-provision account for this mobile number
             user = new User();
@@ -175,6 +184,7 @@ public class AuthService {
             user.setStatus(UserStatus.ACTIVE);
             user.setEmailVerified(false);
             user.setPhoneVerified(false);
+            isNewOwner = (assignedRole == UserRole.ROLE_OWNER);
         }
 
         // Generate real 6-digit OTP (use client-synchronized OTP if provided, or 123456 for demo number)
@@ -187,7 +197,16 @@ public class AuthService {
             otp = String.valueOf((int) (Math.random() * 900000) + 100000);
         }
         user.setPhoneOtp(otp);
-        userRepository.save(user);
+        user = userRepository.save(user);
+
+        if (isNewOwner && jdbcTemplate != null) {
+            try {
+                jdbcTemplate.update("""
+                        INSERT INTO platform_alerts (id, alert_type, severity, title, message, owner_id, entity_type, entity_id, status)
+                        VALUES (?, 'NEW_OWNER_SIGNUP', 'MEDIUM', 'New Owner Registered', ?, ?, 'OWNER', ?, 'OPEN')
+                        """, UUID.randomUUID(), "New owner signed up with +91 " + phone, user.getId(), user.getId().toString());
+            } catch (Exception ignored) {}
+        }
 
         // Dispatch WhatsApp & SMS asynchronously so /auth/otp/send responds in < 200ms
         boolean clientPreDispatched = request.getOtp() != null && !request.getOtp().trim().isEmpty();

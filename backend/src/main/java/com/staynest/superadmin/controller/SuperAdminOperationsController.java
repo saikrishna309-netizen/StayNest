@@ -59,7 +59,10 @@ public class SuperAdminOperationsController {
                        op.kyc_escalated AS "kycEscalated",
                        op.kyc_escalated_at AS "kycEscalatedAt",
                        op.document_type AS "documentType",
-                       op.document_masked_number AS "documentMaskedNumber"
+                       COALESCE(op.aadhaar_masked, op.document_masked_number) AS "documentMaskedNumber",
+                       (op.aadhaar_front_image IS NOT NULL AND op.aadhaar_front_image <> '') AS "hasFrontImage",
+                       (op.aadhaar_back_image IS NOT NULL AND op.aadhaar_back_image <> '') AS "hasBackImage",
+                       op.kyc_submitted_at AS "submittedAt"
                 FROM owner_profiles op
                 JOIN users u ON op.user_id = u.id
                 """ + clause + """
@@ -114,8 +117,10 @@ public class SuperAdminOperationsController {
         Map<String, Object> doc = jdbc.queryForMap("""
                 SELECT op.user_id AS "ownerId", u.full_name AS "ownerName", op.business_name AS "businessName",
                        CASE WHEN op.pan_number IS NOT NULL AND LENGTH(op.pan_number) >= 4 THEN CONCAT('XXXXXX', RIGHT(op.pan_number, 4)) ELSE 'NOT_PROVIDED' END AS "panMasked",
-                       op.gst_number AS "gstNumber", op.document_type AS "documentType",
-                       COALESCE(op.document_masked_number, 'XXXX-XXXX-****') AS "documentMaskedNumber",
+                       op.gst_number AS "gstNumber", COALESCE(op.document_type, 'AADHAAR') AS "documentType",
+                       COALESCE(op.aadhaar_masked, op.document_masked_number, 'XXXX-XXXX-****') AS "documentMaskedNumber",
+                       op.aadhaar_front_image AS "aadhaarFrontImage",
+                       op.aadhaar_back_image AS "aadhaarBackImage",
                        op.document_url AS "documentUrl", op.verification_status AS "kycStatus"
                 FROM owner_profiles op
                 JOIN users u ON op.user_id = u.id

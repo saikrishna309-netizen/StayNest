@@ -11,6 +11,11 @@ interface AlertRow {
   severity: string;
   title: string;
   message: string;
+  ownerId?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  ownerEmail?: string;
+  ownerStatus?: string;
   status: string;
   resolvedBy?: string;
   createdAt: string;
@@ -37,6 +42,16 @@ export default function AlertsCenterPage() {
   const updateAlert = async (id: string, nextStatus: string) => {
     await adminApi(`/alerts/${id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) });
     setMsg(`Alert marked as ${nextStatus}.`);
+    load();
+  };
+
+  const handleOwnerDecision = async (alertId: string, ownerId: string, nextOwnerStatus: 'ACTIVE' | 'SUSPENDED') => {
+    await adminApi(`/owners/${ownerId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextOwnerStatus }),
+    });
+    await adminApi(`/alerts/${alertId}`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED' }) });
+    setMsg(nextOwnerStatus === 'ACTIVE' ? 'Owner approved and alert resolved.' : 'Owner rejected & disabled, and alert resolved.');
     load();
   };
 
@@ -77,9 +92,24 @@ export default function AlertsCenterPage() {
                 </div>
                 <p className="font-bold text-slate-900 text-sm">{a.title}</p>
                 <p className="text-xs text-slate-600">{a.message}</p>
+                {a.ownerId && (
+                  <p className="text-xs text-orange-800 font-medium mt-1">
+                    Owner: {a.ownerName || 'Owner'} • {a.ownerPhone || '—'} • {a.ownerEmail || '—'} ({a.ownerStatus || 'ACTIVE'})
+                  </p>
+                )}
                 <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(a.createdAt)}</p>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
+                {a.ownerId && a.status !== 'RESOLVED' && (
+                  <>
+                    <button onClick={() => handleOwnerDecision(a.id, a.ownerId!, 'ACTIVE')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
+                      Approve Owner
+                    </button>
+                    <button onClick={() => handleOwnerDecision(a.id, a.ownerId!, 'SUSPENDED')} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">
+                      Reject &amp; Disable
+                    </button>
+                  </>
+                )}
                 {a.status === 'OPEN' && (
                   <button onClick={() => updateAlert(a.id, 'ACKNOWLEDGED')} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Acknowledge</button>
                 )}

@@ -140,16 +140,33 @@ export default function KycPage() {
         </div>
       </div>
 
-      <Modal open={!!previewDoc} onClose={() => setPreviewDoc(null)} title="Secure Masked KYC Document Preview">
+      <Modal open={!!previewDoc} onClose={() => setPreviewDoc(null)} title="Secure Masked KYC Document Preview" maxWidth="max-w-2xl">
         {previewDoc && (
-          <div className="space-y-2.5 text-sm">
+          <div className="space-y-3 text-sm">
             <p><span className="text-slate-500">Owner:</span> <strong>{previewDoc.ownerName}</strong></p>
             <p><span className="text-slate-500">Business:</span> {previewDoc.businessName || '—'}</p>
-            <p><span className="text-slate-500">Document Type:</span> {previewDoc.documentType || 'PAN / Aadhaar'}</p>
-            <p><span className="text-slate-500">Masked ID:</span> <span className="font-mono">{previewDoc.documentMaskedNumber}</span></p>
+            <p><span className="text-slate-500">Document Type:</span> {previewDoc.documentType || 'AADHAAR'}</p>
+            <p><span className="text-slate-500">Masked Aadhaar / ID:</span> <span className="font-mono">{previewDoc.documentMaskedNumber}</span></p>
             <p><span className="text-slate-500">Masked PAN:</span> <span className="font-mono">{previewDoc.panMasked}</span></p>
-            <p><span className="text-slate-500">GSTIN:</span> <span className="font-mono">{previewDoc.gstNumber || '—'}</span></p>
-            <p className="text-xs text-emerald-700 pt-2">This preview event has been logged to kyc_access_logs.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div className="border border-slate-200 rounded-xl p-2 bg-slate-50">
+                <p className="text-xs font-bold text-slate-600 mb-1.5">Aadhaar Front Side</p>
+                {previewDoc.aadhaarFrontImage ? (
+                  <img src={previewDoc.aadhaarFrontImage} alt="Aadhaar Front" className="w-full h-44 object-contain rounded-lg bg-white" />
+                ) : (
+                  <p className="text-xs text-slate-400 py-8 text-center">Not uploaded</p>
+                )}
+              </div>
+              <div className="border border-slate-200 rounded-xl p-2 bg-slate-50">
+                <p className="text-xs font-bold text-slate-600 mb-1.5">Aadhaar Back Side</p>
+                {previewDoc.aadhaarBackImage ? (
+                  <img src={previewDoc.aadhaarBackImage} alt="Aadhaar Back" className="w-full h-44 object-contain rounded-lg bg-white" />
+                ) : (
+                  <p className="text-xs text-slate-400 py-8 text-center">Not uploaded</p>
+                )}
+              </div>
+            </div>
+            <p className="text-xs text-emerald-700 pt-1">This preview event has been logged to kyc_access_logs.</p>
           </div>
         )}
       </Modal>

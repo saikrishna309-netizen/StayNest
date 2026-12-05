@@ -268,9 +268,11 @@ public class SuperAdminAdvancedController {
                 SELECT pa.id, pa.alert_type AS "alertType", pa.severity, pa.title, pa.message,
                        pa.owner_id AS "ownerId", pa.entity_type AS "entityType", pa.entity_id AS "entityId",
                        pa.status, pa.resolved_by AS "resolvedBy", pa.resolved_at AS "resolvedAt", pa.created_at AS "createdAt",
-                       au.full_name AS "assignedAdminName"
+                       au.full_name AS "assignedAdminName",
+                       u.full_name AS "ownerName", u.phone AS "ownerPhone", u.email AS "ownerEmail", u.status AS "ownerStatus"
                 FROM platform_alerts pa
                 LEFT JOIN admin_users au ON pa.assigned_admin_id = au.id
+                LEFT JOIN users u ON pa.owner_id = u.id
                 """ + clause + " ORDER BY pa.created_at DESC LIMIT 100", args));
     }
 

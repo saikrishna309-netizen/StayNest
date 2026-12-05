@@ -36,6 +36,12 @@ export default function SubscriptionsPage() {
   const [status, setStatus] = useState('ALL');
   const [items, setItems] = useState<SubRow[]>([]);
   const [plans, setPlans] = useState<{ id: string; name: string; priceMonthlyPaise: number; active: boolean }[]>([]);
+  const [owners, setOwners] = useState<{ id: string; fullName: string; phone: string }[]>([]);
+  const [autoPayOpen, setAutoPayOpen] = useState(false);
+  const [autoPayOwnerId, setAutoPayOwnerId] = useState('');
+  const [autoPayPlanId, setAutoPayPlanId] = useState('');
+  const [autoPayUpi, setAutoPayUpi] = useState('');
+  const [autoPayResult, setAutoPayResult] = useState<{ shortUrl?: string; upiId?: string } | null>(null);
   const [upgradeTarget, setUpgradeTarget] = useState<SubRow | null>(null);
   const [upgradePlanId, setUpgradePlanId] = useState('');
   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
@@ -45,15 +51,31 @@ export default function SubscriptionsPage() {
   const [msg, setMsg] = useState('');
 
   const load = useCallback(async () => {
-    const [subs, adjs, planList] = await Promise.all([
+    const [subs, adjs, planList, ownerList] = await Promise.all([
       adminApi<SubRow[]>(`/subscriptions?status=${status}`),
       adminApi<AdjustmentRow[]>('/subscriptions/adjustments'),
       adminApi<{ id: string; name: string; priceMonthlyPaise: number; active: boolean }[]>('/plans'),
+      adminApi<{ items: { id: string; fullName: string; phone: string }[] }>('/owners?size=50'),
     ]);
     setItems(subs);
     setAdjustments(adjs);
-    setPlans(planList.filter((p) => p.active));
-  }, [status]);
+    const activePlans = planList.filter((p) => p.active);
+    setPlans(activePlans);
+    setOwners(ownerList.items || []);
+    if (activePlans[0] && !autoPayPlanId) setAutoPayPlanId(activePlans[0].id);
+    if (ownerList.items?.[0] && !autoPayOwnerId) setAutoPayOwnerId(ownerList.items[0].id);
+  }, [status, autoPayOwnerId, autoPayPlanId]);
+
+  const sendAutoPay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await adminApi<{ shortUrl?: string; upiId?: string }>('/subscriptions/send-autopay', {
+      method: 'POST',
+      body: JSON.stringify({ ownerId: autoPayOwnerId, planId: autoPayPlanId, upiId: autoPayUpi }),
+    });
+    setAutoPayResult(res);
+    setMsg(`Razorpay UPI AutoPay request created for ${autoPayUpi}.`);
+    load();
+  };
 
   const applyPlanChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +131,9 @@ export default function SubscriptionsPage() {
         subtitle="Manage extensions (7/15/30/90d), custom expiry, complimentary entitlements, grace periods & adjustment history"
         actions={
           <>
+            <button onClick={() => { setAutoPayResult(null); setAutoPayOpen(true); }} className="px-3 py-2 rounded-lg text-xs font-semibold bg-orange-600 text-white">
+              Send UPI AutoPay
+            </button>
             <button onClick={() => setTab('list')} className={`px-3 py-2 rounded-lg text-xs font-semibold ${tab === 'list' ? 'bg-emerald-900 text-white' : 'bg-white border border-slate-200'}`}>
               Subscriptions
             </button>
@@ -213,6 +238,41 @@ export default function SubscriptionsPage() {
           </table>
         </div>
       )}
+
+      <Modal open={autoPayOpen} onClose={() => setAutoPayOpen(false)} title="Send Razorpay UPI AutoPay Request">
+        <form onSubmit={sendAutoPay} className="space-y-3 text-sm">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Select Owner</label>
+            <select value={autoPayOwnerId} onChange={(e) => setAutoPayOwnerId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200">
+              {owners.map((o) => (
+                <option key={o.id} value={o.id}>{o.fullName} ({o.phone})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Select Plan</label>
+            <select value={autoPayPlanId} onChange={(e) => setAutoPayPlanId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200">
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({formatINR(p.priceMonthlyPaise)}/mo)</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Customer UPI ID</label>
+            <input required placeholder="e.g. 9876543210@ybl" value={autoPayUpi} onChange={(e) => setAutoPayUpi(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200" />
+          </div>
+          {autoPayResult?.shortUrl && (
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs space-y-1">
+              <p className="font-bold text-emerald-900">Razorpay AutoPay Link Ready:</p>
+              <p className="font-mono break-all text-emerald-800">{autoPayResult.shortUrl}</p>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setAutoPayOpen(false)} className="px-4 py-2 rounded-lg bg-slate-100">Close</button>
+            <button type="submit" className="px-4 py-2 rounded-lg bg-orange-600 text-white font-semibold">Send AutoPay Request</button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={!!upgradeTarget} onClose={() => setUpgradeTarget(null)} title={`Upgrade / Change Plan — ${upgradeTarget?.ownerName || ''}`}>
         <form onSubmit={applyPlanChange} className="space-y-3 text-sm">

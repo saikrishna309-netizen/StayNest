@@ -70,7 +70,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [propStats, setPropStats] = useState({ floors: 3, rooms: 6, beds: 18 });
 
   // Custom Editable Images (empty by default so new owners see clean uploaders)
-  const defaultPgPhoto = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=600&q=80';
+  const defaultPgPhoto = '';
 
   const [avatarUrl, setAvatarUrl] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
@@ -93,6 +93,71 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [isSubscriptionActive, setIsSubscriptionActive] = useState(false);
   const [subState, setSubState] = useState<SubscriptionState | null>(null);
   const [showProPaywall, setShowProPaywall] = useState(false);
+
+  // Owner Aadhaar KYC State
+  const [kycStatus, setKycStatus] = useState<'PENDING' | 'VERIFIED' | 'REJECTED'>('PENDING');
+  const [kycRejectionReason, setKycRejectionReason] = useState<string | null>(null);
+  const [kycAadhaarMasked, setKycAadhaarMasked] = useState<string>('');
+  const [isKycModalOpen, setIsKycModalOpen] = useState(false);
+  const [kycAadhaarInput, setKycAadhaarInput] = useState('');
+  const [kycBusinessName, setKycBusinessName] = useState('');
+  const [kycFrontImg, setKycFrontImg] = useState('');
+  const [kycBackImg, setKycBackImg] = useState('');
+  const [submittingKyc, setSubmittingKyc] = useState(false);
+
+  const loadOwnerKyc = async () => {
+    try {
+      const res = await apiClient<{
+        kycStatus?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+        rejectionReason?: string | null;
+        aadhaarMasked?: string;
+        businessName?: string;
+      }>('/owner/kyc');
+      if (res) {
+        if (res.kycStatus) setKycStatus(res.kycStatus);
+        setKycRejectionReason(res.rejectionReason || null);
+        if (res.aadhaarMasked) setKycAadhaarMasked(res.aadhaarMasked);
+        if (res.businessName) setKycBusinessName(res.businessName);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    void loadOwnerKyc();
+  }, []);
+
+  const handleSubmitOwnerKyc = async () => {
+    const cleanAadhaar = kycAadhaarInput.replace(/\D/g, '');
+    if (cleanAadhaar.length !== 12) {
+      Alert.alert('Invalid Aadhaar', 'Please enter a valid 12-digit Aadhaar number.');
+      return;
+    }
+    if (!kycFrontImg || !kycBackImg) {
+      Alert.alert('Required', 'Please upload both Aadhaar Front Side and Back Side photos.');
+      return;
+    }
+    setSubmittingKyc(true);
+    try {
+      const res = await apiClient<{ kycStatus: 'PENDING'; aadhaarMasked: string; message: string }>('/owner/kyc', {
+        method: 'POST',
+        body: JSON.stringify({
+          aadhaarNumber: cleanAadhaar,
+          aadhaarFrontImage: kycFrontImg,
+          aadhaarBackImage: kycBackImg,
+          businessName: kycBusinessName.trim(),
+        }),
+      });
+      setKycStatus(res.kycStatus || 'PENDING');
+      setKycAadhaarMasked(res.aadhaarMasked || '');
+      setKycRejectionReason(null);
+      setIsKycModalOpen(false);
+      Alert.alert('KYC Submitted', res.message || 'Your Aadhaar KYC has been submitted for Admin approval.');
+    } catch (err: any) {
+      Alert.alert('Submission Failed', err?.message || 'Could not submit KYC.');
+    } finally {
+      setSubmittingKyc(false);
+    }
+  };
 
   useEffect(() => {
     const syncSub = () => {
@@ -963,6 +1028,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.settingsCard}>
           <TouchableOpacity
             style={styles.settingsRow}
+            onPress={() => setIsKycModalOpen(true)}
+            activeOpacity={0.7}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.settingsRowText}>🪪 Owner KYC &amp; Aadhaar Verification</Text>
+              <Text style={{ fontSize: 12, color: kycStatus === 'VERIFIED' ? '#059669' : kycStatus === 'REJECTED' ? '#dc2626' : '#d97706', marginTop: 2, fontWeight: '700' }}>
+                Status: {kycStatus}{kycAadhaarMasked ? ` • ${kycAadhaarMasked}` : ' • Tap to upload Aadhaar'}
+              </Text>
+            </View>
+            <Text style={styles.settingsChevron}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.settingsRow}
             onPress={() => setPolicyModalType('ABOUT')}
             activeOpacity={0.7}
           >
@@ -1436,6 +1515,95 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           setIsSubscriptionActive(isProActive(nextSub));
         }}
       />
+
+      {/* ─── OWNER AADHAAR KYC UPLOAD MODAL ─── */}
+      <Modal
+        visible={isKycModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsKycModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>🪪 Owner Aadhaar KYC</Text>
+              <TouchableOpacity onPress={() => setIsKycModalOpen(false)} style={styles.modalCloseBtn}>
+                <Text style={{ fontSize: 16, color: '#64748b' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={{ padding: 10, borderRadius: 10, backgroundColor: kycStatus === 'VERIFIED' ? '#ecfdf5' : kycStatus === 'REJECTED' ? '#fef2f2' : '#fffbeb', marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: kycStatus === 'VERIFIED' ? '#065f46' : kycStatus === 'REJECTED' ? '#991b1b' : '#92400e' }}>
+                  Verification Status: {kycStatus}
+                </Text>
+                {kycRejectionReason ? (
+                  <Text style={{ fontSize: 11, color: '#b91c1c', marginTop: 4 }}>Reason: {kycRejectionReason}</Text>
+                ) : null}
+              </View>
+
+              <Text style={styles.fieldLabel}>BUSINESS / PG GROUP NAME (OPTIONAL)</Text>
+              <TextInput
+                style={styles.inputField}
+                value={kycBusinessName}
+                onChangeText={setKycBusinessName}
+                placeholder="e.g. Sri Sai Nest Homes"
+              />
+
+              <Text style={styles.fieldLabel}>12-DIGIT AADHAAR NUMBER *</Text>
+              <TextInput
+                style={styles.inputField}
+                value={kycAadhaarInput}
+                onChangeText={(v) => setKycAadhaarInput(v.replace(/\D/g, '').slice(0, 12))}
+                keyboardType="numeric"
+                maxLength={12}
+                placeholder="Enter 12-digit Aadhaar number"
+              />
+
+              <Text style={styles.fieldLabel}>AADHAAR FRONT SIDE PHOTO *</Text>
+              <TouchableOpacity
+                style={[styles.inputField, { alignItems: 'center', justifyContent: 'center', minHeight: 90, borderStyle: 'dashed' }]}
+                onPress={async () => {
+                  const img = await pickImageFromDevice();
+                  if (img) setKycFrontImg(img);
+                }}
+              >
+                {kycFrontImg ? (
+                  <Image source={{ uri: kycFrontImg }} style={{ width: '100%', height: 110, borderRadius: 8 }} resizeMode="contain" />
+                ) : (
+                  <Text style={{ fontSize: 12, color: '#ea580c', fontWeight: '700' }}>📷 Tap to Upload Aadhaar Front Side</Text>
+                )}
+              </TouchableOpacity>
+
+              <Text style={styles.fieldLabel}>AADHAAR BACK SIDE PHOTO *</Text>
+              <TouchableOpacity
+                style={[styles.inputField, { alignItems: 'center', justifyContent: 'center', minHeight: 90, borderStyle: 'dashed' }]}
+                onPress={async () => {
+                  const img = await pickImageFromDevice();
+                  if (img) setKycBackImg(img);
+                }}
+              >
+                {kycBackImg ? (
+                  <Image source={{ uri: kycBackImg }} style={{ width: '100%', height: 110, borderRadius: 8 }} resizeMode="contain" />
+                ) : (
+                  <Text style={{ fontSize: 12, color: '#ea580c', fontWeight: '700' }}>📷 Tap to Upload Aadhaar Back Side</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.saveModalBtn, submittingKyc && styles.btnDisabled]}
+                onPress={handleSubmitOwnerKyc}
+                disabled={submittingKyc}
+              >
+                {submittingKyc ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.saveModalBtnText}>Submit Aadhaar KYC for Verification</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* ─── COMPLIANCE & POLICY DETAILS MODAL ─── */}
       <Modal

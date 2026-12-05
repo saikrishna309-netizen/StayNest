@@ -6,9 +6,8 @@ import com.staynest.subscription.service.SubscriptionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 
@@ -107,5 +106,80 @@ public class OwnerPortalSyncController {
         }
 
         return ResponseEntity.ok(out);
+    }
+
+    @GetMapping("/kyc")
+    public ResponseEntity<Map<String, Object>> getMyKyc(@AuthenticationPrincipal UserPrincipal currentUser) {
+        UUID ownerId = currentUser.getId();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT verification_status AS "kycStatus",
+                       kyc_rejection_reason AS "rejectionReason",
+                       aadhaar_masked AS "aadhaarMasked",
+                       business_name AS "businessName",
+                       (aadhaar_front_image IS NOT NULL AND aadhaar_front_image <> '') AS "hasFrontImage",
+                       (aadhaar_back_image IS NOT NULL AND aadhaar_back_image <> '') AS "hasBackImage",
+                       kyc_submitted_at AS "submittedAt"
+                FROM owner_profiles
+                WHERE user_id = ?
+                """, ownerId);
+        if (rows.isEmpty()) {
+            return ResponseEntity.ok(Map.of(
+                    "kycStatus", "PENDING",
+                    "hasFrontImage", false,
+                    "hasBackImage", false
+            ));
+        }
+        return ResponseEntity.ok(rows.get(0));
+    }
+
+    @PostMapping("/kyc")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> submitMyKyc(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestBody Map<String, String> body) {
+        UUID ownerId = currentUser.getId();
+        String rawAadhaar = body.getOrDefault("aadhaarNumber", "").replaceAll("\\D", "");
+        if (rawAadhaar.length() != 12) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Please enter a valid 12-digit Aadhaar number."));
+        }
+        String frontImg = body.getOrDefault("aadhaarFrontImage", "");
+        String backImg = body.getOrDefault("aadhaarBackImage", "");
+        if (frontImg.isBlank() || backImg.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Please upload both Aadhaar front and back photos."));
+        }
+        String businessName = body.getOrDefault("businessName", "").trim();
+        String masked = "XXXX-XXXX-" + rawAadhaar.substring(8);
+
+        Long exists = jdbc.queryForObject("SELECT COUNT(*) FROM owner_profiles WHERE user_id = ?", Long.class, ownerId);
+        if (exists != null && exists > 0) {
+            jdbc.update("""
+                    UPDATE owner_profiles
+                    SET aadhaar_masked = ?, document_type = 'AADHAAR', document_masked_number = ?,
+                        aadhaar_front_image = ?, aadhaar_back_image = ?,
+                        business_name = COALESCE(NULLIF(?, ''), business_name),
+                        verification_status = 'PENDING', kyc_rejection_reason = NULL, kyc_submitted_at = CURRENT_TIMESTAMP,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                    """, masked, masked, frontImg, backImg, businessName, ownerId);
+        } else {
+            jdbc.update("""
+                    INSERT INTO owner_profiles
+                    (id, user_id, business_name, verification_status, document_type, document_masked_number, aadhaar_masked, aadhaar_front_image, aadhaar_back_image, kyc_submitted_at)
+                    VALUES (?, ?, ?, 'PENDING', 'AADHAAR', ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    """, UUID.randomUUID(), ownerId, businessName.isBlank() ? null : businessName, masked, masked, frontImg, backImg);
+        }
+
+        try {
+            jdbc.update("""
+                    INSERT INTO platform_alerts (id, alert_type, severity, title, message, owner_id, entity_type, entity_id, status)
+                    VALUES (?, 'NEW_OWNER_KYC', 'MEDIUM', 'Owner Aadhaar KYC Submitted', ?, ?, 'OWNER', ?, 'OPEN')
+                    """, UUID.randomUUID(), "Owner submitted Aadhaar (" + masked + ") for verification", ownerId, ownerId.toString());
+        } catch (Exception ignored) {}
+
+        return ResponseEntity.ok(Map.of(
+                "kycStatus", "PENDING",
+                "aadhaarMasked", masked,
+                "message", "KYC submitted for Super Admin verification."
+        ));
     }
 }

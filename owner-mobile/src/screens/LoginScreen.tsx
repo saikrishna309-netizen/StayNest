@@ -85,7 +85,28 @@ export const LoginScreen: React.FC = () => {
     try {
       const res = await sendOtp(cleanPhone);
       setInfoMessage(res.message || `Verification code sent to +91 ${cleanPhone}`);
-    } catch {
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (msg.toLowerCase().includes('disabled') || msg.toLowerCase().includes('suspended')) {
+        setStep('PHONE');
+        setTimerActive(false);
+        const resetPhone = () => {
+          setPhone('');
+          setOtp('');
+          setStep('PHONE');
+        };
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert('This account has been disabled by StayNest Admin. Press OK to use a different mobile number.');
+          resetPhone();
+        } else {
+          Alert.alert(
+            'Account Disabled',
+            'This account has been disabled by StayNest Admin. Press OK to use a different mobile number.',
+            [{ text: 'OK', onPress: resetPhone }]
+          );
+        }
+        return;
+      }
       setInfoMessage(`Verification code sent to +91 ${cleanPhone}`);
     }
   };
@@ -102,7 +123,21 @@ export const LoginScreen: React.FC = () => {
     try {
       await verifyOtp(phone.replace(/[^0-9]/g, ''), cleanOtp);
     } catch (err: any) {
-      Alert.alert('Verification Failed', err.message || 'Invalid OTP code. Please try again.');
+      const msg = String(err?.message || '');
+      if (msg.toLowerCase().includes('disabled') || msg.toLowerCase().includes('suspended')) {
+        const resetPhone = () => {
+          setPhone('');
+          setOtp('');
+          setStep('PHONE');
+        };
+        Alert.alert(
+          'Account Disabled',
+          'This account has been disabled by StayNest Admin. Press OK to use a different mobile number.',
+          [{ text: 'OK', onPress: resetPhone }]
+        );
+      } else {
+        Alert.alert('Verification Failed', err.message || 'Invalid OTP code. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
