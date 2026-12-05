@@ -20,6 +20,18 @@ interface PropertyRow {
   maintenanceBeds: number;
 }
 
+interface PropertyTenantRow {
+  id: string;
+  fullName: string;
+  phone: string;
+  maskedIdProof: string;
+  kycVerified: boolean;
+  roomNumber?: string;
+  bedLabel?: string;
+  stayStatus?: string;
+  monthlyRentPaise?: number;
+}
+
 export default function PropertiesPage() {
   const [search, setSearch] = useState('');
   const [propertyType, setPropertyType] = useState('ALL');
@@ -27,6 +39,7 @@ export default function PropertiesPage() {
   const [selected, setSelected] = useState<{
     property: Record<string, string | boolean>;
     rooms: Record<string, string | number>[];
+    tenants?: PropertyTenantRow[];
   } | null>(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -46,7 +59,7 @@ export default function PropertiesPage() {
   }, [load]);
 
   const inspect = async (id: string) => {
-    const detail = await adminApi<{ property: Record<string, string | boolean>; rooms: Record<string, string | number>[] }>(`/properties/${id}`);
+    const detail = await adminApi<{ property: Record<string, string | boolean>; rooms: Record<string, string | number>[]; tenants?: PropertyTenantRow[] }>(`/properties/${id}`);
     setSelected(detail);
   };
 
@@ -144,6 +157,25 @@ export default function PropertiesPage() {
               <p><span className="text-slate-500">City:</span> {String(selected.property.cityName || '—')}</p>
               <p><span className="text-slate-500">Type:</span> {String(selected.property.property_type)}</p>
             </div>
+            <h4 className="font-bold text-slate-800">Tenants in this Property ({selected.tenants?.length ?? 0})</h4>
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-64 overflow-y-auto">
+              {(!selected.tenants || selected.tenants.length === 0) ? (
+                <p className="p-3 text-xs text-slate-400">No tenants allocated to this property yet.</p>
+              ) : (
+                selected.tenants.map((t) => (
+                  <div key={t.id} className="p-3 flex justify-between items-center">
+                    <div>
+                      <p className="font-semibold text-slate-900">{t.fullName} <span className="text-xs font-normal text-slate-500">• {t.phone}</span></p>
+                      <p className="text-xs text-slate-500">
+                        Unit {t.roomNumber || '—'} {t.bedLabel ? `(${t.bedLabel})` : ''} • Rent {t.monthlyRentPaise ? formatINR(t.monthlyRentPaise) : '—'} • KYC: <span className="font-mono">{t.maskedIdProof}</span>
+                      </p>
+                    </div>
+                    <StatusBadge status={t.stayStatus || 'ACTIVE'} />
+                  </div>
+                ))
+              )}
+            </div>
+
             <h4 className="font-bold text-slate-800">Floor & Room Configuration</h4>
             <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
               {selected.rooms.map((r) => (

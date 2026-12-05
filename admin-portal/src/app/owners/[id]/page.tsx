@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Eye, Download, KeyRound, LogOut, AlertTriangle, Building2, BedDouble, Users, Ticket } from 'lucide-react';
 import { adminApi, formatDate, formatDateTime, formatINR } from '@/lib/api';
-import { AlertBanner, ConfirmDialog, KpiCard, PageHeader, StatusBadge } from '@/components/ui/Primitives';
+import { AlertBanner, ConfirmDialog, KpiCard, Modal, PageHeader, StatusBadge } from '@/components/ui/Primitives';
 
 interface OwnerDetailResponse {
   owner: Record<string, string>;
@@ -52,6 +52,19 @@ export default function OwnerDetailPage() {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [confirmAction, setConfirmAction] = useState<null | { status: string; label: string }>(null);
+  const [propTenantsModal, setPropTenantsModal] = useState<{
+    name: string;
+    tenants: { id: string; fullName: string; phone: string; roomNumber?: string; bedLabel?: string; monthlyRentPaise?: number; maskedIdProof: string; stayStatus?: string }[];
+  } | null>(null);
+
+  const openPropertyTenants = async (propId: string, propName: string) => {
+    try {
+      const detail = await adminApi<{ tenants?: { id: string; fullName: string; phone: string; roomNumber?: string; bedLabel?: string; monthlyRentPaise?: number; maskedIdProof: string; stayStatus?: string }[] }>(`/properties/${propId}`);
+      setPropTenantsModal({ name: propName, tenants: detail.tenants || [] });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not load property tenants');
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -277,16 +290,25 @@ export default function OwnerDetailPage() {
                 <th className="py-3 px-4">Rooms / Beds</th>
                 <th className="py-3 px-4">Occupied</th>
                 <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Tenants</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {data.properties.map((p) => (
-                <tr key={String(p.id)}>
+                <tr key={String(p.id)} className="hover:bg-slate-50/70">
                   <td className="py-3 px-4 font-semibold text-slate-900">{String(p.name)}</td>
                   <td className="py-3 px-4">{String(p.propertyType)}</td>
                   <td className="py-3 px-4">{String(p.roomCount)} rooms / {String(p.bedCount)} beds</td>
                   <td className="py-3 px-4">{String(p.occupiedBeds)}</td>
                   <td className="py-3 px-4"><StatusBadge status={String(p.approvalStatus)} /></td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      onClick={() => openPropertyTenants(String(p.id), String(p.name))}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold"
+                    >
+                      View Tenants
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -433,6 +455,28 @@ export default function OwnerDetailPage() {
           ))}
         </div>
       )}
+
+      <Modal open={!!propTenantsModal} onClose={() => setPropTenantsModal(null)} title={`Tenants in ${propTenantsModal?.name || ''}`} maxWidth="max-w-2xl">
+        {propTenantsModal && (
+          <div className="divide-y divide-slate-100 text-sm max-h-96 overflow-y-auto">
+            {propTenantsModal.tenants.length === 0 ? (
+              <p className="text-slate-400 py-4">No tenants allocated to this property yet.</p>
+            ) : (
+              propTenantsModal.tenants.map((t) => (
+                <div key={t.id} className="py-3 flex justify-between items-center">
+                  <div>
+                    <p className="font-semibold text-slate-900">{t.fullName} <span className="text-xs font-normal text-slate-500">• {t.phone}</span></p>
+                    <p className="text-xs text-slate-500">
+                      Unit {t.roomNumber || '—'} {t.bedLabel ? `(${t.bedLabel})` : ''} • Rent {t.monthlyRentPaise ? formatINR(t.monthlyRentPaise) : '—'} • KYC: <span className="font-mono">{t.maskedIdProof}</span>
+                    </p>
+                  </div>
+                  <StatusBadge status={t.stayStatus || 'ACTIVE'} />
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </Modal>
 
       <ConfirmDialog
         open={!!confirmAction}

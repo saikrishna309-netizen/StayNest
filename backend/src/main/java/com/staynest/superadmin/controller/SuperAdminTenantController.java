@@ -27,7 +27,8 @@ public class SuperAdminTenantController {
                 Long.class, like, like);
 
         List<Map<String, Object>> items = jdbc.queryForList("""
-                SELECT t.id, t.full_name AS "fullName", t.phone, t.email, t.kyc_verified AS "kycVerified",
+                SELECT t.id, t.full_name AS "fullName", t.phone, t.email,
+                       (t.id_proof_number IS NOT NULL AND t.id_proof_number <> '') AS "kycVerified",
                        t.id_proof_type AS "idProofType",
                        CASE WHEN t.id_proof_number IS NOT NULL AND LENGTH(t.id_proof_number) >= 4
                             THEN CONCAT('XXXX-XXXX-', RIGHT(t.id_proof_number, 4))

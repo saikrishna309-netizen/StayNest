@@ -105,9 +105,29 @@ public class SuperAdminPropertyController {
                 FROM rooms r WHERE r.property_id = ? ORDER BY r.floor_number, r.room_number
                 """, id);
 
+        List<Map<String, Object>> tenants = jdbc.queryForList("""
+                SELECT t.id, t.full_name AS "fullName", t.phone, t.email,
+                       t.id_proof_type AS "idProofType",
+                       CASE WHEN t.id_proof_number IS NOT NULL AND LENGTH(t.id_proof_number) >= 4
+                            THEN CONCAT('XXXX-XXXX-', RIGHT(t.id_proof_number, 4))
+                            ELSE 'NOT_PROVIDED' END AS "maskedIdProof",
+                       (t.id_proof_number IS NOT NULL AND t.id_proof_number <> '') AS "kycVerified",
+                       r.room_number AS "roomNumber", b.bed_label AS "bedLabel",
+                       ts.status AS "stayStatus", ts.check_in AS "checkIn",
+                       ts.monthly_rent_paise AS "monthlyRentPaise",
+                       ts.security_deposit_paise AS "securityDepositPaise"
+                FROM tenant_stays ts
+                JOIN tenants t ON ts.tenant_id = t.id
+                LEFT JOIN rooms r ON ts.room_id = r.id
+                LEFT JOIN beds b ON ts.bed_id = b.id
+                WHERE ts.property_id = ?
+                ORDER BY CASE WHEN ts.status = 'ACTIVE' THEN 0 ELSE 1 END, r.room_number, t.full_name
+                """, id);
+
         return ResponseEntity.ok(Map.of(
                 "property", list.get(0),
                 "rooms", rooms,
+                "tenants", tenants,
                 "activityLogs", activityRepo.findByTargetTypeAndTargetIdOrderByCreatedAtDesc("PROPERTY", id.toString(), PageRequest.of(0, 30)).getContent()
         ));
     }

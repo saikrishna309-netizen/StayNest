@@ -229,7 +229,7 @@ public class SuperAdminAdvancedController {
                 LIMIT 10
                 """, like, like));
         out.put("tenants", jdbc.queryForList("""
-                SELECT id, full_name AS "fullName", phone, kyc_verified AS "kycVerified"
+                SELECT id, full_name AS "fullName", phone, (id_proof_number IS NOT NULL AND id_proof_number <> '') AS "kycVerified"
                 FROM tenants WHERE LOWER(full_name) LIKE ? OR phone LIKE ? OR CAST(id AS TEXT) LIKE ?
                 LIMIT 10
                 """, like, like, like));
