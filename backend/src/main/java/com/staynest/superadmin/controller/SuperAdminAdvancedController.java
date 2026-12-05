@@ -42,7 +42,7 @@ public class SuperAdminAdvancedController {
         impact.put("rooms", qLong("SELECT COUNT(*) FROM rooms r JOIN properties p ON r.property_id = p.id WHERE p.owner_id = ?", ownerId));
         impact.put("beds", qLong("SELECT COUNT(*) FROM beds b JOIN rooms r ON b.room_id = r.id JOIN properties p ON r.property_id = p.id WHERE p.owner_id = ?", ownerId));
         impact.put("tenants", qLong("SELECT COUNT(DISTINCT ts.tenant_id) FROM tenant_stays ts JOIN properties p ON ts.property_id = p.id WHERE p.owner_id = ?", ownerId));
-        impact.put("rentInvoices", qLong("SELECT COUNT(*) FROM rent_invoices ri JOIN tenant_stays ts ON ri.stay_id = ts.id JOIN properties p ON ts.property_id = p.id WHERE p.owner_id = ?", ownerId));
+        impact.put("rentInvoices", qLong("SELECT COUNT(*) FROM rent_invoices ri JOIN properties p ON ri.property_id = p.id WHERE p.owner_id = ?", ownerId));
         impact.put("subscriptions", qLong("SELECT COUNT(*) FROM owner_subscriptions WHERE owner_id = ?", ownerId));
         impact.put("subscriptionTransactions", qLong("SELECT COUNT(*) FROM subscription_transactions WHERE owner_id = ?", ownerId));
         impact.put("supportTickets", qLong("SELECT COUNT(*) FROM support_tickets WHERE owner_id = ?", ownerId));
