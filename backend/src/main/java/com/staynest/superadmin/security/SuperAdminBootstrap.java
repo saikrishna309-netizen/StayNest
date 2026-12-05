@@ -7,8 +7,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
 
 @Component
 public class SuperAdminBootstrap implements CommandLineRunner {
@@ -17,6 +22,7 @@ public class SuperAdminBootstrap implements CommandLineRunner {
 
     private final AdminUserRepository adminUserRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DataSource dataSource;
 
     @Value("${staynest.superadmin.bootstrap.email:superadmin@staynest.in}")
     private String bootstrapEmail;
@@ -24,13 +30,24 @@ public class SuperAdminBootstrap implements CommandLineRunner {
     @Value("${staynest.superadmin.bootstrap.password:StayNest@Admin2026}")
     private String bootstrapPassword;
 
-    public SuperAdminBootstrap(AdminUserRepository adminUserRepository, PasswordEncoder passwordEncoder) {
+    public SuperAdminBootstrap(
+            AdminUserRepository adminUserRepository,
+            PasswordEncoder passwordEncoder,
+            DataSource dataSource) {
         this.adminUserRepository = adminUserRepository;
         this.passwordEncoder = passwordEncoder;
+        this.dataSource = dataSource;
     }
 
     @Override
     public void run(String... args) {
+        try (Connection conn = dataSource.getConnection()) {
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V6__super_admin_portal.sql"));
+            log.info("Verified Super Admin Portal schema (V6__super_admin_portal.sql)");
+        } catch (Exception e) {
+            log.warn("Super Admin schema check warning: {}", e.getMessage());
+        }
+
         if (adminUserRepository.count() == 0) {
             AdminUser superAdmin = new AdminUser();
             superAdmin.setEmail(bootstrapEmail.toLowerCase());
