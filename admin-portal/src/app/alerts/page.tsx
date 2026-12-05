@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { adminApi, formatDateTime } from '@/lib/api';
-import { AlertBanner, EmptyState, PageHeader, StatusBadge } from '@/components/ui/Primitives';
+import { AlertBanner, EmptyState, Modal, PageHeader, StatusBadge } from '@/components/ui/Primitives';
 
 interface AlertRow {
   id: string;
@@ -25,6 +25,15 @@ export default function AlertsCenterPage() {
   const [status, setStatus] = useState('ALL');
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [msg, setMsg] = useState('');
+  const [kycPreview, setKycPreview] = useState<{
+    alertId: string;
+    ownerId: string;
+    ownerName?: string;
+    documentMaskedNumber?: string;
+    aadhaarFrontImage?: string;
+    aadhaarBackImage?: string;
+    kycStatus?: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const res = await adminApi<AlertRow[]>(`/alerts?status=${status}`);
@@ -52,6 +61,31 @@ export default function AlertsCenterPage() {
     });
     await adminApi(`/alerts/${alertId}`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED' }) });
     setMsg(nextOwnerStatus === 'ACTIVE' ? 'Owner approved and alert resolved.' : 'Owner rejected & disabled, and alert resolved.');
+    load();
+  };
+
+  const openKycPreview = async (alertId: string, ownerId: string) => {
+    const doc = await adminApi<{
+      ownerId: string;
+      ownerName?: string;
+      documentMaskedNumber?: string;
+      aadhaarFrontImage?: string;
+      aadhaarBackImage?: string;
+      kycStatus?: string;
+    }>(`/kyc/${ownerId}/document-preview?reason=Alert+Center+Review`);
+    setKycPreview({ ...doc, alertId });
+  };
+
+  const handleKycDecision = async (alertId: string, ownerId: string, nextKycStatus: 'VERIFIED' | 'REJECTED') => {
+    await adminApi(`/kyc/${ownerId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        status: nextKycStatus,
+        reason: nextKycStatus === 'REJECTED' ? 'Rejected from Alerts Center' : '',
+      }),
+    });
+    setKycPreview(null);
+    setMsg(nextKycStatus === 'VERIFIED' ? 'Owner KYC approved! Owner Management updated.' : 'Owner KYC rejected.');
     load();
   };
 
@@ -100,7 +134,24 @@ export default function AlertsCenterPage() {
                 <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(a.createdAt)}</p>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {a.ownerId && a.status !== 'RESOLVED' && (
+                {a.ownerId && a.alertType === 'NEW_OWNER_KYC' && (
+                  <>
+                    <button onClick={() => openKycPreview(a.id, a.ownerId!)} className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold">
+                      View Aadhaar
+                    </button>
+                    {a.status !== 'RESOLVED' && (
+                      <>
+                        <button onClick={() => handleKycDecision(a.id, a.ownerId!, 'VERIFIED')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
+                          Approve KYC
+                        </button>
+                        <button onClick={() => handleKycDecision(a.id, a.ownerId!, 'REJECTED')} className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">
+                          Reject KYC
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+                {a.ownerId && a.alertType !== 'NEW_OWNER_KYC' && a.status !== 'RESOLVED' && (
                   <>
                     <button onClick={() => handleOwnerDecision(a.id, a.ownerId!, 'ACTIVE')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
                       Approve Owner
@@ -124,6 +175,42 @@ export default function AlertsCenterPage() {
           ))}
         </div>
       )}
+
+      <Modal open={!!kycPreview} onClose={() => setKycPreview(null)} title={`Aadhaar KYC Review: ${kycPreview?.ownerName || 'Owner'}`}>
+        {kycPreview && (
+          <div className="space-y-3 text-sm">
+            <p className="text-xs text-slate-600">
+              Aadhaar (Masked): <span className="font-mono font-bold text-slate-900">{kycPreview.documentMaskedNumber || '—'}</span> • Status: <strong>{kycPreview.kycStatus}</strong>
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs font-semibold text-slate-600 mb-1">Aadhaar Front Side</p>
+                {kycPreview.aadhaarFrontImage ? (
+                  <img src={kycPreview.aadhaarFrontImage} alt="Aadhaar Front" className="w-full h-44 object-contain rounded-lg border border-slate-200 bg-slate-50" />
+                ) : (
+                  <p className="text-xs text-slate-400">No front image uploaded.</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-600 mb-1">Aadhaar Back Side</p>
+                {kycPreview.aadhaarBackImage ? (
+                  <img src={kycPreview.aadhaarBackImage} alt="Aadhaar Back" className="w-full h-44 object-contain rounded-lg border border-slate-200 bg-slate-50" />
+                ) : (
+                  <p className="text-xs text-slate-400">No back image uploaded.</p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => handleKycDecision(kycPreview.alertId, kycPreview.ownerId, 'REJECTED')} className="px-3.5 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold">
+                Reject KYC
+              </button>
+              <button onClick={() => handleKycDecision(kycPreview.alertId, kycPreview.ownerId, 'VERIFIED')} className="px-3.5 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
+                Approve KYC
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -118,7 +118,7 @@ export default function OwnersPage() {
                       {o.subscriptionStatus && <StatusBadge status={o.subscriptionStatus} />}
                     </td>
                     <td className="py-3 px-4">
-                      <StatusBadge status={o.kycStatus || 'PENDING'} />
+                      <StatusBadge status={o.kycStatus === 'VERIFIED' ? 'APPROVED' : (o.kycStatus || 'PENDING')} />
                     </td>
                     <td className="py-3 px-4">
                       <StatusBadge status={o.status} />

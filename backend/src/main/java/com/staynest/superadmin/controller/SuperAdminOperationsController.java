@@ -86,6 +86,14 @@ public class SuperAdminOperationsController {
                 WHERE user_id = ?
                 """, nextStatus, "REJECTED".equals(nextStatus) ? reason : null, actor.getId(), ownerId);
 
+        try {
+            jdbc.update("""
+                    UPDATE platform_alerts
+                    SET status = 'RESOLVED', resolved_at = CURRENT_TIMESTAMP
+                    WHERE owner_id = ? AND alert_type = 'NEW_OWNER_KYC' AND status <> 'RESOLVED'
+                    """, ownerId);
+        } catch (Exception ignored) {}
+
         auditService.log(actor, "KYC_" + nextStatus, "OWNER_KYC", ownerId.toString(), prev, nextStatus + (reason.isBlank() ? "" : " | " + reason), req.getRemoteAddr());
         return ResponseEntity.ok(Map.of("ownerId", ownerId, "kycStatus", nextStatus));
     }

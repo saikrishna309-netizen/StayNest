@@ -156,7 +156,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setKycAadhaarMasked(res.aadhaarMasked || '');
       setKycRejectionReason(null);
       setIsKycModalOpen(false);
-      Alert.alert('KYC Submitted', res.message || 'Your Aadhaar KYC has been submitted for Admin approval.');
+      showGlassSuccess({
+        title: 'KYC Submitted — Pending Approval',
+        message: 'Your Aadhaar KYC details are now PENDING Admin review. Once approved from the Admin Portal, your status will change to APPROVED.',
+      });
     } catch (err: any) {
       Alert.alert('Submission Failed', err?.message || 'Could not submit KYC.');
     } finally {
@@ -1060,7 +1063,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsRowText}>🪪 Owner KYC &amp; Aadhaar Verification</Text>
               <Text style={{ fontSize: 12, color: kycStatus === 'VERIFIED' ? '#059669' : kycStatus === 'REJECTED' ? '#dc2626' : '#d97706', marginTop: 2, fontWeight: '700' }}>
-                Status: {kycStatus}{kycAadhaarMasked ? ` • ${kycAadhaarMasked}` : ' • Tap to upload Aadhaar'}
+                Status: {kycStatus === 'VERIFIED' ? 'APPROVED' : kycStatus}{kycAadhaarMasked ? ` • ${kycAadhaarMasked}` : ' • Tap to upload Aadhaar'}
               </Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
@@ -1572,90 +1575,116 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
-              <View style={{ padding: 10, borderRadius: 10, backgroundColor: kycStatus === 'VERIFIED' ? '#ecfdf5' : kycStatus === 'REJECTED' ? '#fef2f2' : '#fffbeb', marginBottom: 12 }}>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: kycStatus === 'VERIFIED' ? '#065f46' : kycStatus === 'REJECTED' ? '#991b1b' : '#92400e' }}>
-                  Verification Status: {kycStatus}
-                </Text>
-                {kycRejectionReason ? (
-                  <Text style={{ fontSize: 11, color: '#b91c1c', marginTop: 4 }}>Reason: {kycRejectionReason}</Text>
-                ) : null}
-              </View>
-
-              <Text style={styles.fieldLabel}>BUSINESS / PG GROUP NAME (OPTIONAL)</Text>
-              <TextInput
-                style={styles.inputField}
-                value={kycBusinessName}
-                onChangeText={setKycBusinessName}
-                placeholder="e.g. Sri Sai Nest Homes"
-              />
-
-              <Text style={styles.fieldLabel}>12-DIGIT AADHAAR NUMBER *</Text>
-              <TextInput
-                style={styles.inputField}
-                value={kycAadhaarInput}
-                onChangeText={(v) => setKycAadhaarInput(v.replace(/\D/g, '').slice(0, 12))}
-                keyboardType="numeric"
-                maxLength={12}
-                placeholder="Enter 12-digit Aadhaar number"
-              />
-              {kycAadhaarInput.length > 0 && (() => {
-                const check = validateVerhoeffAadhaar(kycAadhaarInput);
+              {(() => {
+                const isKycApproved = kycStatus === 'VERIFIED';
                 return (
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: '700',
-                      marginTop: -6,
-                      marginBottom: 10,
-                      color: check.isValid ? '#059669' : '#dc2626',
-                    }}
-                  >
-                    {check.isValid ? '✓ Valid Aadhaar number (Verhoeff verified)' : `✗ ${check.message}`}
-                  </Text>
+                  <>
+                    <View style={{ padding: 10, borderRadius: 10, backgroundColor: isKycApproved ? '#ecfdf5' : kycStatus === 'REJECTED' ? '#fef2f2' : '#fffbeb', marginBottom: 12 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: isKycApproved ? '#065f46' : kycStatus === 'REJECTED' ? '#991b1b' : '#92400e' }}>
+                        Verification Status: {isKycApproved ? 'APPROVED' : kycStatus}
+                      </Text>
+                      {isKycApproved ? (
+                        <Text style={{ fontSize: 11, color: '#047857', marginTop: 4 }}>
+                          ✓ Your KYC is approved by StayNest Admin. Details are locked and cannot be edited.
+                        </Text>
+                      ) : kycStatus === 'PENDING' && kycAadhaarMasked ? (
+                        <Text style={{ fontSize: 11, color: '#92400e', marginTop: 4 }}>
+                          ⏳ Submitted ({kycAadhaarMasked}). Waiting for Admin Portal approval.
+                        </Text>
+                      ) : null}
+                      {kycRejectionReason ? (
+                        <Text style={{ fontSize: 11, color: '#b91c1c', marginTop: 4 }}>Reason: {kycRejectionReason}</Text>
+                      ) : null}
+                    </View>
+
+                    <Text style={styles.fieldLabel}>BUSINESS / PG GROUP NAME (OPTIONAL)</Text>
+                    <TextInput
+                      style={[styles.inputField, isKycApproved && { backgroundColor: '#f1f5f9', color: '#64748b' }]}
+                      value={kycBusinessName}
+                      onChangeText={setKycBusinessName}
+                      editable={!isKycApproved}
+                      placeholder="e.g. Sri Sai Nest Homes"
+                    />
+
+                    <Text style={styles.fieldLabel}>12-DIGIT AADHAAR NUMBER *</Text>
+                    <TextInput
+                      style={[styles.inputField, isKycApproved && { backgroundColor: '#f1f5f9', color: '#64748b' }]}
+                      value={isKycApproved && kycAadhaarMasked ? kycAadhaarMasked : kycAadhaarInput}
+                      onChangeText={(v) => setKycAadhaarInput(v.replace(/\D/g, '').slice(0, 12))}
+                      keyboardType="numeric"
+                      maxLength={12}
+                      editable={!isKycApproved}
+                      placeholder="Enter 12-digit Aadhaar number"
+                    />
+                    {!isKycApproved && kycAadhaarInput.length > 0 && (() => {
+                      const check = validateVerhoeffAadhaar(kycAadhaarInput);
+                      return (
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '700',
+                            marginTop: -6,
+                            marginBottom: 10,
+                            color: check.isValid ? '#059669' : '#dc2626',
+                          }}
+                        >
+                          {check.isValid ? '✓ Valid Aadhaar number (Verhoeff verified)' : `✗ ${check.message}`}
+                        </Text>
+                      );
+                    })()}
+
+                    <Text style={styles.fieldLabel}>AADHAAR FRONT SIDE PHOTO *</Text>
+                    <TouchableOpacity
+                      disabled={isKycApproved}
+                      style={[styles.inputField, { alignItems: 'center', justifyContent: 'center', minHeight: 90, borderStyle: 'dashed', opacity: isKycApproved ? 0.7 : 1 }]}
+                      onPress={async () => {
+                        const img = await pickImageFromDevice();
+                        if (img) setKycFrontImg(img);
+                      }}
+                    >
+                      {kycFrontImg ? (
+                        <Image source={{ uri: kycFrontImg }} style={{ width: '100%', height: 110, borderRadius: 8 }} resizeMode="contain" />
+                      ) : (
+                        <Text style={{ fontSize: 12, color: isKycApproved ? '#64748b' : '#ea580c', fontWeight: '700' }}>
+                          {isKycApproved ? '✓ Aadhaar Front Side Verified' : '📷 Tap to Upload Aadhaar Front Side'}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+
+                    <Text style={styles.fieldLabel}>AADHAAR BACK SIDE PHOTO *</Text>
+                    <TouchableOpacity
+                      disabled={isKycApproved}
+                      style={[styles.inputField, { alignItems: 'center', justifyContent: 'center', minHeight: 90, borderStyle: 'dashed', opacity: isKycApproved ? 0.7 : 1 }]}
+                      onPress={async () => {
+                        const img = await pickImageFromDevice();
+                        if (img) setKycBackImg(img);
+                      }}
+                    >
+                      {kycBackImg ? (
+                        <Image source={{ uri: kycBackImg }} style={{ width: '100%', height: 110, borderRadius: 8 }} resizeMode="contain" />
+                      ) : (
+                        <Text style={{ fontSize: 12, color: isKycApproved ? '#64748b' : '#ea580c', fontWeight: '700' }}>
+                          {isKycApproved ? '✓ Aadhaar Back Side Verified' : '📷 Tap to Upload Aadhaar Back Side'}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+
+                    {!isKycApproved && (
+                      <TouchableOpacity
+                        style={[styles.saveModalBtn, submittingKyc && styles.btnDisabled]}
+                        onPress={handleSubmitOwnerKyc}
+                        disabled={submittingKyc}
+                      >
+                        {submittingKyc ? (
+                          <ActivityIndicator color="#fff" />
+                        ) : (
+                          <Text style={styles.saveModalBtnText}>Submit Aadhaar KYC for Verification</Text>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </>
                 );
               })()}
-
-              <Text style={styles.fieldLabel}>AADHAAR FRONT SIDE PHOTO *</Text>
-              <TouchableOpacity
-                style={[styles.inputField, { alignItems: 'center', justifyContent: 'center', minHeight: 90, borderStyle: 'dashed' }]}
-                onPress={async () => {
-                  const img = await pickImageFromDevice();
-                  if (img) setKycFrontImg(img);
-                }}
-              >
-                {kycFrontImg ? (
-                  <Image source={{ uri: kycFrontImg }} style={{ width: '100%', height: 110, borderRadius: 8 }} resizeMode="contain" />
-                ) : (
-                  <Text style={{ fontSize: 12, color: '#ea580c', fontWeight: '700' }}>📷 Tap to Upload Aadhaar Front Side</Text>
-                )}
-              </TouchableOpacity>
-
-              <Text style={styles.fieldLabel}>AADHAAR BACK SIDE PHOTO *</Text>
-              <TouchableOpacity
-                style={[styles.inputField, { alignItems: 'center', justifyContent: 'center', minHeight: 90, borderStyle: 'dashed' }]}
-                onPress={async () => {
-                  const img = await pickImageFromDevice();
-                  if (img) setKycBackImg(img);
-                }}
-              >
-                {kycBackImg ? (
-                  <Image source={{ uri: kycBackImg }} style={{ width: '100%', height: 110, borderRadius: 8 }} resizeMode="contain" />
-                ) : (
-                  <Text style={{ fontSize: 12, color: '#ea580c', fontWeight: '700' }}>📷 Tap to Upload Aadhaar Back Side</Text>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.saveModalBtn, submittingKyc && styles.btnDisabled]}
-                onPress={handleSubmitOwnerKyc}
-                disabled={submittingKyc}
-              >
-                {submittingKyc ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.saveModalBtnText}>Submit Aadhaar KYC for Verification</Text>
-                )}
-              </TouchableOpacity>
             </ScrollView>
           </View>
         </View>

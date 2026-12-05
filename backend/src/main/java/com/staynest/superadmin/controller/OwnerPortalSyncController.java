@@ -152,6 +152,10 @@ public class OwnerPortalSyncController {
 
         Long exists = jdbc.queryForObject("SELECT COUNT(*) FROM owner_profiles WHERE user_id = ?", Long.class, ownerId);
         if (exists != null && exists > 0) {
+            String curStatus = jdbc.queryForObject("SELECT verification_status FROM owner_profiles WHERE user_id = ?", String.class, ownerId);
+            if ("VERIFIED".equalsIgnoreCase(curStatus) || "APPROVED".equalsIgnoreCase(curStatus)) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Your Aadhaar KYC is already approved and cannot be edited."));
+            }
             jdbc.update("""
                     UPDATE owner_profiles
                     SET aadhaar_masked = ?, document_type = 'AADHAAR', document_masked_number = ?,
@@ -164,8 +168,8 @@ public class OwnerPortalSyncController {
         } else {
             jdbc.update("""
                     INSERT INTO owner_profiles
-                    (id, user_id, business_name, verification_status, document_type, document_masked_number, aadhaar_masked, aadhaar_front_image, aadhaar_back_image, kyc_submitted_at)
-                    VALUES (?, ?, ?, 'PENDING', 'AADHAAR', ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    (id, user_id, business_name, verification_status, document_type, document_masked_number, aadhaar_masked, aadhaar_front_image, aadhaar_back_image, kyc_submitted_at, created_at, updated_at)
+                    VALUES (?, ?, ?, 'PENDING', 'AADHAAR', ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     """, UUID.randomUUID(), ownerId, businessName.isBlank() ? null : businessName, masked, masked, frontImg, backImg);
         }
 

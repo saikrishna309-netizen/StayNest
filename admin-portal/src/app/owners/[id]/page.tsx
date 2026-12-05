@@ -55,6 +55,12 @@ export default function OwnerDetailPage() {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [confirmAction, setConfirmAction] = useState<null | { status: string; label: string }>(null);
+  const [kycModal, setKycModal] = useState<{
+    documentMaskedNumber?: string;
+    aadhaarFrontImage?: string;
+    aadhaarBackImage?: string;
+    kycStatus?: string;
+  } | null>(null);
   const [propTenantsModal, setPropTenantsModal] = useState<{
     name: string;
     tenants: { id: string; fullName: string; phone: string; roomNumber?: string; bedLabel?: string; monthlyRentPaise?: number; maskedIdProof: string; stayStatus?: string }[];
@@ -283,10 +289,31 @@ export default function OwnerDetailPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2.5 text-sm">
             <h3 className="font-bold text-slate-900">Account & KYC Statuses</h3>
             <p><span className="text-slate-500">Account Status:</span> <StatusBadge status={owner?.status} /></p>
-            <p><span className="text-slate-500">KYC Status:</span> <StatusBadge status={owner?.kycStatus || 'PENDING'} /></p>
+            <p><span className="text-slate-500">KYC Status:</span> <StatusBadge status={owner?.kycStatus === 'VERIFIED' ? 'APPROVED' : (owner?.kycStatus || 'PENDING')} /></p>
             <p><span className="text-slate-500">Business:</span> {owner?.businessName || '—'}</p>
             <p><span className="text-slate-500">PAN (Masked):</span> <span className="font-mono">{owner?.panMasked || '—'}</span></p>
             <p><span className="text-slate-500">GSTIN:</span> <span className="font-mono">{owner?.gstNumber || '—'}</span></p>
+            <div className="pt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const doc = await adminApi<{
+                      documentMaskedNumber?: string;
+                      aadhaarFrontImage?: string;
+                      aadhaarBackImage?: string;
+                      kycStatus?: string;
+                    }>(`/kyc/${id}/document-preview?reason=Owner+360+Review`);
+                    setKycModal(doc);
+                  } catch (err: unknown) {
+                    setError(err instanceof Error ? err.message : 'Owner has not submitted Aadhaar KYC yet.');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700"
+              >
+                View Aadhaar &amp; Review KYC
+              </button>
+            </div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2.5 text-sm">
             <h3 className="font-bold text-slate-900">Subscription Snapshot</h3>
@@ -534,6 +561,60 @@ export default function OwnerDetailPage() {
                 </div>
               ))
             )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!kycModal} onClose={() => setKycModal(null)} title={`Aadhaar KYC Review: ${owner?.fullName || 'Owner'}`}>
+        {kycModal && (
+          <div className="space-y-3 text-sm">
+            <p className="text-xs text-slate-600">
+              Aadhaar (Masked): <span className="font-mono font-bold text-slate-900">{kycModal.documentMaskedNumber || '—'}</span> • Status: <strong>{kycModal.kycStatus === 'VERIFIED' ? 'APPROVED' : kycModal.kycStatus}</strong>
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <p className="text-xs font-semibold text-slate-600 mb-1">Aadhaar Front Side</p>
+                {kycModal.aadhaarFrontImage ? (
+                  <img src={kycModal.aadhaarFrontImage} alt="Aadhaar Front" className="w-full h-44 object-contain rounded-lg border border-slate-200 bg-slate-50" />
+                ) : (
+                  <p className="text-xs text-slate-400">No front image uploaded.</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-600 mb-1">Aadhaar Back Side</p>
+                {kycModal.aadhaarBackImage ? (
+                  <img src={kycModal.aadhaarBackImage} alt="Aadhaar Back" className="w-full h-44 object-contain rounded-lg border border-slate-200 bg-slate-50" />
+                ) : (
+                  <p className="text-xs text-slate-400">No back image uploaded.</p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminApi(`/kyc/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'REJECTED', reason: 'Rejected from Owner Management' }) });
+                  setKycModal(null);
+                  setMsg('Owner KYC rejected.');
+                  load();
+                }}
+                className="px-3.5 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+              >
+                Reject KYC
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminApi(`/kyc/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'VERIFIED' }) });
+                  setKycModal(null);
+                  setMsg('Owner KYC approved!');
+                  load();
+                }}
+                className="px-3.5 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold"
+              >
+                Approve KYC
+              </button>
+            </div>
           </div>
         )}
       </Modal>
