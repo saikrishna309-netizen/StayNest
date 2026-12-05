@@ -81,7 +81,7 @@ export function KpiCard({
     slate: 'bg-slate-100 text-slate-700 border-slate-200',
   };
   return (
-    <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition-shadow">
+    <div className="bg-white/75 backdrop-blur-lg rounded-2xl border border-orange-200/60 p-5 shadow-xs hover:shadow-md transition-all">
       <div className="flex items-start justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
@@ -111,8 +111,8 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-      <div className={`bg-white rounded-2xl border border-slate-200 shadow-xl w-full ${maxWidth} max-h-[90vh] flex flex-col`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
+      <div className={`bg-white/90 backdrop-blur-xl rounded-2xl border border-orange-200/80 shadow-2xl w-full ${maxWidth} max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h3 className="text-lg font-bold text-slate-900">{title}</h3>
           <button
