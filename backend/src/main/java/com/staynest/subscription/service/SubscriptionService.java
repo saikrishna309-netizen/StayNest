@@ -219,8 +219,82 @@ public class SubscriptionService {
 
     private boolean isRazorpayConfigured() {
         return razorpayKeyId != null && !razorpayKeyId.isBlank()
-                && razorpayKeySecret != null && !razorpayKeySecret.isBlank()
-                && razorpayPlanId != null && !razorpayPlanId.isBlank();
+                && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
+    }
+
+    private HttpResponse<String> postRazorpaySubscription(
+            String planId,
+            boolean isYearly,
+            UUID ownerId,
+            String preferredApp,
+            boolean hasRemainingTrial,
+            LocalDate today,
+            LocalDate trialEnd
+    ) throws Exception {
+        Map<String, Object> reqBody = new LinkedHashMap<>();
+        reqBody.put("plan_id", planId);
+        reqBody.put("total_count", isYearly ? 10 : 60);
+        reqBody.put("quantity", 1);
+        reqBody.put("customer_notify", 1);
+        if (hasRemainingTrial) {
+            long remainingDays = ChronoUnit.DAYS.between(today, trialEnd);
+            reqBody.put("start_at", Instant.now().plus(remainingDays, ChronoUnit.DAYS).getEpochSecond());
+        }
+        reqBody.put("notes", Map.of(
+                "owner_id", ownerId.toString(),
+                "preferred_app", preferredApp != null ? preferredApp : "UPI"
+        ));
+
+        String jsonBody = objectMapper.writeValueAsString(reqBody);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(RAZORPAY_API_BASE + "/subscriptions"))
+                .header("Authorization", razorpayAuthHeader())
+                .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(15))
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String createRazorpayPlan(SubscriptionPlan plan, boolean isYearly) throws Exception {
+        long amountPaise = Math.max(plan.getPriceMonthlyPaise(), 100L);
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("name", plan.getName());
+        item.put("amount", amountPaise);
+        item.put("currency", "INR");
+        item.put("description", "StayNest " + plan.getName());
+
+        Map<String, Object> planBody = new LinkedHashMap<>();
+        planBody.put("period", isYearly ? "yearly" : "monthly");
+        planBody.put("interval", 1);
+        planBody.put("item", item);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(RAZORPAY_API_BASE + "/plans"))
+                .header("Authorization", razorpayAuthHeader())
+                .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(15))
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(planBody)))
+                .build();
+        HttpResponse<String> resp = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            throw new IllegalStateException("Razorpay plan creation failed (HTTP " + resp.statusCode() + "): " + extractRazorpayError(resp.body()));
+        }
+        Map<String, Object> parsed = objectMapper.readValue(resp.body(), new TypeReference<>() {});
+        return String.valueOf(parsed.get("id"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private String extractRazorpayError(String body) {
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(body, new TypeReference<>() {});
+            Object err = parsed.get("error");
+            if (err instanceof Map<?, ?> errMap && errMap.get("description") != null) {
+                return String.valueOf(errMap.get("description"));
+            }
+        } catch (Exception ignored) {
+        }
+        return body;
     }
 
     private String razorpayAuthHeader() {
@@ -237,9 +311,17 @@ public class SubscriptionService {
 
     @Transactional
     public Map<String, Object> createAutoPayMandate(UUID ownerId, String preferredApp) {
-        SubscriptionPlan proPlan = subscriptionPlanRepository.findByActiveTrue().stream()
-                .filter(p -> p.getPriceMonthlyPaise() >= 14900L || "PRO".equalsIgnoreCase(p.getPlanCode()) || "PRO_149".equalsIgnoreCase(p.getPlanCode()))
-                .findFirst()
+        return createAutoPayMandate(ownerId, preferredApp, null);
+    }
+
+    @Transactional
+    public Map<String, Object> createAutoPayMandate(UUID ownerId, String preferredApp, UUID targetPlanId) {
+        SubscriptionPlan proPlan = (targetPlanId != null
+                ? subscriptionPlanRepository.findById(targetPlanId)
+                : java.util.Optional.<SubscriptionPlan>empty())
+                .or(() -> subscriptionPlanRepository.findByActiveTrue().stream()
+                        .filter(p -> p.getPriceMonthlyPaise() >= 14900L || "PRO".equalsIgnoreCase(p.getPlanCode()) || "PRO_149".equalsIgnoreCase(p.getPlanCode()))
+                        .findFirst())
                 .orElseGet(() -> subscriptionPlanRepository.save(
                         new SubscriptionPlan("PRO_149", "StayNest Pro Plan", 14900L, 999, 9999, 10, true)
                 ));
@@ -254,31 +336,19 @@ public class SubscriptionService {
 
         if (isRazorpayConfigured()) {
             try {
-                Map<String, Object> reqBody = new LinkedHashMap<>();
-                reqBody.put("plan_id", razorpayPlanId.trim());
-                reqBody.put("total_count", 120);
-                reqBody.put("quantity", 1);
-                reqBody.put("customer_notify", 1);
-                // Only defer first charge if the user still has remaining days in their 30-day account trial
-                if (hasRemainingTrial) {
-                    long remainingDays = ChronoUnit.DAYS.between(today, trialEnd);
-                    reqBody.put("start_at", Instant.now().plus(remainingDays, ChronoUnit.DAYS).getEpochSecond());
+                boolean isYearly = proPlan.getPlanCode() != null && proPlan.getPlanCode().toUpperCase().contains("YEAR");
+                String effectiveRzpPlanId = (targetPlanId == null && razorpayPlanId != null && !razorpayPlanId.isBlank())
+                        ? razorpayPlanId.trim()
+                        : createRazorpayPlan(proPlan, isYearly);
+
+                HttpResponse<String> response = postRazorpaySubscription(effectiveRzpPlanId, isYearly, ownerId, preferredApp, hasRemainingTrial, today, trialEnd);
+                if (response.statusCode() == 400 || response.statusCode() == 404) {
+                    // Configured fallback plan_id may not exist in the active Razorpay account; auto-create a matching plan and retry once
+                    log.warn("Razorpay subscription rejected plan {} ({}): {}. Creating matching Razorpay plan.", effectiveRzpPlanId, response.statusCode(), response.body());
+                    effectiveRzpPlanId = createRazorpayPlan(proPlan, isYearly);
+                    response = postRazorpaySubscription(effectiveRzpPlanId, isYearly, ownerId, preferredApp, hasRemainingTrial, today, trialEnd);
                 }
-                reqBody.put("notes", Map.of(
-                        "owner_id", ownerId.toString(),
-                        "preferred_app", preferredApp != null ? preferredApp : "PHONEPE"
-                ));
 
-                String jsonBody = objectMapper.writeValueAsString(reqBody);
-                HttpRequest request = HttpRequest.newBuilder()
-                        .uri(URI.create(RAZORPAY_API_BASE + "/subscriptions"))
-                        .header("Authorization", razorpayAuthHeader())
-                        .header("Content-Type", "application/json")
-                        .timeout(Duration.ofSeconds(15))
-                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                        .build();
-
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() >= 200 && response.statusCode() < 300) {
                     Map<String, Object> rzpResp = objectMapper.readValue(response.body(), new TypeReference<>() {});
                     if (rzpResp.get("id") != null) {
@@ -290,7 +360,8 @@ public class SubscriptionService {
                     gatewayMode = "RAZORPAY";
                 } else {
                     log.error("Razorpay create subscription failed ({}): {}", response.statusCode(), response.body());
-                    throw new IllegalStateException("Razorpay subscription creation failed: HTTP " + response.statusCode());
+                    String detail = extractRazorpayError(response.body());
+                    throw new IllegalStateException("Razorpay subscription creation failed (HTTP " + response.statusCode() + "): " + detail);
                 }
             } catch (Exception ex) {
                 log.error("Failed to create Razorpay subscription for owner {}", ownerId, ex);

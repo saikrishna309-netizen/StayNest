@@ -249,7 +249,7 @@ public class SuperAdminSubscriptionController {
         if (!upiId.contains("@")) {
             return ResponseEntity.badRequest().body(Map.of("message", "Please enter a valid customer UPI ID (e.g. name@okaxis)"));
         }
-        Map<String, Object> mandate = subscriptionService.createAutoPayMandate(ownerId, "UPI");
+        Map<String, Object> mandate = subscriptionService.createAutoPayMandate(ownerId, "UPI", planId);
         String gwSubId = String.valueOf(mandate.getOrDefault("subscriptionId", ""));
         jdbc.update("""
                 UPDATE owner_subscriptions
