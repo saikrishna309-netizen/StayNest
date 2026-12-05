@@ -28,6 +28,10 @@ import {
   Menu,
   X,
   Shield,
+  Search,
+  AlertOctagon,
+  UserX,
+  RotateCcw,
 } from 'lucide-react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 
@@ -41,6 +45,8 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'OVERVIEW',
     items: [
       { label: 'Dashboard', href: '/', icon: LayoutDashboard },
+      { label: 'Global Search', href: '/global-search', icon: Search },
+      { label: 'Alerts Center', href: '/alerts', icon: AlertOctagon },
       { label: 'Analytics & Reports', href: '/analytics', icon: BarChart3 },
     ],
   },
@@ -48,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'PLATFORM MANAGEMENT',
     items: [
       { label: 'Owner Management', href: '/owners', icon: Users },
+      { label: 'Data Lifecycle', href: '/data-lifecycle', icon: UserX },
       { label: 'Property Management', href: '/properties', icon: Building2 },
       { label: 'Tenant Overview', href: '/tenants', icon: UserCheck },
       { label: 'KYC & Verification', href: '/kyc', icon: ShieldCheck },
@@ -75,6 +82,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'SYSTEM & SECURITY',
     items: [
       { label: 'System Health', href: '/system-health', icon: Activity },
+      { label: 'Failed Operations', href: '/operations/failed-jobs', icon: RotateCcw },
       { label: 'Application Logs', href: '/logs', icon: FileWarning },
       { label: 'Database & Backups', href: '/backups', icon: Database },
       { label: 'Audit Logs', href: '/audit-logs', icon: ScrollText },

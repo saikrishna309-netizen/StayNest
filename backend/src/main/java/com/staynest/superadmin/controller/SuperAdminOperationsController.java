@@ -44,8 +44,11 @@ public class SuperAdminOperationsController {
     @GetMapping("/kyc")
     public ResponseEntity<List<Map<String, Object>>> listKycRequests(
             @RequestParam(defaultValue = "ALL") String status) {
-        String clause = "ALL".equalsIgnoreCase(status) ? "" : " WHERE op.verification_status = ? ";
-        Object[] args = "ALL".equalsIgnoreCase(status) ? new Object[]{} : new Object[]{status};
+        String clause = "ALL".equalsIgnoreCase(status) ? ""
+                : "ESCALATED".equalsIgnoreCase(status) ? " WHERE op.kyc_escalated = TRUE "
+                : " WHERE op.verification_status = ? ";
+        Object[] args = ("ALL".equalsIgnoreCase(status) || "ESCALATED".equalsIgnoreCase(status))
+                ? new Object[]{} : new Object[]{status};
         return ResponseEntity.ok(jdbc.queryForList("""
                 SELECT op.id, op.user_id AS "ownerId", u.full_name AS "ownerName", u.email, u.phone,
                        op.business_name AS "businessName",
@@ -53,12 +56,14 @@ public class SuperAdminOperationsController {
                        op.gst_number AS "gstNumber", op.verification_status AS "kycStatus",
                        op.kyc_rejection_reason AS "rejectionReason",
                        op.kyc_reviewed_at AS "reviewedAt",
+                       op.kyc_escalated AS "kycEscalated",
+                       op.kyc_escalated_at AS "kycEscalatedAt",
                        op.document_type AS "documentType",
                        op.document_masked_number AS "documentMaskedNumber"
                 FROM owner_profiles op
                 JOIN users u ON op.user_id = u.id
                 """ + clause + """
-                ORDER BY CASE WHEN op.verification_status = 'PENDING' THEN 0 ELSE 1 END, u.created_at DESC
+                ORDER BY CASE WHEN op.kyc_escalated = TRUE THEN 0 WHEN op.verification_status = 'PENDING' THEN 1 ELSE 2 END, u.created_at DESC
                 """, args));
     }
 
@@ -74,12 +79,61 @@ public class SuperAdminOperationsController {
         String prev = jdbc.queryForObject("SELECT verification_status FROM owner_profiles WHERE user_id = ?", String.class, ownerId);
         jdbc.update("""
                 UPDATE owner_profiles
-                SET verification_status = ?, kyc_rejection_reason = ?, kyc_reviewed_by = ?, kyc_reviewed_at = CURRENT_TIMESTAMP
+                SET verification_status = ?, kyc_rejection_reason = ?, kyc_reviewed_by = ?, kyc_reviewed_at = CURRENT_TIMESTAMP, kyc_escalated = FALSE
                 WHERE user_id = ?
                 """, nextStatus, "REJECTED".equals(nextStatus) ? reason : null, actor.getId(), ownerId);
 
         auditService.log(actor, "KYC_" + nextStatus, "OWNER_KYC", ownerId.toString(), prev, nextStatus + (reason.isBlank() ? "" : " | " + reason), req.getRemoteAddr());
         return ResponseEntity.ok(Map.of("ownerId", ownerId, "kycStatus", nextStatus));
+    }
+
+    @PostMapping("/kyc/{ownerId}/escalate")
+    @Transactional
+    public ResponseEntity<?> escalateKyc(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @PathVariable UUID ownerId,
+            @RequestBody(required = false) Map<String, String> body,
+            HttpServletRequest req) {
+        String reason = body != null ? body.getOrDefault("reason", "Escalated for Senior Admin review") : "Escalated for Senior Admin review";
+        jdbc.update("UPDATE owner_profiles SET kyc_escalated = TRUE, kyc_escalated_at = CURRENT_TIMESTAMP WHERE user_id = ?", ownerId);
+        auditService.log(actor, "KYC_ESCALATED", "OWNER_KYC", ownerId.toString(), null, reason, req.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("ownerId", ownerId, "escalated", true));
+    }
+
+    @GetMapping("/kyc/{ownerId}/document-preview")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> previewKycDocument(
+            @AuthenticationPrincipal AdminPrincipal actor,
+            @PathVariable UUID ownerId,
+            @RequestParam(defaultValue = "Verification review") String reason) {
+        jdbc.update("""
+                INSERT INTO kyc_access_logs (id, owner_id, admin_id, admin_email, action, reason)
+                VALUES (?, ?, ?, ?, 'DOCUMENT_PREVIEW', ?)
+                """, UUID.randomUUID(), ownerId, actor.getId(), actor.getEmail(), reason);
+
+        Map<String, Object> doc = jdbc.queryForMap("""
+                SELECT op.user_id AS "ownerId", u.full_name AS "ownerName", op.business_name AS "businessName",
+                       CASE WHEN op.pan_number IS NOT NULL AND LENGTH(op.pan_number) >= 4 THEN CONCAT('XXXXXX', RIGHT(op.pan_number, 4)) ELSE 'NOT_PROVIDED' END AS "panMasked",
+                       op.gst_number AS "gstNumber", op.document_type AS "documentType",
+                       COALESCE(op.document_masked_number, 'XXXX-XXXX-****') AS "documentMaskedNumber",
+                       op.document_url AS "documentUrl", op.verification_status AS "kycStatus"
+                FROM owner_profiles op
+                JOIN users u ON op.user_id = u.id
+                WHERE op.user_id = ?
+                """, ownerId);
+        return ResponseEntity.ok(doc);
+    }
+
+    @GetMapping("/kyc/access-logs")
+    public ResponseEntity<List<Map<String, Object>>> listKycAccessLogs() {
+        return ResponseEntity.ok(jdbc.queryForList("""
+                SELECT kal.id, kal.owner_id AS "ownerId", u.full_name AS "ownerName",
+                       kal.admin_email AS "adminEmail", kal.action, kal.reason, kal.created_at AS "createdAt"
+                FROM kyc_access_logs kal
+                LEFT JOIN users u ON kal.owner_id = u.id
+                ORDER BY kal.created_at DESC
+                LIMIT 50
+                """));
     }
 
     // ── FEATURE FLAGS ──

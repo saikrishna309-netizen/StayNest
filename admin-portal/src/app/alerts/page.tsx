@@ -1,0 +1,99 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { adminApi, formatDateTime } from '@/lib/api';
+import { AlertBanner, EmptyState, PageHeader, StatusBadge } from '@/components/ui/Primitives';
+
+interface AlertRow {
+  id: string;
+  alertType: string;
+  severity: string;
+  title: string;
+  message: string;
+  status: string;
+  resolvedBy?: string;
+  createdAt: string;
+}
+
+export default function AlertsCenterPage() {
+  const [status, setStatus] = useState('ALL');
+  const [alerts, setAlerts] = useState<AlertRow[]>([]);
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    const res = await adminApi<AlertRow[]>(`/alerts?status=${status}`);
+    setAlerts(res);
+  }, [status]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const scanNow = async () => {
+    const res = await adminApi<{ newAlertsCreated: number }>('/alerts/scan', { method: 'POST' });
+    setMsg(`Platform scan complete. ${res.newAlertsCreated} new alerts created.`);
+    load();
+  };
+
+  const updateAlert = async (id: string, nextStatus: string) => {
+    await adminApi(`/alerts/${id}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus }) });
+    setMsg(`Alert marked as ${nextStatus}.`);
+    load();
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Platform Alerts Center"
+        subtitle="Monitor failed payments, subscription expiry, KYC pending, API errors & security anomalies"
+        actions={
+          <>
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm">
+              <option value="ALL">All Alerts</option>
+              <option value="OPEN">Open</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+              <option value="ESCALATED">Escalated</option>
+              <option value="RESOLVED">Resolved</option>
+            </select>
+            <button onClick={scanNow} className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-900 text-white rounded-lg text-sm font-semibold">
+              <RefreshCw className="w-4 h-4" /> Scan Platform
+            </button>
+          </>
+        }
+      />
+
+      {msg && <AlertBanner type="success" message={msg} />}
+
+      {alerts.length === 0 ? (
+        <EmptyState title="No active platform alerts" description="Click 'Scan Platform' to check live database health, KYC queue, payments & expiring subscriptions." />
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+          {alerts.map((a) => (
+            <div key={a.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <StatusBadge status={a.severity === 'HIGH' ? 'ERROR' : 'WARN'} />
+                  <StatusBadge status={a.status} />
+                  <span className="font-mono text-xs text-slate-500">{a.alertType}</span>
+                </div>
+                <p className="font-bold text-slate-900 text-sm">{a.title}</p>
+                <p className="text-xs text-slate-600">{a.message}</p>
+                <p className="text-[11px] text-slate-400 mt-1">{formatDateTime(a.createdAt)}</p>
+              </div>
+              <div className="flex gap-1.5">
+                {a.status === 'OPEN' && (
+                  <button onClick={() => updateAlert(a.id, 'ACKNOWLEDGED')} className="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Acknowledge</button>
+                )}
+                {a.status !== 'ESCALATED' && a.status !== 'RESOLVED' && (
+                  <button onClick={() => updateAlert(a.id, 'ESCALATED')} className="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-semibold">Escalate</button>
+                )}
+                {a.status !== 'RESOLVED' && (
+                  <button onClick={() => updateAlert(a.id, 'RESOLVED')} className="px-3 py-1.5 rounded-lg bg-emerald-800 text-white text-xs font-semibold">Resolve</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

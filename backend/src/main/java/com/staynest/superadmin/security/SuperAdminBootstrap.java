@@ -43,7 +43,8 @@ public class SuperAdminBootstrap implements CommandLineRunner {
     public void run(String... args) {
         try (Connection conn = dataSource.getConnection()) {
             ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V6__super_admin_portal.sql"));
-            log.info("Verified Super Admin Portal schema (V6__super_admin_portal.sql)");
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V7__super_admin_advanced_upgrade.sql"));
+            log.info("Verified Super Admin Portal schema (V6 & V7)");
         } catch (Exception e) {
             log.warn("Super Admin schema check warning: {}", e.getMessage());
         }

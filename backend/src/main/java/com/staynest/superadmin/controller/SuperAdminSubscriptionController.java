@@ -150,6 +150,8 @@ public class SuperAdminSubscriptionController {
                 SELECT os.id, os.owner_id AS "ownerId", os.plan_id AS "planId",
                        os.status, os.start_date AS "startDate", os.end_date AS "endDate",
                        os.auto_renew AS "autoRenew", os.admin_notes AS "adminNotes", os.created_at AS "createdAt",
+                       os.grace_period_days AS "gracePeriodDays", os.is_complimentary AS "isComplimentary",
+                       os.complimentary_reason AS "complimentaryReason", os.scheduled_cancel_at AS "scheduledCancelAt",
                        u.full_name AS "ownerName", u.email AS "ownerEmail", u.phone AS "ownerPhone",
                        sp.name AS "planName", sp.plan_code AS "planCode", sp.price_monthly_paise AS "priceMonthlyPaise"
                 FROM owner_subscriptions os
@@ -158,6 +160,33 @@ public class SuperAdminSubscriptionController {
                 """ + clause + """
                 ORDER BY os.created_at DESC
                 """, args));
+    }
+
+    @GetMapping("/subscriptions/adjustments")
+    public ResponseEntity<List<Map<String, Object>>> listAdjustments(
+            @RequestParam(required = false) UUID ownerId) {
+        if (ownerId != null) {
+            return ResponseEntity.ok(jdbc.queryForList("""
+                    SELECT sa.id, sa.subscription_id AS "subscriptionId", sa.owner_id AS "ownerId",
+                           sa.admin_email AS "adminEmail", sa.adjustment_type AS "adjustmentType",
+                           sa.reason, sa.before_state AS "beforeState", sa.after_state AS "afterState",
+                           sa.created_at AS "createdAt", u.full_name AS "ownerName"
+                    FROM subscription_adjustments sa
+                    LEFT JOIN users u ON sa.owner_id = u.id
+                    WHERE sa.owner_id = ?
+                    ORDER BY sa.created_at DESC
+                    """, ownerId));
+        }
+        return ResponseEntity.ok(jdbc.queryForList("""
+                SELECT sa.id, sa.subscription_id AS "subscriptionId", sa.owner_id AS "ownerId",
+                       sa.admin_email AS "adminEmail", sa.adjustment_type AS "adjustmentType",
+                       sa.reason, sa.before_state AS "beforeState", sa.after_state AS "afterState",
+                       sa.created_at AS "createdAt", u.full_name AS "ownerName"
+                FROM subscription_adjustments sa
+                LEFT JOIN users u ON sa.owner_id = u.id
+                ORDER BY sa.created_at DESC
+                LIMIT 100
+                """));
     }
 
     @PostMapping("/subscriptions/assign")
@@ -170,20 +199,36 @@ public class SuperAdminSubscriptionController {
         UUID planId = UUID.fromString(String.valueOf(body.get("planId")));
         int days = (int) toLong(body.get("durationDays"), 30);
         String status = String.valueOf(body.getOrDefault("status", "ACTIVE"));
+        boolean isComplimentary = Boolean.parseBoolean(String.valueOf(body.getOrDefault("isComplimentary", "false")));
+        String compReason = String.valueOf(body.getOrDefault("complimentaryReason", "")).trim();
+        String paymentTxnId = body.get("paymentTxnId") != null ? String.valueOf(body.get("paymentTxnId")).trim() : "";
+        int graceDays = (int) toLong(body.get("gracePeriodDays"), 3);
         String notes = String.valueOf(body.getOrDefault("notes", "Assigned by Super Admin"));
 
-        jdbc.update("UPDATE owner_subscriptions SET status = 'REPLACED' WHERE owner_id = ? AND status IN ('ACTIVE','TRIAL')", ownerId);
+        Long planPrice = jdbc.queryForObject("SELECT price_monthly_paise FROM subscription_plans WHERE id = ?", Long.class, planId);
+        if (planPrice != null && planPrice > 0 && "ACTIVE".equalsIgnoreCase(status) && !isComplimentary && paymentTxnId.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Paid plan access requires either a verified payment transaction ID or an explicit complimentary entitlement reason."
+            ));
+        }
+
+        jdbc.update("UPDATE owner_subscriptions SET status = 'REPLACED' WHERE owner_id = ? AND status IN ('ACTIVE','TRIAL','PAUSED')", ownerId);
 
         UUID subId = UUID.randomUUID();
         LocalDate start = LocalDate.now();
-        LocalDate end = start.plusDays(days);
-        jdbc.update("""
-                INSERT INTO owner_subscriptions (id, owner_id, plan_id, status, start_date, end_date, auto_renew, admin_notes)
-                VALUES (?, ?, ?, ?, ?, ?, TRUE, ?)
-                """, subId, ownerId, planId, status, start, end, notes);
+        LocalDate end = body.get("customExpiryDate") != null && !String.valueOf(body.get("customExpiryDate")).isBlank()
+                ? LocalDate.parse(String.valueOf(body.get("customExpiryDate")))
+                : start.plusDays(days);
 
+        jdbc.update("""
+                INSERT INTO owner_subscriptions (id, owner_id, plan_id, status, start_date, end_date, auto_renew, admin_notes, grace_period_days, is_complimentary, complimentary_reason)
+                VALUES (?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?)
+                """, subId, ownerId, planId, status, start, end, notes, graceDays, isComplimentary, isComplimentary ? compReason : null);
+
+        String adjReason = isComplimentary ? ("Complimentary: " + compReason) : notes;
+        recordAdjustment(subId, ownerId, actor, "ASSIGN_" + status, adjReason, null, "Plan=" + planId + " End=" + end);
         auditService.log(actor, "SUBSCRIPTION_ASSIGNED", "OWNER_SUBSCRIPTION", subId.toString(), null,
-                "Owner=" + ownerId + " Plan=" + planId + " Days=" + days, req.getRemoteAddr());
+                "Owner=" + ownerId + " Plan=" + planId + " End=" + end + " Comp=" + isComplimentary, req.getRemoteAddr());
         return ResponseEntity.ok(Map.of("id", subId, "status", status, "endDate", end));
     }
 
@@ -194,9 +239,23 @@ public class SuperAdminSubscriptionController {
             @PathVariable UUID id,
             @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
+        Map<String, Object> cur = jdbc.queryForMap("SELECT owner_id, end_date, status FROM owner_subscriptions WHERE id = ?", id);
+        UUID ownerId = (UUID) cur.get("owner_id");
+        String before = "endDate=" + cur.get("end_date") + ", status=" + cur.get("status");
+        String reason = String.valueOf(body.getOrDefault("reason", "Manual extension by Super Admin"));
+
+        if (body.get("customExpiryDate") != null && !String.valueOf(body.get("customExpiryDate")).isBlank()) {
+            LocalDate customDate = LocalDate.parse(String.valueOf(body.get("customExpiryDate")));
+            jdbc.update("UPDATE owner_subscriptions SET end_date = ?, status = 'ACTIVE' WHERE id = ?", customDate, id);
+            recordAdjustment(id, ownerId, actor, "CUSTOM_EXPIRY", reason, before, "endDate=" + customDate + ", status=ACTIVE");
+            auditService.log(actor, "SUBSCRIPTION_EXTENDED", "OWNER_SUBSCRIPTION", id.toString(), before, "endDate=" + customDate, req.getRemoteAddr());
+            return ResponseEntity.ok(Map.of("id", id, "endDate", customDate));
+        }
+
         int extraDays = (int) toLong(body.get("days"), 30);
         jdbc.update("UPDATE owner_subscriptions SET end_date = end_date + (? * INTERVAL '1 day'), status = 'ACTIVE' WHERE id = ?", extraDays, id);
-        auditService.log(actor, "SUBSCRIPTION_EXTENDED", "OWNER_SUBSCRIPTION", id.toString(), null, "+" + extraDays + " days", req.getRemoteAddr());
+        recordAdjustment(id, ownerId, actor, "EXTEND_" + extraDays + "D", reason, before, "+" + extraDays + " days");
+        auditService.log(actor, "SUBSCRIPTION_EXTENDED", "OWNER_SUBSCRIPTION", id.toString(), before, "+" + extraDays + " days", req.getRemoteAddr());
         return ResponseEntity.ok(Map.of("id", id, "extendedDays", extraDays));
     }
 
@@ -205,17 +264,46 @@ public class SuperAdminSubscriptionController {
     public ResponseEntity<?> updateSubscriptionStatus(
             @AuthenticationPrincipal AdminPrincipal actor,
             @PathVariable UUID id,
-            @RequestBody Map<String, String> body,
+            @RequestBody Map<String, Object> body,
             HttpServletRequest req) {
-        String status = body.get("status");
-        UUID newPlanId = body.get("planId") != null ? UUID.fromString(body.get("planId")) : null;
+        Map<String, Object> cur = jdbc.queryForMap("SELECT owner_id, plan_id, status, grace_period_days FROM owner_subscriptions WHERE id = ?", id);
+        UUID ownerId = (UUID) cur.get("owner_id");
+        String before = "plan=" + cur.get("plan_id") + ", status=" + cur.get("status") + ", grace=" + cur.get("grace_period_days");
+
+        String status = body.get("status") != null ? String.valueOf(body.get("status")) : null;
+        UUID newPlanId = body.get("planId") != null && !String.valueOf(body.get("planId")).isBlank()
+                ? UUID.fromString(String.valueOf(body.get("planId"))) : null;
+        Integer graceDays = body.get("gracePeriodDays") != null ? (int) toLong(body.get("gracePeriodDays"), 3) : null;
+        String scheduledCancelAt = body.get("scheduledCancelAt") != null ? String.valueOf(body.get("scheduledCancelAt")) : null;
+        String reason = String.valueOf(body.getOrDefault("reason", "Modified by Super Admin"));
+
         if (newPlanId != null) {
             jdbc.update("UPDATE owner_subscriptions SET plan_id = ?, status = COALESCE(?, status) WHERE id = ?", newPlanId, status, id);
-        } else {
-            jdbc.update("UPDATE owner_subscriptions SET status = ? WHERE id = ?", status, id);
+        } else if (graceDays != null) {
+            jdbc.update("UPDATE owner_subscriptions SET grace_period_days = ? WHERE id = ?", graceDays, id);
+        } else if (scheduledCancelAt != null && !scheduledCancelAt.isBlank()) {
+            jdbc.update("UPDATE owner_subscriptions SET scheduled_cancel_at = ?, auto_renew = FALSE WHERE id = ?", LocalDate.parse(scheduledCancelAt), id);
+        } else if (status != null) {
+            if ("PAUSED".equalsIgnoreCase(status)) {
+                jdbc.update("UPDATE owner_subscriptions SET status = 'PAUSED', paused_at = CURRENT_TIMESTAMP WHERE id = ?", id);
+            } else if ("CANCELLED".equalsIgnoreCase(status)) {
+                jdbc.update("UPDATE owner_subscriptions SET status = 'CANCELLED', cancelled_at = CURRENT_TIMESTAMP, auto_renew = FALSE WHERE id = ?", id);
+            } else {
+                jdbc.update("UPDATE owner_subscriptions SET status = ? WHERE id = ?", status, id);
+            }
         }
-        auditService.log(actor, "SUBSCRIPTION_MODIFIED", "OWNER_SUBSCRIPTION", id.toString(), null, "Status=" + status, req.getRemoteAddr());
-        return ResponseEntity.ok(Map.of("id", id, "status", status));
+
+        String after = "plan=" + (newPlanId != null ? newPlanId : cur.get("plan_id")) + ", status=" + (status != null ? status : cur.get("status"));
+        recordAdjustment(id, ownerId, actor, "STATUS_OR_PLAN_UPDATE", reason, before, after);
+        auditService.log(actor, "SUBSCRIPTION_MODIFIED", "OWNER_SUBSCRIPTION", id.toString(), before, after, req.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("id", id, "updated", true));
+    }
+
+    private void recordAdjustment(UUID subId, UUID ownerId, AdminPrincipal actor, String type, String reason, String before, String after) {
+        jdbc.update("""
+                INSERT INTO subscription_adjustments (id, subscription_id, owner_id, admin_id, admin_email, adjustment_type, reason, before_state, after_state)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), subId, ownerId, actor.getId(), actor.getEmail(), type, reason, before, after);
     }
 
     // ── COUPONS ──

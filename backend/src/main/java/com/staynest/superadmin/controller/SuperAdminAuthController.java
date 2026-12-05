@@ -2,6 +2,7 @@ package com.staynest.superadmin.controller;
 
 import com.staynest.superadmin.security.AdminPrincipal;
 import com.staynest.superadmin.service.SuperAdminAuthService;
+import com.staynest.superadmin.service.SuperAdminSecurityService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,19 +16,28 @@ import java.util.UUID;
 public class SuperAdminAuthController {
 
     private final SuperAdminAuthService authService;
+    private final SuperAdminSecurityService securityService;
 
-    public SuperAdminAuthController(SuperAdminAuthService authService) {
+    public SuperAdminAuthController(SuperAdminAuthService authService, SuperAdminSecurityService securityService) {
         this.authService = authService;
+        this.securityService = securityService;
     }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> body, HttpServletRequest req) {
+        securityService.checkRateLimit("login:" + req.getRemoteAddr(), 15, 60_000L);
         return ResponseEntity.ok(authService.login(
                 body.get("email"),
                 body.get("password"),
                 req.getRemoteAddr(),
                 req.getHeader("User-Agent")
         ));
+    }
+
+    @PostMapping("/reauth")
+    public ResponseEntity<?> reauth(@AuthenticationPrincipal AdminPrincipal principal, @RequestBody Map<String, String> body) {
+        securityService.verifyReauthPassword(principal, body.get("password"));
+        return ResponseEntity.ok(Map.of("verified", true));
     }
 
     @PostMapping("/verify-2fa")
