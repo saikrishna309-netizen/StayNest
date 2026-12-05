@@ -39,6 +39,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const [selectedApp, setSelectedApp] = useState<AutoPayApp>('PHONEPE');
   const [plans, setPlans] = useState<BackendSubscriptionPlan[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
@@ -58,7 +59,11 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   }, [visible, reason]);
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
-  const selectedPriceRupees = selectedPlan ? Math.round(selectedPlan.priceMonthlyPaise / 100) : 149;
+  const selectedMonthlyRupees = selectedPlan ? Math.round(selectedPlan.priceMonthlyPaise / 100) : 149;
+  const selectedAnnualRupees = selectedPlan?.priceAnnualPaise && selectedPlan.priceAnnualPaise > 0
+    ? Math.round(selectedPlan.priceAnnualPaise / 100)
+    : Math.round(selectedMonthlyRupees * 12 * 0.9);
+  const selectedPriceRupees = billingCycle === 'YEARLY' ? selectedAnnualRupees : selectedMonthlyRupees;
 
   const nextMonthDate = formatDisplayDate(
     new Date(Date.now() + 30 * 86_400_000).toISOString().split('T')[0]
@@ -113,13 +118,13 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const handleStartTrial = async () => {
     setSubmitting(true);
     try {
-      if (selectedPlan && selectedPlan.planCode !== 'PRO_149') {
-        const nextState = await activatePlanById(selectedPlan.id);
+      if (selectedPlan && (billingCycle === 'YEARLY' || selectedPlan.planCode !== 'PRO_149')) {
+        const nextState = await activatePlanById(selectedPlan.id, billingCycle);
         onActivated?.(nextState);
         onClose();
         Alert.alert(
           '👑 Plan Activated!',
-          `${selectedPlan.name} (₹${selectedPriceRupees}/mo) is now active and synced!`
+          `${selectedPlan.name} (${billingCycle === 'YEARLY' ? `₹${selectedAnnualRupees}/yr • 10% Off` : `₹${selectedMonthlyRupees}/mo`}) is now active and synced!`
         );
         return;
       }
@@ -162,13 +167,43 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               <Text style={styles.reasonText}>{reasonBannerText}</Text>
             </View>
 
+            {/* Billing Cycle Toggle (Monthly vs Yearly 10% Off) */}
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              <TouchableOpacity
+                onPress={() => setBillingCycle('MONTHLY')}
+                style={[
+                  styles.methodChip,
+                  billingCycle === 'MONTHLY' && styles.methodChipActive,
+                ]}
+              >
+                <Text style={[styles.methodChipText, billingCycle === 'MONTHLY' && styles.methodChipTextActive]}>
+                  Monthly
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setBillingCycle('YEARLY')}
+                style={[
+                  styles.methodChip,
+                  billingCycle === 'YEARLY' && styles.methodChipActive,
+                ]}
+              >
+                <Text style={[styles.methodChipText, billingCycle === 'YEARLY' && styles.methodChipTextActive]}>
+                  Yearly (Save 10%)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             {/* Live DB Plan Selector (₹149 up to 2 properties / ₹399 >2 properties) */}
             {plans.length > 0 && (
               <View style={{ marginBottom: 14, gap: 8 }}>
                 <Text style={styles.methodLabel}>CHOOSE YOUR PLAN</Text>
                 {plans.map((pl) => {
                   const isSel = pl.id === selectedPlan?.id;
-                  const price = Math.round(pl.priceMonthlyPaise / 100);
+                  const monthly = Math.round(pl.priceMonthlyPaise / 100);
+                  const annual = pl.priceAnnualPaise && pl.priceAnnualPaise > 0
+                    ? Math.round(pl.priceAnnualPaise / 100)
+                    : Math.round(monthly * 12 * 0.9);
+                  const displayPrice = billingCycle === 'YEARLY' ? annual : monthly;
                   const propLabel = pl.maxProperties >= 100 ? 'More than 2 / Unlimited Properties' : `Up to ${pl.maxProperties} Properties`;
                   return (
                     <TouchableOpacity
@@ -193,8 +228,12 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                         <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>{propLabel} • All Features</Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={{ fontSize: 17, fontWeight: '900', color: '#ea580c' }}>₹{price}</Text>
-                        <Text style={{ fontSize: 10, color: '#64748b' }}>/month</Text>
+                        <Text style={{ fontSize: 17, fontWeight: '900', color: '#ea580c' }}>
+                          ₹{displayPrice.toLocaleString('en-IN')}
+                        </Text>
+                        <Text style={{ fontSize: 10, color: '#64748b' }}>
+                          {billingCycle === 'YEARLY' ? '/year (10% off)' : '/month'}
+                        </Text>
                       </View>
                     </TouchableOpacity>
                   );
@@ -205,8 +244,12 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             {/* Price Hero */}
             <View style={styles.priceCard}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <Text style={styles.priceZero}>{isExpired ? `₹${selectedPriceRupees}` : '₹0'}</Text>
-                <Text style={styles.priceToday}>{isExpired ? '/month' : 'Today'}</Text>
+                <Text style={styles.priceZero}>
+                  {isExpired || billingCycle === 'YEARLY' ? `₹${selectedPriceRupees.toLocaleString('en-IN')}` : '₹0'}
+                </Text>
+                <Text style={styles.priceToday}>
+                  {billingCycle === 'YEARLY' ? '/year (10% off)' : isExpired ? '/month' : 'Today'}
+                </Text>
               </View>
               <Text style={styles.priceSub}>
                 {isExpired ? (

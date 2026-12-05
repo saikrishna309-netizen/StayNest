@@ -35,6 +35,9 @@ export default function SubscriptionsPage() {
   const [tab, setTab] = useState<'list' | 'adjustments'>('list');
   const [status, setStatus] = useState('ALL');
   const [items, setItems] = useState<SubRow[]>([]);
+  const [plans, setPlans] = useState<{ id: string; name: string; priceMonthlyPaise: number; active: boolean }[]>([]);
+  const [upgradeTarget, setUpgradeTarget] = useState<SubRow | null>(null);
+  const [upgradePlanId, setUpgradePlanId] = useState('');
   const [adjustments, setAdjustments] = useState<AdjustmentRow[]>([]);
   const [customSub, setCustomSub] = useState<SubRow | null>(null);
   const [customDate, setCustomDate] = useState('');
@@ -42,13 +45,28 @@ export default function SubscriptionsPage() {
   const [msg, setMsg] = useState('');
 
   const load = useCallback(async () => {
-    const [subs, adjs] = await Promise.all([
+    const [subs, adjs, planList] = await Promise.all([
       adminApi<SubRow[]>(`/subscriptions?status=${status}`),
       adminApi<AdjustmentRow[]>('/subscriptions/adjustments'),
+      adminApi<{ id: string; name: string; priceMonthlyPaise: number; active: boolean }[]>('/plans'),
     ]);
     setItems(subs);
     setAdjustments(adjs);
+    setPlans(planList.filter((p) => p.active));
   }, [status]);
+
+  const applyPlanChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!upgradeTarget || !upgradePlanId) return;
+    await adminApi(`/subscriptions/${upgradeTarget.id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ planId: upgradePlanId, status: 'ACTIVE', reason: reason || 'Plan upgraded/changed by Super Admin' }),
+    });
+    setUpgradeTarget(null);
+    setReason('');
+    setMsg('Owner subscription plan updated and synced with mobile app.');
+    load();
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -142,6 +160,12 @@ export default function SubscriptionsPage() {
                   </td>
                   <td className="py-3 px-4"><StatusBadge status={s.status} /></td>
                   <td className="py-3 px-4 text-right space-x-1">
+                    <button
+                      onClick={() => { setUpgradeTarget(s); setUpgradePlanId(plans[0]?.id || ''); }}
+                      className="px-2 py-1 rounded bg-orange-50 text-orange-800 text-xs font-semibold"
+                    >
+                      Upgrade/Plan
+                    </button>
                     {[7, 15, 30, 90].map((d) => (
                       <button key={d} onClick={() => extendSub(s.id, d)} className="px-2 py-1 rounded bg-emerald-50 text-emerald-800 text-xs font-semibold">+{d}d</button>
                     ))}
@@ -189,6 +213,21 @@ export default function SubscriptionsPage() {
           </table>
         </div>
       )}
+
+      <Modal open={!!upgradeTarget} onClose={() => setUpgradeTarget(null)} title={`Upgrade / Change Plan — ${upgradeTarget?.ownerName || ''}`}>
+        <form onSubmit={applyPlanChange} className="space-y-3 text-sm">
+          <select value={upgradePlanId} onChange={(e) => setUpgradePlanId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200">
+            {plans.map((p) => (
+              <option key={p.id} value={p.id}>{p.name} ({formatINR(p.priceMonthlyPaise)}/mo)</option>
+            ))}
+          </select>
+          <input required placeholder="Reason (e.g. Upgraded to ₹399 Unlimited)" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-slate-200" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setUpgradeTarget(null)} className="px-4 py-2 rounded-lg bg-slate-100">Cancel</button>
+            <button type="submit" className="px-4 py-2 rounded-lg bg-orange-600 text-white font-semibold">Apply Plan</button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={!!customSub} onClose={() => setCustomSub(null)} title="Set Custom Expiry Date">
         <form onSubmit={applyCustomExpiry} className="space-y-3 text-sm">

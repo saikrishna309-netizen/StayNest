@@ -9,6 +9,7 @@ public class SubscriptionPlanResponse {
     private String planCode;
     private String name;
     private Long priceMonthlyPaise;
+    private Long priceAnnualPaise;
     private int maxProperties;
     private int maxRooms;
     private int maxStaffSeats;
@@ -24,6 +25,10 @@ public class SubscriptionPlanResponse {
         res.setPlanCode(plan.getPlanCode());
         res.setName(plan.getName());
         res.setPriceMonthlyPaise(plan.getPriceMonthlyPaise());
+        Long annual = plan.getPriceAnnualPaise() != null && plan.getPriceAnnualPaise() > 0
+                ? plan.getPriceAnnualPaise()
+                : Math.round(plan.getPriceMonthlyPaise() * 12 * 0.9);
+        res.setPriceAnnualPaise(annual);
         res.setMaxProperties(plan.getMaxProperties());
         res.setMaxRooms(plan.getMaxRooms());
         res.setMaxStaffSeats(plan.getMaxStaffSeats());
@@ -62,6 +67,14 @@ public class SubscriptionPlanResponse {
 
     public void setPriceMonthlyPaise(Long priceMonthlyPaise) {
         this.priceMonthlyPaise = priceMonthlyPaise;
+    }
+
+    public Long getPriceAnnualPaise() {
+        return priceAnnualPaise;
+    }
+
+    public void setPriceAnnualPaise(Long priceAnnualPaise) {
+        this.priceAnnualPaise = priceAnnualPaise;
     }
 
     public int getMaxProperties() {

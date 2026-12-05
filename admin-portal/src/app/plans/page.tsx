@@ -147,7 +147,12 @@ export default function PlansPage() {
               <p className="text-xs text-slate-500 mb-4">{p.description || 'StayNest SaaS management plan'}</p>
               <div className="flex items-baseline gap-2 mb-4">
                 <span className="text-2xl font-extrabold text-slate-900">{formatINR(p.priceMonthlyPaise)}</span>
-                <span className="text-xs text-slate-500">/month • {formatINR(p.priceAnnualPaise)}/year</span>
+                <span className="text-xs text-slate-500">
+                  /month •{' '}
+                  <strong className="text-orange-700">
+                    {formatINR(p.priceAnnualPaise || Math.round(p.priceMonthlyPaise * 12 * 0.9))}/year (10% off)
+                  </strong>
+                </span>
               </div>
               <ul className="text-xs text-slate-600 space-y-1.5 border-t border-slate-100 pt-3">
                 <li>Max Properties: <strong>{p.maxProperties}</strong></li>

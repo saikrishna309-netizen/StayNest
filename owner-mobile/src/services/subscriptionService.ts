@@ -68,6 +68,7 @@ export interface BackendSubscriptionPlan {
   planCode: string;
   name: string;
   priceMonthlyPaise: number;
+  priceAnnualPaise?: number;
   maxProperties: number;
   maxRooms: number;
   maxStaffSeats: number;
@@ -90,6 +91,7 @@ export const fetchActiveSubscriptionPlans = async (): Promise<BackendSubscriptio
       planCode: 'PRO_149',
       name: 'StayNest Pro (Up to 2 Properties)',
       priceMonthlyPaise: 14900,
+      priceAnnualPaise: 160900,
       maxProperties: 2,
       maxRooms: 100,
       maxStaffSeats: 3,
@@ -101,6 +103,7 @@ export const fetchActiveSubscriptionPlans = async (): Promise<BackendSubscriptio
       planCode: 'PRO_399',
       name: 'StayNest Pro Plus (Unlimited Properties)',
       priceMonthlyPaise: 39900,
+      priceAnnualPaise: 430900,
       maxProperties: 999,
       maxRooms: 2000,
       maxStaffSeats: 20,
@@ -110,10 +113,13 @@ export const fetchActiveSubscriptionPlans = async (): Promise<BackendSubscriptio
   ];
 };
 
-export const activatePlanById = async (planId: string): Promise<SubscriptionState> => {
+export const activatePlanById = async (
+  planId: string,
+  billingCycle: 'MONTHLY' | 'YEARLY' = 'MONTHLY'
+): Promise<SubscriptionState> => {
   await apiClient('/owner/subscriptions', {
     method: 'POST',
-    body: JSON.stringify({ planId, autoRenew: true }),
+    body: JSON.stringify({ planId, autoRenew: true, billingCycle }),
   });
   return syncSubscriptionFromServer();
 };

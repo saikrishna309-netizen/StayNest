@@ -20,6 +20,9 @@ public class SubscriptionPlan {
     @Column(nullable = false)
     private Long priceMonthlyPaise = 0L;
 
+    @Column(name = "price_annual_paise")
+    private Long priceAnnualPaise = 0L;
+
     @Column(nullable = false)
     private int maxProperties = 1;
 
@@ -76,6 +79,14 @@ public class SubscriptionPlan {
 
     public void setPriceMonthlyPaise(Long priceMonthlyPaise) {
         this.priceMonthlyPaise = priceMonthlyPaise;
+    }
+
+    public Long getPriceAnnualPaise() {
+        return priceAnnualPaise;
+    }
+
+    public void setPriceAnnualPaise(Long priceAnnualPaise) {
+        this.priceAnnualPaise = priceAnnualPaise;
     }
 
     public int getMaxProperties() {

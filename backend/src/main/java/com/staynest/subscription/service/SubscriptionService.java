@@ -99,8 +99,9 @@ public class SubscriptionService {
             jdbcTemplate.update("UPDATE owner_subscriptions SET status = 'REPLACED' WHERE owner_id = ? AND status IN ('ACTIVE','TRIAL','PAUSED')", ownerId);
         }
 
+        boolean isYearly = "YEARLY".equalsIgnoreCase(request.getBillingCycle());
         LocalDate start = LocalDate.now();
-        LocalDate end = start.plusMonths(1);
+        LocalDate end = isYearly ? start.plusYears(1) : start.plusMonths(1);
 
         OwnerSubscription sub = new OwnerSubscription(ownerId, plan.getId(), start, end);
         sub.setAutoRenew(request.isAutoRenew());
@@ -109,8 +110,12 @@ public class SubscriptionService {
 
         sub = ownerSubscriptionRepository.save(sub);
 
-        if (jdbcTemplate != null && plan.getPriceMonthlyPaise() > 0) {
-            long amount = plan.getPriceMonthlyPaise();
+        long amount = isYearly
+                ? (plan.getPriceAnnualPaise() != null && plan.getPriceAnnualPaise() > 0
+                    ? plan.getPriceAnnualPaise()
+                    : Math.round(plan.getPriceMonthlyPaise() * 12 * 0.9))
+                : plan.getPriceMonthlyPaise();
+        if (jdbcTemplate != null && amount > 0) {
             long gst = Math.round((amount * 18.0) / 118.0);
             String invNo = "SN-INV-" + System.currentTimeMillis();
             jdbcTemplate.update("""
@@ -123,7 +128,7 @@ public class SubscriptionService {
         OwnerSubscriptionResponse res = OwnerSubscriptionResponse.from(sub, plan);
         res.setHasFullAccess(true);
         res.setTrialExpired(false);
-        res.setTrialDaysLeft(30L);
+        res.setTrialDaysLeft(isYearly ? 365L : 30L);
         return res;
     }
 

@@ -776,9 +776,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         noticePeriodDays: parseInt(newPgNoticeDays.replace(/\D/g, '') || '30', 10),
         approvalStatus: 'APPROVED',
         published: true,
-        primaryPhotoUrl:
-          newPgPhotos[0] ||
-          'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+        primaryPhotoUrl: newPgPhotos[0] || undefined,
         photos: newPgPhotos,
         amenities: newPgAmenities,
       };
@@ -2795,7 +2793,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </View>
           </View>
 
-          {/* Title Row: Unique Indian Welcome Greeting without PG Master badge (Requirement 2 & 3) */}
+          {/* Title Row: Unique Indian Welcome Greeting + Pro / Pro Plus Activated Pill */}
           <View style={styles.heroTitleRow}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <View style={styles.heroGreetingTimeRow}>
@@ -2805,11 +2803,53 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 Namaste, {ownerDisplayName} 🙏
               </Text>
             </View>
-            <View style={styles.heroDotsContainer}>
-              <View style={[styles.heroDot, styles.heroDotActive]} />
-              <View style={styles.heroDot} />
-              <View style={styles.heroDot} />
-            </View>
+            <TouchableOpacity
+              onPress={() => setShowPropertyPaywallModal(true)}
+              activeOpacity={0.85}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 999,
+                backgroundColor:
+                  subState?.planCode === 'PRO_399'
+                    ? '#fef3c7'
+                    : subState && isProActive(subState)
+                    ? '#ecfdf5'
+                    : '#f1f5f9',
+                borderWidth: 1,
+                borderColor:
+                  subState?.planCode === 'PRO_399'
+                    ? '#f59e0b'
+                    : subState && isProActive(subState)
+                    ? '#10b981'
+                    : '#cbd5e1',
+              }}
+            >
+              <Text style={{ fontSize: 12 }}>
+                {subState?.planCode === 'PRO_399' ? '👑' : subState && isProActive(subState) ? '✨' : '🔒'}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: '800',
+                  color:
+                    subState?.planCode === 'PRO_399'
+                      ? '#92400e'
+                      : subState && isProActive(subState)
+                      ? '#065f46'
+                      : '#475569',
+                }}
+              >
+                {subState?.planCode === 'PRO_399'
+                  ? 'Pro Plus Activated'
+                  : subState && isProActive(subState)
+                  ? 'Pro Activated'
+                  : 'Free Plan'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -5068,10 +5108,16 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       activeOpacity={0.8}
                     >
                       <View style={styles.pgItemPhotoWrap}>
-                        <Image
-                          source={{ uri: p.primaryPhotoUrl || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=400&q=80' }}
-                          style={styles.pgItemPhoto}
-                        />
+                        {p.primaryPhotoUrl ? (
+                          <Image
+                            source={{ uri: p.primaryPhotoUrl }}
+                            style={styles.pgItemPhoto}
+                          />
+                        ) : (
+                          <View style={[styles.pgItemPhoto, { backgroundColor: '#fff7ed', alignItems: 'center', justifyContent: 'center' }]}>
+                            <Text style={{ fontSize: 20 }}>🏢</Text>
+                          </View>
+                        )}
                         {isSelected && <View style={styles.pgItemActiveDot} />}
                       </View>
 

@@ -10,6 +10,8 @@ public class CreateOwnerSubscriptionRequest {
 
     private boolean autoRenew = true;
 
+    private String billingCycle = "MONTHLY";
+
     public CreateOwnerSubscriptionRequest() {
     }
 
@@ -27,6 +29,14 @@ public class CreateOwnerSubscriptionRequest {
 
     public void setAutoRenew(boolean autoRenew) {
         this.autoRenew = autoRenew;
+    }
+
+    public String getBillingCycle() {
+        return billingCycle;
+    }
+
+    public void setBillingCycle(String billingCycle) {
+        this.billingCycle = billingCycle;
     }
 }
 

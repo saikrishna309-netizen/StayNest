@@ -362,7 +362,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         if (saved) {
           setBuildingPhoto(saved);
         } else {
-          setBuildingPhoto(activeProperty.primaryPhotoUrl || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80');
+          setBuildingPhoto(activeProperty.primaryPhotoUrl || '');
         }
       }
     }
@@ -1159,7 +1159,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       cityName: 'Vijayawada',
       genderPolicy: 'BOYS',
       propertyType: 'PG',
-      primaryPhotoUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+      primaryPhotoUrl: undefined,
       startingPricePaise: 850000,
       foodIncluded: true,
       approvalStatus: 'APPROVED',
@@ -1173,7 +1173,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       cityName: 'Vijayawada',
       genderPolicy: 'GIRLS',
       propertyType: 'PG',
-      primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+      primaryPhotoUrl: undefined,
       startingPricePaise: 950000,
       foodIncluded: true,
       approvalStatus: 'APPROVED',

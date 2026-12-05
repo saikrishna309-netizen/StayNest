@@ -74,45 +74,19 @@ export default function AdminLoginPage() {
       <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-orange-300/30 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 -right-24 w-[28rem] h-[28rem] rounded-full bg-amber-300/30 blur-3xl" />
 
-      {/* LEFT HALF: Actual StayNest Logo & Brand Showcase */}
+      {/* LEFT HALF: Centered Big StayNest Logo & Title Only */}
       <div className="relative flex flex-col items-center justify-center p-8 lg:p-14 bg-gradient-to-br from-orange-500/15 via-amber-400/10 to-white/40 border-b lg:border-b-0 lg:border-r border-orange-200/70 backdrop-blur-md">
-        <div className="max-w-md w-full text-center lg:text-left">
-          <div className="inline-flex items-center justify-center p-4 rounded-3xl bg-white/85 backdrop-blur-xl border border-orange-200/80 shadow-xl mb-8">
+        <div className="flex flex-col items-center justify-center text-center max-w-md w-full">
+          <div className="inline-flex items-center justify-center p-6 rounded-3xl bg-white/90 backdrop-blur-xl border border-orange-200/80 shadow-2xl mb-8">
             <img
               src="/logo.png"
               alt="StayNest Logo"
-              className="w-28 h-28 object-contain rounded-2xl"
+              className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-2xl"
             />
           </div>
-
-          <span className="inline-block px-3 py-1 rounded-full bg-orange-100/90 border border-orange-200 text-orange-800 text-xs font-bold uppercase tracking-widest mb-4">
-            StayNest Platform Operations
-          </span>
-
-          <h1 className="text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
-            Super Admin Control Center
+          <h1 className="text-2xl lg:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Owner Property Management Admin Portal
           </h1>
-          <p className="text-sm lg:text-base text-slate-600 mt-3 leading-relaxed">
-            Centralized governance for PG, Hostel, Co-Living &amp; Rental Building owners, subscriptions, KYC verification, and live mobile app controls.
-          </p>
-
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-            <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-orange-200/60 shadow-xs">
-              <Building2 className="w-4 h-4 text-orange-600 mb-1.5" />
-              <p className="text-xs font-bold text-slate-900">Owner 360°</p>
-              <p className="text-[11px] text-slate-500">Properties &amp; tenants</p>
-            </div>
-            <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-orange-200/60 shadow-xs">
-              <ShieldCheck className="w-4 h-4 text-orange-600 mb-1.5" />
-              <p className="text-xs font-bold text-slate-900">Zero-Trust RBAC</p>
-              <p className="text-[11px] text-slate-500">2FA &amp; audit logs</p>
-            </div>
-            <div className="p-3.5 rounded-2xl bg-white/70 backdrop-blur-md border border-orange-200/60 shadow-xs">
-              <Activity className="w-4 h-4 text-orange-600 mb-1.5" />
-              <p className="text-xs font-bold text-slate-900">Live App Sync</p>
-              <p className="text-[11px] text-slate-500">Flags &amp; plans</p>
-            </div>
-          </div>
         </div>
       </div>
 
