@@ -8,6 +8,8 @@ export type AutoPayApp = 'PHONEPE' | 'GPAY' | 'PAYTM' | 'UPI';
 
 export interface SubscriptionState {
   plan: PlanTier;
+  planName?: string;
+  planCode?: string;
   autopayStatus: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
   nextBillingDate: string; // YYYY-MM-DD
   subscriptionId?: string;
@@ -15,8 +17,51 @@ export interface SubscriptionState {
   trialDaysLeft?: number;
   trialExpired?: boolean;
   hasFullAccess?: boolean;
+  maxProperties?: number;
+  maxRooms?: number;
+  maxStaffSeats?: number;
+  reportsAccess?: boolean;
+  exportAccess?: boolean;
   updatedAt: string;
 }
+
+export interface OwnerAppConfig {
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  accountStatus: string;
+  kycStatus: string;
+  kycRejectionReason?: string | null;
+  featureFlags: Record<string, boolean>;
+  latestAnnouncement?: {
+    id: string;
+    title: string;
+    message: string;
+    createdAt: string;
+  } | null;
+}
+
+const APP_CONFIG_STORAGE_KEY = '@staynest_owner_app_config_v1';
+
+export const syncOwnerAppConfig = async (): Promise<OwnerAppConfig | null> => {
+  try {
+    const cfg = await apiClient<OwnerAppConfig>('/owner/config');
+    if (cfg) {
+      await safeStorage.setItem(APP_CONFIG_STORAGE_KEY, JSON.stringify(cfg)).catch(() => {});
+      return cfg;
+    }
+  } catch {
+    try {
+      const cached = await safeStorage.getItem(APP_CONFIG_STORAGE_KEY);
+      if (cached) return JSON.parse(cached) as OwnerAppConfig;
+    } catch {}
+  }
+  return null;
+};
+
+export const isFeatureFlagEnabled = (config: OwnerAppConfig | null, flagKey: string): boolean => {
+  if (!config || !config.featureFlags || !(flagKey in config.featureFlags)) return true;
+  return Boolean(config.featureFlags[flagKey]);
+};
 
 export const FREE_MAX_PROPERTIES = 1;
 export const FREE_MAX_WHATSAPP_REMINDERS_PER_MONTH = 5;
@@ -55,12 +100,19 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
     const serverSub = await apiClient<{
       status?: string;
       planTier?: PlanTier;
+      planName?: string;
+      planCode?: string;
       autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
       endDate?: string;
       gatewaySubscriptionId?: string;
       trialDaysLeft?: number;
       trialExpired?: boolean;
       hasFullAccess?: boolean;
+      maxProperties?: number;
+      maxRooms?: number;
+      maxStaffSeats?: number;
+      reportsAccess?: boolean;
+      exportAccess?: boolean;
     }>('/owner/subscription');
 
     if (serverSub) {
@@ -68,6 +120,8 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
       const nextAutopay = serverSub.autopayStatus || current.autopayStatus || 'NONE';
       const nextState: SubscriptionState = {
         plan: nextPlan,
+        planName: serverSub.planName || current.planName,
+        planCode: serverSub.planCode || current.planCode,
         autopayStatus: nextAutopay,
         nextBillingDate: serverSub.endDate || current.nextBillingDate,
         subscriptionId: serverSub.gatewaySubscriptionId || current.subscriptionId,
@@ -75,6 +129,11 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
         trialDaysLeft: serverSub.trialDaysLeft,
         trialExpired: serverSub.trialExpired,
         hasFullAccess: serverSub.hasFullAccess,
+        maxProperties: serverSub.maxProperties ?? current.maxProperties,
+        maxRooms: serverSub.maxRooms ?? current.maxRooms,
+        maxStaffSeats: serverSub.maxStaffSeats ?? current.maxStaffSeats,
+        reportsAccess: serverSub.reportsAccess ?? current.reportsAccess,
+        exportAccess: serverSub.exportAccess ?? current.exportAccess,
         updatedAt: new Date().toISOString(),
       };
       const changed =

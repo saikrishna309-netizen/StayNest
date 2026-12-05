@@ -118,14 +118,27 @@ public class SubscriptionService {
         if (sub != null) {
             String st = sub.getStatus();
             String tier = sub.getPlanTier();
-            boolean isPaidOrVerified = ("ACTIVE".equalsIgnoreCase(st) || "CANCEL_AT_PERIOD_END".equalsIgnoreCase(st))
-                    && ("PRO_TRIAL".equalsIgnoreCase(tier) || "PRO_ACTIVE".equalsIgnoreCase(tier))
+            SubscriptionPlan plan = subscriptionPlanRepository.findById(sub.getPlanId()).orElse(null);
+
+            if ("PAUSED".equalsIgnoreCase(st) || "CANCELLED".equalsIgnoreCase(st) || "EXPIRED".equalsIgnoreCase(st)) {
+                OwnerSubscriptionResponse res = OwnerSubscriptionResponse.from(sub, plan);
+                res.setPlanTier("FREE");
+                res.setHasFullAccess(false);
+                res.setTrialExpired(true);
+                res.setTrialDaysLeft(0L);
+                return res;
+            }
+
+            boolean isPaidOrVerified = ("ACTIVE".equalsIgnoreCase(st) || "TRIAL".equalsIgnoreCase(st) || "CANCEL_AT_PERIOD_END".equalsIgnoreCase(st))
+                    && ("PRO_TRIAL".equalsIgnoreCase(tier) || "PRO_ACTIVE".equalsIgnoreCase(tier) || "ACTIVE".equalsIgnoreCase(st) || "TRIAL".equalsIgnoreCase(st))
                     && sub.getEndDate() != null
                     && !sub.getEndDate().isBefore(today);
 
             if (isPaidOrVerified) {
-                SubscriptionPlan plan = subscriptionPlanRepository.findById(sub.getPlanId()).orElse(null);
                 OwnerSubscriptionResponse res = OwnerSubscriptionResponse.from(sub, plan);
+                if (res.getPlanTier() == null || "FREE".equalsIgnoreCase(res.getPlanTier())) {
+                    res.setPlanTier("TRIAL".equalsIgnoreCase(st) ? "PRO_TRIAL" : "PRO_ACTIVE");
+                }
                 res.setHasFullAccess(true);
                 res.setTrialExpired(false);
                 res.setTrialDaysLeft(Math.max(0L, ChronoUnit.DAYS.between(today, sub.getEndDate())));

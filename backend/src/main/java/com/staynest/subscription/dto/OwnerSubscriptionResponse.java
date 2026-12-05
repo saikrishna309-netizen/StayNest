@@ -22,6 +22,11 @@ public class OwnerSubscriptionResponse {
     private long trialDaysLeft;
     private boolean trialExpired;
     private boolean hasFullAccess;
+    private int maxProperties = 1;
+    private int maxRooms = 10;
+    private int maxStaffSeats = 1;
+    private boolean reportsAccess = true;
+    private boolean exportAccess = false;
 
     public OwnerSubscriptionResponse() {
     }
@@ -34,6 +39,11 @@ public class OwnerSubscriptionResponse {
         if (plan != null) {
             res.setPlanName(plan.getName());
             res.setPlanCode(plan.getPlanCode());
+            res.setMaxProperties(plan.getMaxProperties());
+            res.setMaxRooms(plan.getMaxRooms());
+            res.setMaxStaffSeats(plan.getMaxStaffSeats());
+            res.setReportsAccess(plan.isReportsAccess());
+            res.setExportAccess(plan.isExportAccess());
         }
         res.setStatus(sub.getStatus());
         res.setStartDate(sub.getStartDate());
@@ -164,5 +174,16 @@ public class OwnerSubscriptionResponse {
     public void setHasFullAccess(boolean hasFullAccess) {
         this.hasFullAccess = hasFullAccess;
     }
+
+    public int getMaxProperties() { return maxProperties; }
+    public void setMaxProperties(int maxProperties) { this.maxProperties = maxProperties; }
+    public int getMaxRooms() { return maxRooms; }
+    public void setMaxRooms(int maxRooms) { this.maxRooms = maxRooms; }
+    public int getMaxStaffSeats() { return maxStaffSeats; }
+    public void setMaxStaffSeats(int maxStaffSeats) { this.maxStaffSeats = maxStaffSeats; }
+    public boolean isReportsAccess() { return reportsAccess; }
+    public void setReportsAccess(boolean reportsAccess) { this.reportsAccess = reportsAccess; }
+    public boolean isExportAccess() { return exportAccess; }
+    public void setExportAccess(boolean exportAccess) { this.exportAccess = exportAccess; }
 }
 

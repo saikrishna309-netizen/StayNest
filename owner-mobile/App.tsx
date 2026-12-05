@@ -20,7 +20,9 @@ import { ResidentIssueReportModal } from './src/components/modals/ResidentIssueR
 import {
   getSubscriptionState,
   isProActive,
+  OwnerAppConfig,
   SubscriptionState,
+  syncOwnerAppConfig,
   syncSubscriptionFromServer,
 } from './src/services/subscriptionService';
 import { Property } from './src/types';
@@ -91,7 +93,7 @@ const NavUserIcon = ({ color }: { color: string }) => (
 );
 
 const MainNavigator: React.FC = () => {
-  const { isAuthenticated, hydrating, user } = useAuth();
+  const { isAuthenticated, hydrating, user, logout } = useAuth();
   const { t } = useLanguage();
   const [currentTab, setCurrentTab] = useState<'dashboard' | 'properties' | 'tenants' | 'management' | 'profile'>('dashboard');
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
@@ -99,6 +101,7 @@ const MainNavigator: React.FC = () => {
   const [webDeviceMode, setWebDeviceMode] = useState<'MOBILE' | 'DESKTOP'>('DESKTOP');
   const [dashboardResetTrigger, setDashboardResetTrigger] = useState(0);
   const [subState, setSubState] = useState<SubscriptionState | null>(null);
+  const [appConfig, setAppConfig] = useState<OwnerAppConfig | null>(null);
   const [showTrialPaywall, setShowTrialPaywall] = useState(false);
   const [onboardingSessionActive, setOnboardingSessionActive] = useState<boolean | null>(null);
 
@@ -125,15 +128,32 @@ const MainNavigator: React.FC = () => {
     const refreshSub = async () => {
       const local = await getSubscriptionState();
       if (active) setSubState(local);
-      const synced = await syncSubscriptionFromServer();
-      if (active) setSubState(synced);
+      const [synced, cfg] = await Promise.all([
+        syncSubscriptionFromServer(),
+        syncOwnerAppConfig(),
+      ]);
+      if (!active) return;
+      setSubState(synced);
+      if (cfg) {
+        setAppConfig(cfg);
+        if (cfg.accountStatus === 'SUSPENDED') {
+          void logout();
+        }
+      }
     };
     void refreshSub();
 
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
-        void syncSubscriptionFromServer().then((s) => {
-          if (active) setSubState(s);
+        void Promise.all([syncSubscriptionFromServer(), syncOwnerAppConfig()]).then(([s, cfg]) => {
+          if (!active) return;
+          setSubState(s);
+          if (cfg) {
+            setAppConfig(cfg);
+            if (cfg.accountStatus === 'SUSPENDED') {
+              void logout();
+            }
+          }
         });
       }
     });
@@ -141,7 +161,7 @@ const MainNavigator: React.FC = () => {
       active = false;
       appSub.remove();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, logout]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -150,6 +170,28 @@ const MainNavigator: React.FC = () => {
   }, [isAuthenticated]);
 
   const isTrialExpired = Boolean(subState && subState.trialExpired === true && !isProActive(subState));
+
+  if (isAuthenticated && appConfig?.maintenanceMode) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#064e3b', justifyContent: 'center', alignItems: 'center', padding: 28 }}>
+        <View style={{ backgroundColor: '#ffffff', borderRadius: 24, padding: 28, width: '100%', maxWidth: 380, alignItems: 'center' }}>
+          <Text style={{ fontSize: 36, marginBottom: 12 }}>🛠️</Text>
+          <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a', textAlign: 'center', marginBottom: 8 }}>
+            Scheduled Maintenance
+          </Text>
+          <Text style={{ fontSize: 14, color: '#475569', textAlign: 'center', lineHeight: 20, marginBottom: 20 }}>
+            {appConfig.maintenanceMessage || 'StayNest is undergoing scheduled maintenance. Please check back shortly.'}
+          </Text>
+          <TouchableOpacity
+            onPress={() => void syncOwnerAppConfig().then((cfg) => cfg && setAppConfig(cfg))}
+            style={{ backgroundColor: '#065f46', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12 }}
+          >
+            <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Check Again</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   // 0A. Public Resident Complaint Desk Route (Accessible directly via building QR code without owner login)
   const isResidentReportRoute = typeof window !== 'undefined' && window.location && (

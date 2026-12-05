@@ -220,10 +220,11 @@ public class SuperAdminSubscriptionController {
                 ? LocalDate.parse(String.valueOf(body.get("customExpiryDate")))
                 : start.plusDays(days);
 
+        String planTier = "TRIAL".equalsIgnoreCase(status) ? "PRO_TRIAL" : "PRO_ACTIVE";
         jdbc.update("""
-                INSERT INTO owner_subscriptions (id, owner_id, plan_id, status, start_date, end_date, auto_renew, admin_notes, grace_period_days, is_complimentary, complimentary_reason)
-                VALUES (?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?)
-                """, subId, ownerId, planId, status, start, end, notes, graceDays, isComplimentary, isComplimentary ? compReason : null);
+                INSERT INTO owner_subscriptions (id, owner_id, plan_id, status, plan_tier, start_date, end_date, auto_renew, admin_notes, grace_period_days, is_complimentary, complimentary_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?)
+                """, subId, ownerId, planId, status, planTier, start, end, notes, graceDays, isComplimentary, isComplimentary ? compReason : null);
 
         String adjReason = isComplimentary ? ("Complimentary: " + compReason) : notes;
         recordAdjustment(subId, ownerId, actor, "ASSIGN_" + status, adjReason, null, "Plan=" + planId + " End=" + end);
