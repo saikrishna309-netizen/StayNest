@@ -3363,6 +3363,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           </Text>
                           <Text style={styles.maintIssueDesc} numberOfLines={1}>
                             {iss.description || `Reported in ${isRentalMode ? 'Flat' : 'Room'} ${iss.roomNumber}`}
+                            {iss.photos?.length ? ` • 📷 ${iss.photos.length} photo(s)` : ''}
                           </Text>
                         </View>
 
@@ -5014,6 +5015,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }}
         properties={properties}
         initialPropertyId={selectedPropId}
+        onIssueLogged={loadMaintenanceIssues}
       />
 
       {/* ─── MODAL 10C: PG FOOD MENU MODAL ─── */}

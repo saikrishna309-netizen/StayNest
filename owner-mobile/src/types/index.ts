@@ -162,9 +162,11 @@ export interface MaintenanceIssue {
   propertyId: string;
   propertyName: string;
   roomNumber?: string;
-  issueCategory: 'ELECTRICAL' | 'PLUMBING' | 'INTERNET' | 'HOUSEKEEPING' | 'OTHER';
+  issueCategory: 'ELECTRICAL' | 'PLUMBING' | 'APPLIANCES' | 'INTERNET' | 'HOUSEKEEPING' | 'OTHER';
   selectedOption: string;
   description?: string;
+  photos?: string[];
+  handledBy?: string;
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
   reportedDate: string;

@@ -2307,6 +2307,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           setInvoiceTenant(t);
         }}
         onOpenAgreement={(t) => {
+          setSelectedTenantForAction(null);
           setSelectedTenantForAgreement(t);
           setShowRentalAgreementModal(true);
         }}

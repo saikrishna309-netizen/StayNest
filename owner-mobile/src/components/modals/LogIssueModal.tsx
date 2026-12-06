@@ -1,146 +1,169 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  Modal,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
+  ActivityIndicator,
   Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   SafeAreaView,
-  KeyboardAvoidingView,
-  StatusBar,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { Property, MaintenanceIssue } from '../../types';
+import Svg, { Path, Rect, Circle } from 'react-native-svg';
+import { MaintenanceIssue, Property } from '../../types';
 import { safeStorage } from '../../utils/safeStorage';
 import { showGlassSuccess } from '../glass/GlassSuccessModal';
+import { pickImageFromDevice } from '../../utils/imagePicker';
 
 interface LogIssueModalProps {
   visible: boolean;
   onClose: () => void;
   properties: Property[];
   initialPropertyId?: string;
+  onIssueLogged?: () => void;
 }
 
-type IssueCategory = 'ELECTRICAL' | 'PLUMBING' | 'INTERNET' | 'HOUSEKEEPING' | 'OTHER';
+type IssueCategory = 'ELECTRICAL' | 'PLUMBING' | 'APPLIANCES' | 'INTERNET' | 'HOUSEKEEPING' | 'OTHER';
 
-interface CategoryConfig {
+interface CategorySection {
   key: IssueCategory;
-  headline: string;
-  icon: string;
-  badgeColor: string;
-  bgTint: string;
+  title: string;
+  bgColor: string;
+  iconColor: string;
   options: string[];
 }
 
-const CATEGORY_CONFIGS: Record<IssueCategory, CategoryConfig> = {
-  ELECTRICAL: {
+const ISSUE_SECTIONS: CategorySection[] = [
+  {
     key: 'ELECTRICAL',
-    headline: '⚡ Electrical Issues',
-    icon: '⚡',
-    badgeColor: '#ea580c',
-    bgTint: '#fff7ed',
-    options: [
-      'No Power / Main MCB Trip',
-      'Ceiling Fan Issue / Not Rotating',
-      'Switch / Socket Defective',
-      'Light / Tube Bulb Defect',
-      'AC Not Cooling / Water Dripping',
-      'Geyser Not Heating Water',
-      'Inverter / UPS Backup Down',
-      'Exhaust Fan Broken',
-    ],
+    title: 'Electrical',
+    bgColor: '#FEF9C3',
+    iconColor: '#D97706',
+    options: ['No power', 'Fan / Light', 'Switchboard', 'MCB tripping'],
   },
-  PLUMBING: {
+  {
     key: 'PLUMBING',
-    headline: '🚰 Plumbing & Water Issues',
-    icon: '🚰',
-    badgeColor: '#0284c7',
-    bgTint: '#f0f9ff',
-    options: [
-      'Tap Leaking / Broken Tap',
-      'Washroom Drain Clogged',
-      'Flush Valve Not Working',
-      'No Water / Low Water Pressure',
-      'Shower Head Jammed / Leaking',
-      'Washbasin Pipe Blocked',
-      'Water Tank Overflow',
-      'Pipe Seepage / Wall Moisture',
-    ],
+    title: 'Plumbing',
+    bgColor: '#DBEAFE',
+    iconColor: '#2563EB',
+    options: ['Tap / Leakage', 'Drainage', 'Low pressure', 'Geyser'],
   },
-  INTERNET: {
+  {
+    key: 'APPLIANCES',
+    title: 'Appliances',
+    bgColor: '#E0F2FE',
+    iconColor: '#0284C7',
+    options: ['AC', 'Refrigerator', 'Washing machine', 'TV'],
+  },
+  {
     key: 'INTERNET',
-    headline: '🌐 Internet & Wi-Fi Issues',
-    icon: '🌐',
-    badgeColor: '#2563eb',
-    bgTint: '#eff6ff',
-    options: [
-      'Wi-Fi Offline / No Internet',
-      'Router Blinking Red / Down',
-      'Very Slow Internet Speed',
-      'Low Wi-Fi Signal in Room',
-      'Frequent Disconnections',
-      'LAN Cable / Port Damaged',
-      'Password Reset / Unable to Connect',
-    ],
+    title: 'Internet',
+    bgColor: '#DBEAFE',
+    iconColor: '#1D4ED8',
+    options: ['No connectivity', 'Slow speed', 'Router'],
   },
-  HOUSEKEEPING: {
+  {
     key: 'HOUSEKEEPING',
-    headline: '🧹 Housekeeping & Cleaning Issues',
-    icon: '🧹',
-    badgeColor: '#16a34a',
-    bgTint: '#f0fdf4',
-    options: [
-      'Room Cleaning Required',
-      'Washroom Deep Cleaning Needed',
-      'Dustbin / Trash Not Cleared',
-      'Bed Linen & Pillow Replacement',
-      'Water RO Filter Cleaning',
-      'Corridor / Balcony Dirty',
-      'Pest Control / Mosquito Spray Needed',
-    ],
+    title: 'Housekeeping',
+    bgColor: '#F3E8FF',
+    iconColor: '#7C3AED',
+    options: ['Room cleaning', 'Washroom', 'Garbage', 'Pest control'],
   },
-  OTHER: {
-    key: 'OTHER',
-    headline: '🚪 Carpentry & Other Issues',
-    icon: '🚪',
-    badgeColor: '#7c3aed',
-    bgTint: '#faf5ff',
-    options: [
-      'Door Lock / Handle Broken',
-      'Cupboard / Wardrobe Door Stuck',
-      'Window Glass / Latch Damaged',
-      'Bed Frame / Mattress Issue',
-      'Main Gate / Access Sensor Issue',
-      'Curtain Rod Broken',
-    ],
-  },
+];
+
+const LOCATION_OPTIONS = [
+  'Common Area',
+  'Room 101',
+  'Room 102',
+  'Room 103',
+  'Room 201',
+  'Room 202',
+  'Corridor',
+  'Kitchen',
+  'Terrace',
+];
+
+const HANDLER_OPTIONS = ['Assign later', 'Owner (Self)', 'Electrician', 'Plumber', 'Housekeeping Staff'];
+
+const CategorySvgIcon = ({ cat, color }: { cat: IssueCategory; color: string }) => {
+  if (cat === 'ELECTRICAL') {
+    return (
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" fill={color} />
+      </Svg>
+    );
+  }
+  if (cat === 'PLUMBING') {
+    return (
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" stroke={color} strokeWidth={2} fill="none" />
+      </Svg>
+    );
+  }
+  if (cat === 'APPLIANCES') {
+    return (
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  if (cat === 'INTERNET') {
+    return (
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2L12 3Z" fill={color} />
+    </Svg>
+  );
 };
+
+const CameraOutlineIcon = ({ size = 24, color = '#FF6B00' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"
+      stroke={color}
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Circle cx={12} cy={13} r={4} stroke={color} strokeWidth={1.8} />
+  </Svg>
+);
 
 export const LogIssueModal: React.FC<LogIssueModalProps> = ({
   visible,
   onClose,
   properties,
   initialPropertyId,
+  onIssueLogged,
 }) => {
-  const [activeTab, setActiveTab] = useState<'NEW_ISSUE' | 'HISTORY'>('NEW_ISSUE');
+  const [viewMode, setViewMode] = useState<'FORM' | 'HISTORY'>('FORM');
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
     initialPropertyId || properties[0]?.id || 'prop-pg-1'
   );
-  const [showPropertyDropdown, setShowPropertyDropdown] = useState(false);
-  const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+  const [showPropertySheet, setShowPropertySheet] = useState(false);
+  const [showIssueTypeSheet, setShowIssueTypeSheet] = useState(false);
+  const [showWhereSheet, setShowWhereSheet] = useState(false);
+  const [showHandlerSheet, setShowHandlerSheet] = useState(false);
 
-  // Form states
   const [selectedCategory, setSelectedCategory] = useState<IssueCategory>('ELECTRICAL');
-  const [selectedOption, setSelectedOption] = useState<string>('No Power / Main MCB Trip');
-  const [roomNumber, setRoomNumber] = useState('101');
+  const [selectedOption, setSelectedOption] = useState<string>('');
+  const [description, setDescription] = useState('');
+  const [locationWhere, setLocationWhere] = useState<string>('');
+  const [customLocation, setCustomLocation] = useState('');
   const [priority, setPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH'>('MEDIUM');
-  const [customDescription, setCustomDescription] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [handledBy, setHandledBy] = useState<string>('Assign later');
   const [submitting, setSubmitting] = useState(false);
-
-  // History state
   const [issuesList, setIssuesList] = useState<MaintenanceIssue[]>([]);
 
   useEffect(() => {
@@ -151,7 +174,8 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
 
   useEffect(() => {
     if (visible) {
-      loadIssues();
+      setViewMode('FORM');
+      void loadIssues();
     }
   }, [visible]);
 
@@ -161,12 +185,7 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
       if (stored) {
         const parsed: MaintenanceIssue[] = JSON.parse(stored);
         const mockIds = new Set(['ISS-101', 'ISS-102', 'ISS-103']);
-        const realIssues = Array.isArray(parsed)
-          ? parsed.filter((iss) => !mockIds.has(iss?.id))
-          : [];
-        if (Array.isArray(parsed) && realIssues.length !== parsed.length) {
-          await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(realIssues));
-        }
+        const realIssues = Array.isArray(parsed) ? parsed.filter((iss) => !mockIds.has(iss?.id)) : [];
         setIssuesList(realIssues);
       } else {
         setIssuesList([]);
@@ -176,35 +195,36 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
     }
   };
 
-  const handleSelectCategory = (cat: IssueCategory) => {
-    setSelectedCategory(cat);
-    setShowCategoryDropdown(false);
-    // Auto-select first option of that category
-    if (CATEGORY_CONFIGS[cat]?.options?.length > 0) {
-      setSelectedOption(CATEGORY_CONFIGS[cat].options[0]);
+  const handleAddPhoto = async () => {
+    const picked = await pickImageFromDevice();
+    if (picked) {
+      setPhotos((prev) => [...prev, picked]);
     }
   };
 
   const handleLogIssue = async () => {
     if (!selectedOption.trim()) {
-      Alert.alert('Required', 'Please select a specific issue option.');
+      Alert.alert('Select Issue Type', 'Please select an issue type before logging.');
       return;
     }
 
     setSubmitting(true);
     try {
-      const selectedProp = properties.find((p) => p.id === selectedPropertyId);
-      const propName = selectedProp?.name || "StayNest Elite Men's PG";
+      const selectedProp = properties.find((p) => p.id === selectedPropertyId) || properties[0];
+      const propName = selectedProp?.name || 'StayNest PG';
+      const resolvedLocation = customLocation.trim() || locationWhere.trim() || 'Common Area';
 
       const newIssue: MaintenanceIssue = {
         id: `ISS-${Date.now().toString().slice(-4)}`,
         propertyId: selectedPropertyId,
         propertyName: propName,
-        roomNumber: roomNumber.trim() || 'Common Area',
+        roomNumber: resolvedLocation,
         issueCategory: selectedCategory,
-        selectedOption: selectedOption,
-        description: customDescription.trim() || undefined,
-        priority: priority,
+        selectedOption,
+        description: description.trim() || undefined,
+        photos: photos.length > 0 ? photos : undefined,
+        handledBy: handledBy !== 'Assign later' ? handledBy : undefined,
+        priority,
         status: 'OPEN',
         reportedDate: new Date().toISOString(),
       };
@@ -212,742 +232,639 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
       const updated = [newIssue, ...issuesList];
       setIssuesList(updated);
       await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(updated));
+      onIssueLogged?.();
 
-      const alertMsg = `Issue #${newIssue.id} logged for ${propName} (Room ${newIssue.roomNumber}). Assigned to maintenance team!`;
       showGlassSuccess({
         title: 'Issue Logged',
-        message: alertMsg,
-        buttonText: 'Done',
+        message: `${selectedOption} logged for ${propName} (${resolvedLocation}).`,
+        buttonText: 'View Issues',
       });
 
-      setCustomDescription('');
-      setActiveTab('HISTORY');
+      setSelectedOption('');
+      setDescription('');
+      setLocationWhere('');
+      setCustomLocation('');
+      setPhotos([]);
+      setHandledBy('Assign later');
+      setViewMode('HISTORY');
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'Could not log issue');
+      Alert.alert('Error', err?.message || 'Could not log issue');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleStatusChange = async (issueId: string, newStatus: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED') => {
-    const updated = issuesList.map((item) => {
-      if (item.id === issueId) {
-        return {
-          ...item,
-          status: newStatus,
-          resolvedDate: newStatus === 'RESOLVED' ? new Date().toISOString() : undefined,
-        };
-      }
-      return item;
-    });
+    const updated = issuesList.map((item) =>
+      item.id === issueId
+        ? {
+            ...item,
+            status: newStatus,
+            resolvedDate: newStatus === 'RESOLVED' ? new Date().toISOString() : undefined,
+          }
+        : item
+    );
     setIssuesList(updated);
     await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(updated));
+    onIssueLogged?.();
   };
 
   const currentPropObj = properties.find((p) => p.id === selectedPropertyId) || properties[0];
-  const currentConfig = CATEGORY_CONFIGS[selectedCategory];
+  const isFormValid = selectedOption.trim().length > 0;
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.safeRoot}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-        {/* Top Header Bar */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
-            <Text style={styles.backBtnText}>← Back</Text>
-          </TouchableOpacity>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>🛠️ Maintenance & Issues</Text>
-            <Text style={styles.headerSub}>PG Complaint Management</Text>
-          </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeRoundBtn} activeOpacity={0.7}>
-            <Text style={styles.closeRoundBtnText}>✕</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Tab Switcher: + Log Issue vs. History */}
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'NEW_ISSUE' && styles.tabItemActive]}
-            onPress={() => setActiveTab('NEW_ISSUE')}
-          >
-            <Text style={[styles.tabText, activeTab === 'NEW_ISSUE' && styles.tabTextActive]}>
-              + Log New Issue
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'HISTORY' && styles.tabItemActive]}
-            onPress={() => setActiveTab('HISTORY')}
-          >
-            <Text style={[styles.tabText, activeTab === 'HISTORY' && styles.tabTextActive]}>
-              📋 Active Issues ({issuesList.filter((i) => i.status !== 'RESOLVED').length})
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {activeTab === 'NEW_ISSUE' ? (
-          <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 56 }} keyboardShouldPersistTaps="handled">
-            {/* 1. Property Selection */}
-            <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>
-                🏢 1. Select PG Property <Text style={{ color: '#dc2626' }}>*</Text>
-              </Text>
-              <TouchableOpacity
-                style={styles.dropdownTrigger}
-                onPress={() => setShowPropertyDropdown(!showPropertyDropdown)}
-                activeOpacity={0.8}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.dropdownSelectedText}>
-                    {currentPropObj?.name || 'Select Property'}
-                  </Text>
-                  <Text style={styles.dropdownSubText}>
-                    {currentPropObj?.addressLine || currentPropObj?.cityName || 'Vijayawada'}
-                  </Text>
-                </View>
-                <Text style={styles.dropdownArrow}>{showPropertyDropdown ? '▲' : '▼'}</Text>
-              </TouchableOpacity>
-
-              {showPropertyDropdown && (
-                <View style={styles.dropdownMenu}>
-                  {properties.map((p) => {
-                    const isSelected = p.id === selectedPropertyId;
-                    return (
-                      <TouchableOpacity
-                        key={p.id}
-                        style={[styles.dropdownMenuItem, isSelected && styles.dropdownMenuItemActive]}
-                        onPress={() => {
-                          setSelectedPropertyId(p.id);
-                          setShowPropertyDropdown(false);
-                        }}
-                      >
-                        <Text style={[styles.dropdownMenuText, isSelected && { color: '#ea580c', fontWeight: '800' }]}>
-                          🏢 {p.name}
-                        </Text>
-                        <Text style={styles.dropdownMenuSubText}>
-                          {p.addressLine || p.cityName} • {p.genderPolicy || 'PG'}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-
-            {/* 2. Room / Location Input */}
-            <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>📍 Room Number or Location</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g. 101, 204, Kitchen, Corridor, Terrace"
-                placeholderTextColor="#94a3b8"
-                value={roomNumber}
-                onChangeText={setRoomNumber}
-              />
-            </View>
-
-            {/* 3. Issue Type Category Dropdown */}
-            <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>
-                🏷️ 2. Select Issue Category <Text style={{ color: '#dc2626' }}>*</Text>
-              </Text>
-              <TouchableOpacity
-                style={[styles.dropdownTrigger, { borderColor: currentConfig.badgeColor }]}
-                onPress={() => setShowCategoryDropdown(!showCategoryDropdown)}
-                activeOpacity={0.8}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <Text style={{ fontSize: 20 }}>{currentConfig.icon}</Text>
-                  <Text style={[styles.dropdownSelectedText, { color: '#0f172a' }]}>
-                    {currentConfig.headline}
-                  </Text>
-                </View>
-                <Text style={styles.dropdownArrow}>{showCategoryDropdown ? '▲' : '▼'}</Text>
-              </TouchableOpacity>
-
-              {showCategoryDropdown && (
-                <View style={styles.dropdownMenu}>
-                  {(Object.keys(CATEGORY_CONFIGS) as IssueCategory[]).map((catKey) => {
-                    const cfg = CATEGORY_CONFIGS[catKey];
-                    const isSelected = catKey === selectedCategory;
-                    return (
-                      <TouchableOpacity
-                        key={catKey}
-                        style={[styles.dropdownMenuItem, isSelected && styles.dropdownMenuItemActive]}
-                        onPress={() => handleSelectCategory(catKey)}
-                      >
-                        <Text style={[styles.dropdownMenuText, isSelected && { color: cfg.badgeColor, fontWeight: '800' }]}>
-                          {cfg.headline}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-
-            {/* 4. THE SPECIFIC OPTIONS BOX (USER REQUIREMENT) */}
-            <View style={[styles.optionsOuterBox, { borderColor: '#fb923c' }]}>
-              <View style={[styles.optionsBoxHeader, { backgroundColor: currentConfig.bgTint }]}>
-                <Text style={styles.optionsBoxTitle}>{currentConfig.headline}</Text>
-                <Text style={styles.optionsBoxSub}>
-                  Select the specific issue from the options below:
-                </Text>
-              </View>
-
-              <View style={styles.optionsChipsContainer}>
-                {currentConfig.options.map((opt) => {
-                  const isChosen = selectedOption === opt;
-                  return (
-                    <TouchableOpacity
-                      key={opt}
-                      style={[
-                        styles.optionChip,
-                        isChosen && styles.optionChipSelected,
-                      ]}
-                      onPress={() => setSelectedOption(opt)}
-                      activeOpacity={0.75}
-                    >
-                      <View style={styles.optionRadioCircle}>
-                        {isChosen ? (
-                          <View style={styles.optionRadioInner} />
-                        ) : null}
-                      </View>
-                      <Text
-                        style={[
-                          styles.optionChipText,
-                          isChosen && styles.optionChipTextSelected,
-                        ]}
-                      >
-                        {opt}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* 5. Priority Selector */}
-            <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>⚡ Urgency / Priority</Text>
-              <View style={styles.priorityRow}>
-                {[
-                  { key: 'LOW', label: '🟢 Low', color: '#16a34a', bg: '#f0fdf4' },
-                  { key: 'MEDIUM', label: '🟡 Medium', color: '#d97706', bg: '#fffbeb' },
-                  { key: 'HIGH', label: '🔴 Urgent / High', color: '#dc2626', bg: '#fef2f2' },
-                ].map((p) => {
-                  const isPActive = priority === p.key;
-                  return (
-                    <TouchableOpacity
-                      key={p.key}
-                      style={[
-                        styles.priorityPill,
-                        isPActive && { borderColor: p.color, backgroundColor: p.bg, borderWidth: 2 },
-                      ]}
-                      onPress={() => setPriority(p.key as any)}
-                    >
-                      <Text
-                        style={[
-                          styles.priorityPillText,
-                          isPActive && { color: p.color, fontWeight: '800' },
-                        ]}
-                      >
-                        {p.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* 6. Additional Details Input */}
-            <View style={styles.formGroup}>
-              <Text style={styles.fieldLabel}>📝 Notes / Description (Optional)</Text>
-              <TextInput
-                style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
-                placeholder="Mention any extra details (e.g. resident name, specific corner, preferred repair time)..."
-                placeholderTextColor="#94a3b8"
-                multiline
-                value={customDescription}
-                onChangeText={setCustomDescription}
-              />
-            </View>
-
-            {/* Submit Button */}
+          {/* Top Header */}
+          <View style={styles.header}>
             <TouchableOpacity
-              style={styles.submitBtn}
-              onPress={handleLogIssue}
-              disabled={submitting}
-              activeOpacity={0.85}
+              onPress={() => (viewMode === 'HISTORY' ? setViewMode('FORM') : onClose())}
+              style={styles.backCircle}
+              activeOpacity={0.75}
             >
-              <Text style={styles.submitBtnText}>
-                {submitting ? 'Logging Issue...' : '✓ Submit & Log Issue'}
+              <Text style={styles.backCircleText}>‹</Text>
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>{viewMode === 'FORM' ? 'Log issue' : 'Logged issues'}</Text>
+            <TouchableOpacity
+              onPress={() => setViewMode((m) => (m === 'FORM' ? 'HISTORY' : 'FORM'))}
+              style={styles.historyPill}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.historyPillText}>
+                {viewMode === 'FORM' ? `Issues (${issuesList.length})` : '+ New'}
               </Text>
             </TouchableOpacity>
-          </ScrollView>
-        ) : (
-          /* HISTORY & TRACKING TAB */
-          <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
-            {issuesList.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Text style={{ fontSize: 32, marginBottom: 8 }}>🎉</Text>
-                <Text style={styles.emptyTitle}>No Issues Logged</Text>
-                <Text style={styles.emptySub}>All facilities and rooms are operating smoothly!</Text>
-              </View>
-            ) : (
-              issuesList.map((item) => {
-                const cfg = CATEGORY_CONFIGS[item.issueCategory] || CATEGORY_CONFIGS.OTHER;
-                const isResolved = item.status === 'RESOLVED';
-                return (
-                  <View key={item.id} style={styles.issueHistoryCard}>
-                    <View style={styles.issueCardTop}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={{ fontSize: 16 }}>{cfg.icon}</Text>
-                        <Text style={styles.issueCardId}>{item.id}</Text>
-                        <Text style={styles.issueCardProp}>• {item.propertyName}</Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.statusBadge,
-                          item.status === 'RESOLVED' && { backgroundColor: '#dcfce7' },
-                          item.status === 'IN_PROGRESS' && { backgroundColor: '#fef3c7' },
-                          item.status === 'OPEN' && { backgroundColor: '#fee2e2' },
-                        ]}
+          </View>
+
+          {viewMode === 'FORM' ? (
+            <View style={{ flex: 1 }}>
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {/* Property */}
+                <Text style={styles.label}>Property</Text>
+                <TouchableOpacity
+                  style={styles.selectBox}
+                  onPress={() => setShowPropertySheet(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.selectText} numberOfLines={1}>
+                    {currentPropObj?.name || 'Select Property'}
+                  </Text>
+                  <Text style={styles.chevronDown}>⌄</Text>
+                </TouchableOpacity>
+
+                {/* Issue Type */}
+                <Text style={styles.label}>Issue type</Text>
+                <TouchableOpacity
+                  style={styles.selectBox}
+                  onPress={() => setShowIssueTypeSheet(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[styles.selectText, !selectedOption && { color: '#9CA3AF' }]}
+                    numberOfLines={1}
+                  >
+                    {selectedOption || 'Select type'}
+                  </Text>
+                  <Text style={styles.chevronDown}>⌄</Text>
+                </TouchableOpacity>
+
+                {/* Describe the issue */}
+                <Text style={styles.label}>Describe the issue</Text>
+                <TextInput
+                  style={styles.textArea}
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="Explain the issue you're facing..."
+                  placeholderTextColor="#9CA3AF"
+                  multiline
+                  numberOfLines={4}
+                  textAlignVertical="top"
+                />
+
+                {/* Where */}
+                <Text style={styles.label}>Where</Text>
+                <TouchableOpacity
+                  style={styles.selectBox}
+                  onPress={() => setShowWhereSheet(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[styles.selectText, !(customLocation || locationWhere) && { color: '#9CA3AF' }]}
+                    numberOfLines={1}
+                  >
+                    {customLocation || locationWhere || 'Select location'}
+                  </Text>
+                  <Text style={styles.chevronDown}>⌄</Text>
+                </TouchableOpacity>
+
+                {/* Priority */}
+                <Text style={styles.label}>Priority</Text>
+                <View style={styles.priorityRow}>
+                  {(['LOW', 'MEDIUM', 'HIGH'] as const).map((p) => {
+                    const isSel = priority === p;
+                    const labelText = p === 'LOW' ? 'Low' : p === 'MEDIUM' ? 'Medium' : 'High';
+                    return (
+                      <TouchableOpacity
+                        key={p}
+                        style={[styles.priorityPill, isSel && styles.priorityPillActive]}
+                        onPress={() => setPriority(p)}
+                        activeOpacity={0.85}
                       >
-                        <Text
+                        <Text style={[styles.priorityText, isSel && styles.priorityTextActive]}>
+                          {labelText}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Add photos */}
+                <Text style={styles.label}>Add photos</Text>
+                <View style={styles.photosRow}>
+                  <TouchableOpacity
+                    style={styles.addPhotoDashedBox}
+                    onPress={handleAddPhoto}
+                    activeOpacity={0.8}
+                  >
+                    <CameraOutlineIcon size={24} color="#FF6B00" />
+                  </TouchableOpacity>
+
+                  {photos.map((uri, idx) => (
+                    <View key={`${idx}-${uri.slice(0, 16)}`} style={styles.photoThumbWrap}>
+                      <Image source={{ uri }} style={styles.photoThumb} resizeMode="cover" />
+                      <TouchableOpacity
+                        style={styles.removePhotoBtn}
+                        onPress={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+
+                {/* Handled by (optional) */}
+                <Text style={styles.label}>Handled by (optional)</Text>
+                <TouchableOpacity
+                  style={styles.selectBox}
+                  onPress={() => setShowHandlerSheet(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[styles.selectText, handledBy === 'Assign later' && { color: '#9CA3AF' }]}
+                    numberOfLines={1}
+                  >
+                    {handledBy}
+                  </Text>
+                  <Text style={styles.chevronDown}>⌄</Text>
+                </TouchableOpacity>
+              </ScrollView>
+
+              {/* Sticky Bottom CTA */}
+              <View style={styles.stickyFooter}>
+                <TouchableOpacity
+                  style={[
+                    styles.submitPillBtn,
+                    !isFormValid && styles.submitPillDisabled,
+                  ]}
+                  onPress={handleLogIssue}
+                  disabled={submitting}
+                  activeOpacity={0.88}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.submitPillText}>✓  Log issue</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            /* LOGGED ISSUES LIST */
+            <ScrollView
+              style={{ flex: 1, backgroundColor: '#F8F9FA' }}
+              contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {issuesList.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>No issues logged yet</Text>
+                  <Text style={{ fontSize: 13, color: '#6B7280', marginTop: 4, textAlign: 'center' }}>
+                    Tap &quot;+ New&quot; above to log an electrical, plumbing, appliance, internet, or housekeeping issue.
+                  </Text>
+                </View>
+              ) : (
+                issuesList.map((iss) => {
+                  const sec = ISSUE_SECTIONS.find((s) => s.key === iss.issueCategory) || ISSUE_SECTIONS[0];
+                  const isResolved = iss.status === 'RESOLVED';
+                  return (
+                    <View key={iss.id} style={styles.issueCard}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                          <View style={[styles.catBadge, { backgroundColor: sec.bgColor }]}>
+                            <CategorySvgIcon cat={sec.key} color={sec.iconColor} />
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                              {iss.selectedOption}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: '#6B7280' }}>
+                              {iss.propertyName} • {iss.roomNumber || 'Common Area'}
+                            </Text>
+                          </View>
+                        </View>
+                        <View
                           style={[
-                            styles.statusBadgeText,
-                            item.status === 'RESOLVED' && { color: '#15803d' },
-                            item.status === 'IN_PROGRESS' && { color: '#b45309' },
-                            item.status === 'OPEN' && { color: '#b91c1c' },
+                            styles.statusBadge,
+                            { backgroundColor: isResolved ? '#DCFCE7' : iss.priority === 'HIGH' ? '#FEE2E2' : '#FFF4ED' },
                           ]}
                         >
-                          {item.status.replace('_', ' ')}
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: '800',
+                              color: isResolved ? '#15803D' : iss.priority === 'HIGH' ? '#DC2626' : '#EA580C',
+                            }}
+                          >
+                            {isResolved ? 'RESOLVED' : iss.priority}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {iss.description ? (
+                        <Text style={{ fontSize: 13, color: '#374151', marginBottom: 8 }}>{iss.description}</Text>
+                      ) : null}
+
+                      {iss.photos && iss.photos.length > 0 && (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                          {iss.photos.map((pUri, i) => (
+                            <Image
+                              key={`${iss.id}-p-${i}`}
+                              source={{ uri: pUri }}
+                              style={{ width: 76, height: 76, borderRadius: 10, marginRight: 8, borderWidth: 1, borderColor: '#E5E7EB' }}
+                              resizeMode="cover"
+                            />
+                          ))}
+                        </ScrollView>
+                      )}
+
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTopWidth: 1, borderTopColor: '#F3F4F6' }}>
+                        <Text style={{ fontSize: 11, color: '#9CA3AF' }}>
+                          {iss.handledBy ? `Handler: ${iss.handledBy} • ` : ''}
+                          {new Date(iss.reportedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
                         </Text>
+                        {!isResolved && (
+                          <TouchableOpacity
+                            style={styles.resolveBtn}
+                            onPress={() => handleStatusChange(iss.id, 'RESOLVED')}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>✓ Mark Resolved</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
                     </View>
+                  );
+                })
+              )}
+            </ScrollView>
+          )}
+        </KeyboardAvoidingView>
 
-                    <Text style={styles.issueCardTitle}>{item.selectedOption}</Text>
-                    <Text style={styles.issueCardMeta}>
-                      📍 Room {item.roomNumber || 'General Area'} • Priority:{' '}
-                      <Text
-                        style={{
-                          fontWeight: '800',
-                          color:
-                            item.priority === 'HIGH'
-                              ? '#dc2626'
-                              : item.priority === 'MEDIUM'
-                              ? '#d97706'
-                              : '#16a34a',
-                        }}
-                      >
-                        {item.priority}
-                      </Text>
-                    </Text>
+        {/* ─── BOTTOM SHEET: SELECT ISSUE TYPE (MATCHING SCREENSHOT 1) ─── */}
+        <Modal
+          visible={showIssueTypeSheet}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowIssueTypeSheet(false)}
+        >
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.sheetCard}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Select issue type</Text>
+                <TouchableOpacity onPress={() => setShowIssueTypeSheet(false)}>
+                  <Text style={{ fontSize: 18, color: '#6B7280', fontWeight: '700' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
 
-                    {item.description ? (
-                      <Text style={styles.issueCardDesc}>"{item.description}"</Text>
-                    ) : null}
-
-                    {/* Status Action Buttons */}
-                    <View style={styles.issueCardActions}>
-                      {!isResolved ? (
-                        <>
-                          {item.status === 'OPEN' && (
-                            <TouchableOpacity
-                              style={[styles.actionBtn, { backgroundColor: '#fef3c7', borderColor: '#fde047' }]}
-                              onPress={() => handleStatusChange(item.id, 'IN_PROGRESS')}
-                            >
-                              <Text style={[styles.actionBtnText, { color: '#854d0e' }]}>
-                                ⏳ Mark In Progress
-                              </Text>
-                            </TouchableOpacity>
-                          )}
+              <ScrollView style={{ maxHeight: 460 }} showsVerticalScrollIndicator={false}>
+                {ISSUE_SECTIONS.map((sec) => (
+                  <View key={sec.key} style={{ marginBottom: 18 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                      <View style={[styles.catBadge, { backgroundColor: sec.bgColor }]}>
+                        <CategorySvgIcon cat={sec.key} color={sec.iconColor} />
+                      </View>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>{sec.title}</Text>
+                    </View>
+                    <View style={styles.chipWrap}>
+                      {sec.options.map((opt) => {
+                        const sel = selectedOption === opt && selectedCategory === sec.key;
+                        return (
                           <TouchableOpacity
-                            style={[styles.actionBtn, { backgroundColor: '#dcfce7', borderColor: '#86efac' }]}
-                            onPress={() => handleStatusChange(item.id, 'RESOLVED')}
+                            key={opt}
+                            style={[styles.issueChip, sel && styles.issueChipActive]}
+                            onPress={() => {
+                              setSelectedCategory(sec.key);
+                              setSelectedOption(opt);
+                              setShowIssueTypeSheet(false);
+                            }}
+                            activeOpacity={0.8}
                           >
-                            <Text style={[styles.actionBtnText, { color: '#166534' }]}>
-                              ✓ Mark Fixed
-                            </Text>
+                            <Text style={[styles.issueChipText, sel && styles.issueChipTextActive]}>{opt}</Text>
                           </TouchableOpacity>
-                        </>
-                      ) : (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={{ fontSize: 13, color: '#16a34a', fontWeight: '700' }}>
-                            ✓ Resolved
-                          </Text>
-                          <TouchableOpacity
-                            onPress={() => handleStatusChange(item.id, 'OPEN')}
-                          >
-                            <Text style={{ fontSize: 11, color: '#64748b', textDecorationLine: 'underline' }}>
-                              Reopen
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
+                        );
+                      })}
                     </View>
                   </View>
-                );
-              })
-            )}
-          </ScrollView>
-        )}
-        </KeyboardAvoidingView>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* ─── BOTTOM SHEET: SELECT PROPERTY ─── */}
+        <Modal
+          visible={showPropertySheet}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowPropertySheet(false)}
+        >
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.sheetCard}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Select property</Text>
+                <TouchableOpacity onPress={() => setShowPropertySheet(false)}>
+                  <Text style={{ fontSize: 18, color: '#6B7280' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              {properties.map((p) => (
+                <TouchableOpacity
+                  key={p.id}
+                  style={styles.listPickRow}
+                  onPress={() => {
+                    setSelectedPropertyId(p.id);
+                    setShowPropertySheet(false);
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#111827' }}>{p.name}</Text>
+                  {p.id === selectedPropertyId && <Text style={{ color: '#FF6B00', fontWeight: '900' }}>✓</Text>}
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </Modal>
+
+        {/* ─── BOTTOM SHEET: WHERE / LOCATION ─── */}
+        <Modal
+          visible={showWhereSheet}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowWhereSheet(false)}
+        >
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.sheetCard}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Select location</Text>
+                <TouchableOpacity onPress={() => setShowWhereSheet(false)}>
+                  <Text style={{ fontSize: 18, color: '#6B7280' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={[styles.textArea, { minHeight: 44, marginBottom: 12 }]}
+                value={customLocation}
+                onChangeText={setCustomLocation}
+                placeholder="Or type Room / Flat number (e.g. 204)"
+                placeholderTextColor="#9CA3AF"
+              />
+              <View style={styles.chipWrap}>
+                {LOCATION_OPTIONS.map((loc) => (
+                  <TouchableOpacity
+                    key={loc}
+                    style={[styles.issueChip, locationWhere === loc && styles.issueChipActive]}
+                    onPress={() => {
+                      setLocationWhere(loc);
+                      setCustomLocation('');
+                      setShowWhereSheet(false);
+                    }}
+                  >
+                    <Text style={[styles.issueChipText, locationWhere === loc && styles.issueChipTextActive]}>{loc}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* ─── BOTTOM SHEET: HANDLED BY ─── */}
+        <Modal
+          visible={showHandlerSheet}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setShowHandlerSheet(false)}
+        >
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.sheetCard}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Handled by (optional)</Text>
+                <TouchableOpacity onPress={() => setShowHandlerSheet(false)}>
+                  <Text style={{ fontSize: 18, color: '#6B7280' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              {HANDLER_OPTIONS.map((h) => (
+                <TouchableOpacity
+                  key={h}
+                  style={styles.listPickRow}
+                  onPress={() => {
+                    setHandledBy(h);
+                    setShowHandlerSheet(false);
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#111827' }}>{h}</Text>
+                  {handledBy === h && <Text style={{ color: '#FF6B00', fontWeight: '900' }}>✓</Text>}
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
+  safeRoot: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 10 : 14,
-    paddingBottom: 14,
-    backgroundColor: '#ffffff',
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: '#F3F4F6',
   },
-  backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: '#f1f5f9',
-    borderRadius: 8,
-  },
-  backBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#334155',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  headerSub: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  closeRoundBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f1f5f9',
+  backCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeRoundBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#64748b',
+  backCircleText: { fontSize: 22, color: '#111827', fontWeight: '600', lineHeight: 24 },
+  headerTitle: { fontSize: 17, fontWeight: '800', color: '#111827' },
+  historyPill: {
+    backgroundColor: '#FFF4ED',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 99,
   },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-  },
-  tabItem: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
-  },
-  tabItemActive: {
-    borderBottomColor: '#ea580c',
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  tabTextActive: {
-    color: '#ea580c',
-    fontWeight: '800',
-  },
-  body: {
-    flex: 1,
-    padding: 16,
-  },
-  formGroup: {
-    marginBottom: 16,
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1e293b',
-    marginBottom: 6,
-  },
-  dropdownTrigger: {
+  historyPillText: { fontSize: 11, fontWeight: '800', color: '#EA580C' },
+  label: { fontSize: 13, fontWeight: '700', color: '#111827', marginBottom: 8, marginTop: 14 },
+  selectBox: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  selectText: { fontSize: 14, fontWeight: '600', color: '#111827', flex: 1 },
+  chevronDown: { fontSize: 16, color: '#6B7280', marginLeft: 8 },
+  textArea: {
+    backgroundColor: '#F3F4F6',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-  },
-  dropdownSelectedText: {
     fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
+    color: '#111827',
+    minHeight: 100,
   },
-  dropdownSubText: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  dropdownArrow: {
-    fontSize: 12,
-    color: '#64748b',
-  },
-  dropdownMenu: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    marginTop: 6,
-    borderWidth: 1.5,
-    borderColor: '#cbd5e1',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    overflow: 'hidden',
-  },
-  dropdownMenuItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  dropdownMenuItemActive: {
-    backgroundColor: '#fff7ed',
-  },
-  dropdownMenuText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  dropdownMenuSubText: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 1,
-  },
-  textInput: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#0f172a',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-  },
-  // The Specific Box with Headline (User specification)
-  optionsOuterBox: {
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    borderWidth: 1.5,
-    marginBottom: 16,
-    overflow: 'hidden',
-  },
-  optionsBoxHeader: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#ffedd5',
-  },
-  optionsBoxTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  optionsBoxSub: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  optionsChipsContainer: {
-    padding: 10,
-    gap: 8,
-  },
-  optionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#f8fafc',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  optionChipSelected: {
-    backgroundColor: '#fff7ed',
-    borderColor: '#ea580c',
-    borderWidth: 1.5,
-  },
-  optionRadioCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: '#94a3b8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionRadioInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#ea580c',
-  },
-  optionChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-    flex: 1,
-  },
-  optionChipTextSelected: {
-    color: '#c2410c',
-    fontWeight: '700',
-  },
-  priorityRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  priorityRow: { flexDirection: 'row', gap: 10 },
   priorityPill: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E5E7EB',
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
   },
-  priorityPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#475569',
-  },
-  submitBtn: {
-    backgroundColor: '#ea580c',
+  priorityPillActive: { backgroundColor: '#FF6B00', borderColor: '#FF6B00' },
+  priorityText: { fontSize: 13, fontWeight: '700', color: '#374151' },
+  priorityTextActive: { color: '#FFFFFF' },
+  photosRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' },
+  addPhotoDashedBox: {
+    width: 78,
+    height: 78,
     borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#FDBA74',
+    backgroundColor: '#FFFBF7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoThumbWrap: { position: 'relative' },
+  photoThumb: { width: 78, height: 78, borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB' },
+  removePhotoBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickyFooter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
+  submitPillBtn: {
+    backgroundColor: '#FF6B00',
+    borderRadius: 99,
     paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 8,
-    shadowColor: '#ea580c',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    justifyContent: 'center',
   },
-  submitBtnText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
+  submitPillDisabled: { backgroundColor: '#FDBA74' },
+  submitPillText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
   },
-  // History tab styles
-  issueHistoryCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+  sheetCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 28,
   },
-  issueCardTop: {
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E5E7EB',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  sheetHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  sheetTitle: { fontSize: 18, fontWeight: '800', color: '#111827' },
+  catBadge: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  issueChip: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  issueChipActive: { backgroundColor: '#FFF4ED', borderWidth: 1, borderColor: '#FF6B00' },
+  issueChipText: { fontSize: 13, fontWeight: '600', color: '#111827' },
+  issueChipTextActive: { color: '#FF6B00', fontWeight: '700' },
+  listPickRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  issueCardId: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#ea580c',
-  },
-  issueCardProp: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  issueCardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  issueCardMeta: {
-    fontSize: 12,
-    color: '#64748b',
-    marginBottom: 6,
-  },
-  issueCardDesc: {
-    fontSize: 12,
-    color: '#334155',
-    backgroundColor: '#f8fafc',
-    padding: 8,
-    borderRadius: 8,
-    fontStyle: 'italic',
-    marginBottom: 8,
-  },
-  issueCardActions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-  },
-  actionBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  actionBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
   },
   emptyCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 30,
-    alignItems: 'center',
-    marginTop: 40,
+    padding: 24,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 4,
+  issueCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: 12,
   },
-  emptySub: {
-    fontSize: 13,
-    color: '#64748b',
-    textAlign: 'center',
-  },
+  statusBadge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99 },
+  resolveBtn: { backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
 });
