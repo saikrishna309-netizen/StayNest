@@ -1,5 +1,6 @@
 package com.staynest.superadmin.controller;
 
+import com.staynest.auth.service.WhatsAppService;
 import com.staynest.security.UserPrincipal;
 import com.staynest.subscription.dto.OwnerSubscriptionResponse;
 import com.staynest.subscription.service.SubscriptionService;
@@ -17,10 +18,12 @@ public class OwnerPortalSyncController {
 
     private final JdbcTemplate jdbc;
     private final SubscriptionService subscriptionService;
+    private final WhatsAppService whatsAppService;
 
-    public OwnerPortalSyncController(JdbcTemplate jdbc, SubscriptionService subscriptionService) {
+    public OwnerPortalSyncController(JdbcTemplate jdbc, SubscriptionService subscriptionService, WhatsAppService whatsAppService) {
         this.jdbc = jdbc;
         this.subscriptionService = subscriptionService;
+        this.whatsAppService = whatsAppService;
     }
 
     @GetMapping("/config")
@@ -184,6 +187,66 @@ public class OwnerPortalSyncController {
                 "kycStatus", "PENDING",
                 "aadhaarMasked", masked,
                 "message", "KYC submitted for Super Admin verification."
+        ));
+    }
+
+    @GetMapping("/profile-photos")
+    public ResponseEntity<Map<String, Object>> getProfilePhotos(@AuthenticationPrincipal UserPrincipal currentUser) {
+        UUID ownerId = currentUser.getId();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT COALESCE(avatar_url, '') AS "avatarUrl",
+                       COALESCE(banner_url, '') AS "bannerUrl"
+                FROM owner_profiles
+                WHERE user_id = ?
+                """, ownerId);
+        if (rows.isEmpty()) {
+            return ResponseEntity.ok(Map.of("avatarUrl", "", "bannerUrl", ""));
+        }
+        return ResponseEntity.ok(rows.get(0));
+    }
+
+    @PostMapping("/profile-photos")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> saveProfilePhotos(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestBody Map<String, String> body) {
+        UUID ownerId = currentUser.getId();
+        String avatarUrl = body.get("avatarUrl");
+        String bannerUrl = body.get("bannerUrl");
+
+        Long exists = jdbc.queryForObject("SELECT COUNT(*) FROM owner_profiles WHERE user_id = ?", Long.class, ownerId);
+        if (exists != null && exists > 0) {
+            jdbc.update("""
+                    UPDATE owner_profiles
+                    SET avatar_url = COALESCE(?, avatar_url),
+                        banner_url = COALESCE(?, banner_url),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                    """, avatarUrl, bannerUrl, ownerId);
+        } else {
+            jdbc.update("""
+                    INSERT INTO owner_profiles (id, user_id, verification_status, avatar_url, banner_url, created_at, updated_at)
+                    VALUES (?, ?, 'PENDING', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    """, UUID.randomUUID(), ownerId, avatarUrl, bannerUrl);
+        }
+        return ResponseEntity.ok(Map.of(
+                "avatarUrl", avatarUrl != null ? avatarUrl : "",
+                "bannerUrl", bannerUrl != null ? bannerUrl : ""
+        ));
+    }
+
+    @PostMapping("/whatsapp/send-reminder")
+    public ResponseEntity<Map<String, Object>> sendWhatsAppReminder(
+            @RequestBody Map<String, String> body) {
+        String phone = body.getOrDefault("phone", "").trim();
+        String message = body.getOrDefault("message", "").trim();
+        if (phone.isBlank() || message.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("sent", false, "message", "Phone and message are required."));
+        }
+        WhatsAppService.WhatsAppResult result = whatsAppService.sendCustomMessage(phone, message);
+        return ResponseEntity.ok(Map.of(
+                "sent", result.success(),
+                "message", result.message()
         ));
     }
 }

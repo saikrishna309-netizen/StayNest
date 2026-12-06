@@ -248,6 +248,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           if (parsed.avatarUrl) setAvatarUrl(parsed.avatarUrl);
           if (parsed.bannerUrl) setBannerUrl(parsed.bannerUrl);
         }
+        // Always hydrate avatar & banner from backend so photos persist across logout/login
+        try {
+          const remotePhotos = await apiClient<{ avatarUrl?: string; bannerUrl?: string }>('/owner/profile-photos');
+          if (remotePhotos?.avatarUrl) setAvatarUrl(remotePhotos.avatarUrl);
+          if (remotePhotos?.bannerUrl) setBannerUrl(remotePhotos.bannerUrl);
+        } catch {}
         const savedPayout = await getOwnerPayoutDetails();
         if (savedPayout.upiId) {
           setUpiId(savedPayout.upiId);
@@ -343,6 +349,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       await safeStorage.setItem('@staynest_owner_custom_profile', JSON.stringify(profilePayload));
       await updateProfile(editName.trim(), editEmail.trim());
+      await apiClient('/owner/profile-photos', {
+        method: 'POST',
+        body: JSON.stringify({
+          avatarUrl: editAvatarUrl.trim(),
+          bannerUrl: editBannerUrl.trim(),
+        }),
+      }).catch(() => {});
 
       setIsEditModalOpen(false);
       showGlassSuccess({
@@ -370,6 +383,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           '@staynest_owner_custom_profile',
           JSON.stringify({ ...parsed, avatarUrl: picked })
         );
+        await apiClient('/owner/profile-photos', {
+          method: 'POST',
+          body: JSON.stringify({ avatarUrl: picked }),
+        }).catch(() => {});
         showGlassSuccess({
           title: 'Photo Updated',
           message: 'Your avatar has been updated from your local machine.',
@@ -394,6 +411,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           '@staynest_owner_custom_profile',
           JSON.stringify({ ...parsed, bannerUrl: picked })
         );
+        await apiClient('/owner/profile-photos', {
+          method: 'POST',
+          body: JSON.stringify({ bannerUrl: picked }),
+        }).catch(() => {});
         showGlassSuccess({
           title: 'Banner Updated',
           message: 'Your profile banner has been updated from your local machine.',

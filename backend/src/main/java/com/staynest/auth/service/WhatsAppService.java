@@ -77,6 +77,25 @@ public class WhatsAppService {
     }
 
     /**
+     * Sends a custom text message (e.g. rent due reminder) directly via configured WhatsApp gateway.
+     */
+    public WhatsAppResult sendCustomMessage(String phone, String message) {
+        String cleanPhone = phone.replaceAll("[^0-9]", "");
+        if (cleanPhone.length() == 10) {
+            cleanPhone = "91" + cleanPhone;
+        }
+        if (ultraMsgInstanceId != null && !ultraMsgInstanceId.trim().isEmpty()
+                && ultraMsgToken != null && !ultraMsgToken.trim().isEmpty()) {
+            return sendViaUltraMsg(cleanPhone, message);
+        }
+        if (greenApiIdInstance != null && !greenApiIdInstance.trim().isEmpty()
+                && greenApiTokenInstance != null && !greenApiTokenInstance.trim().isEmpty()) {
+            return sendViaGreenApi(cleanPhone, message);
+        }
+        return new WhatsAppResult(false, "WhatsApp Gateway not configured");
+    }
+
+    /**
      * Sends welcome message after successful verification / registration.
      */
     public WhatsAppResult sendWelcomeMessage(String phone, String fullName) {

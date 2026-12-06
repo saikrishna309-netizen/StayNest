@@ -1147,6 +1147,26 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         ownerName: payout.accountHolderName || tenant.propertyName || 'StayNest Owner',
       });
 
+      try {
+        const directRes = await apiClient<{ sent?: boolean; message?: string }>('/owner/whatsapp/send-reminder', {
+          method: 'POST',
+          body: JSON.stringify({
+            phone: clean91Phone,
+            message,
+          }),
+        });
+        if (directRes?.sent) {
+          showGlassSuccess({
+            title: 'WhatsApp Reminder Sent!',
+            message: `Payment reminder sent directly to ${tenant.fullName} (+${clean91Phone}) via WhatsApp.`,
+            buttonText: 'Done',
+          });
+          return;
+        }
+      } catch {
+        // Fallback to wa.me deep link if server-side WhatsApp gateway is unavailable
+      }
+
       const waUrl = `https://wa.me/${clean91Phone}?text=${encodeURIComponent(message)}`;
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         window.open(waUrl, '_blank');
@@ -2148,7 +2168,11 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
                   {isPaidFull && (
                     <View style={styles.fullyPaidBadge}>
-                      <Text style={styles.fullyPaidBadgeText}>✓ Fully Paid</Text>
+                      <Text style={styles.fullyPaidBadgeText}>
+                        {electricityAmt > 0
+                          ? `✓ Payment Received (Rent + Elec ₹${electricityAmt.toLocaleString('en-IN')})`
+                          : '✓ Payment Received'}
+                      </Text>
                     </View>
                   )}
 
@@ -2388,9 +2412,45 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
               {/* ACTION SECTION 1: LOCKED RECEIPT WHEN PAID OR RECORD PAYMENT WHEN DUE > 0 */}
               {(() => {
-                const { totalRent: tModalTotal, dueRent: tModalDue, isPaidFull: isSettled } = selectedTenantForAction
+                const summary = selectedTenantForAction
                   ? getTenantMonthSummary(selectedTenantForAction)
-                  : { totalRent: 8500, dueRent: 0, isPaidFull: true };
+                  : { totalRent: 8500, paidRent: 8500, dueRent: 0, baseRent: 8500, electricityAmt: 0, isPaidFull: true };
+                const { totalRent: tModalTotal, paidRent: tModalPaid, dueRent: tModalDue, baseRent: tModalBase, electricityAmt: tModalElec, isPaidFull: isSettled } = summary;
+
+                const BreakdownCard = (
+                  <View
+                    style={{
+                      backgroundColor: '#f8fafc',
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#e2e8f0',
+                      padding: 10,
+                      marginBottom: 10,
+                      gap: 4,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#475569' }}>Monthly Rent</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>₹{tModalBase.toLocaleString('en-IN')}</Text>
+                    </View>
+                    {tModalElec > 0 && (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 12, color: '#475569' }}>⚡ Electricity Bill</Text>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#ea580c' }}>₹{tModalElec.toLocaleString('en-IN')}</Text>
+                      </View>
+                    )}
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontSize: 12, color: '#475569' }}>Paid So Far</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803d' }}>₹{tModalPaid.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#0f172a' }}>Pending Due</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '900', color: isSettled ? '#15803d' : '#dc2626' }}>
+                        {isSettled ? '₹0 (Payment Received)' : `₹${tModalDue.toLocaleString('en-IN')}`}
+                      </Text>
+                    </View>
+                  </View>
+                );
 
                 if (isSettled) {
                   return (
@@ -2402,15 +2462,13 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                     >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <Text style={[styles.actionSectionTitle, { color: '#065f46' }]}>
-                          ✓ Rent Settled (Read-Only)
+                          ✓ Payment Received
                         </Text>
                         <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 }}>
-                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#15803d' }}>LOCKED</Text>
+                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#15803d' }}>FULLY PAID</Text>
                         </View>
                       </View>
-                      <Text style={{ fontSize: 13, color: '#047857', fontWeight: '700', marginBottom: 10 }}>
-                        Paid Amount: ₹{tModalTotal.toLocaleString('en-IN')} • Status: Paid in Full
-                      </Text>
+                      {BreakdownCard}
                       <TouchableOpacity
                         style={[styles.recordPayBtn, { backgroundColor: '#059669' }]}
                         onPress={() => {
@@ -2428,7 +2486,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                 return (
                   <View style={styles.actionSectionBox}>
                     <Text style={styles.actionSectionTitle}>💰 Record Rent Payment</Text>
-                    <Text style={styles.actionSectionSub}>Record money received from resident</Text>
+                    <Text style={styles.actionSectionSub}>Total ₹{tModalTotal.toLocaleString('en-IN')} • Paid ₹{tModalPaid.toLocaleString('en-IN')} • Pending ₹{tModalDue.toLocaleString('en-IN')}</Text>
+                    {BreakdownCard}
 
                     <Text style={styles.label}>Amount Received (₹)</Text>
                     <TextInput
