@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
-  Platform,
 } from 'react-native';
 import {
   UserPlusIcon,
@@ -41,7 +40,6 @@ interface ActionItem {
   label: string;
   accent: string;
   bgTint: string;
-  borderTint: string;
   icon: (color: string) => React.ReactNode;
   onPress: () => void;
 }
@@ -60,80 +58,74 @@ export const QuickActionsGrid: React.FC<QuickActionsGridProps> = ({
   onQrStandee,
   onReceipts,
 }) => {
+  const [showAll, setShowAll] = useState(false);
+
   const row1: ActionItem[] = [
-    {
-      id: 'add-tenant',
-      label: 'Add Tenant',
-      accent: '#10B981',
-      bgTint: 'rgba(16, 185, 129, 0.13)',
-      borderTint: 'rgba(16, 185, 129, 0.25)',
-      icon: (c) => <UserPlusIcon color={c} size={22} strokeWidth={1.85} />,
-      onPress: onAddTenant,
-    },
     {
       id: 'record-rent',
       label: 'Record Rent',
-      accent: '#2563EB',
-      bgTint: 'rgba(37, 99, 235, 0.12)',
-      borderTint: 'rgba(37, 99, 235, 0.24)',
-      icon: (c) => <IndianRupeeIcon color={c} size={22} strokeWidth={1.85} />,
+      accent: '#16A34A',
+      bgTint: '#DCFCE7',
+      icon: (c) => <IndianRupeeIcon color={c} size={20} strokeWidth={2} />,
       onPress: onRecordRent,
     },
     {
-      id: 'add-expense',
-      label: 'Add Expense',
-      accent: '#F43F5E',
-      bgTint: 'rgba(244, 63, 94, 0.12)',
-      borderTint: 'rgba(244, 63, 94, 0.24)',
-      icon: (c) => <TrendingDownIcon color={c} size={22} strokeWidth={1.85} />,
-      onPress: onAddExpense,
+      id: 'add-tenant',
+      label: 'Add Tenant',
+      accent: '#2563EB',
+      bgTint: '#DBEAFE',
+      icon: (c) => <UserPlusIcon color={c} size={20} strokeWidth={2} />,
+      onPress: onAddTenant,
     },
     {
       id: 'view-reports',
       label: 'View Reports',
-      accent: '#6366F1',
-      bgTint: 'rgba(99, 102, 241, 0.12)',
-      borderTint: 'rgba(99, 102, 241, 0.24)',
-      icon: (c) => <BarChart3Icon color={c} size={22} strokeWidth={1.85} />,
+      accent: '#0284C7',
+      bgTint: '#E0F2FE',
+      icon: (c) => <BarChart3Icon color={c} size={20} strokeWidth={2} />,
       onPress: onViewReports,
+    },
+    {
+      id: 'add-expense',
+      label: 'Add Expense',
+      accent: '#CA8A04',
+      bgTint: '#FEF9C3',
+      icon: (c) => <TrendingDownIcon color={c} size={20} strokeWidth={2} />,
+      onPress: onAddExpense,
     },
   ];
 
   const row2: ActionItem[] = [
     {
-      id: 'food-menu',
-      label: 'Food Menu',
-      accent: '#D97706',
-      bgTint: 'rgba(245, 158, 11, 0.14)',
-      borderTint: 'rgba(245, 158, 11, 0.26)',
-      icon: (c) => <UtensilsIcon color={c} size={22} strokeWidth={1.85} />,
-      onPress: onFoodMenu,
-    },
-    {
       id: 'log-issue',
       label: 'Log Issue',
-      accent: '#475569',
-      bgTint: 'rgba(71, 85, 105, 0.12)',
-      borderTint: 'rgba(71, 85, 105, 0.22)',
-      icon: (c) => <WrenchIcon color={c} size={22} strokeWidth={1.85} />,
+      accent: '#EA580C',
+      bgTint: '#FFEDD5',
+      icon: (c) => <WrenchIcon color={c} size={20} strokeWidth={2} />,
       onPress: onLogIssue,
     },
     {
       id: 'gate-pass',
       label: 'Gate Pass',
-      accent: '#0D9488',
-      bgTint: 'rgba(20, 184, 166, 0.13)',
-      borderTint: 'rgba(20, 184, 166, 0.25)',
-      icon: (c) => <IdCardIcon color={c} size={22} strokeWidth={1.85} />,
+      accent: '#7C3AED',
+      bgTint: '#F3E8FF',
+      icon: (c) => <IdCardIcon color={c} size={20} strokeWidth={2} />,
       onPress: onGatePass,
+    },
+    {
+      id: 'food-menu',
+      label: 'Food Menu',
+      accent: '#0D9488',
+      bgTint: '#CCFBF1',
+      icon: (c) => <UtensilsIcon color={c} size={20} strokeWidth={2} />,
+      onPress: onFoodMenu,
     },
     {
       id: 'power-bill',
       label: 'Power Bill',
-      accent: '#CA8A04',
-      bgTint: 'rgba(234, 179, 8, 0.14)',
-      borderTint: 'rgba(234, 179, 8, 0.26)',
-      icon: (c) => <ZapIcon color={c} size={22} strokeWidth={1.85} />,
+      accent: '#16A34A',
+      bgTint: '#DCFCE7',
+      icon: (c) => <ZapIcon color={c} size={20} strokeWidth={2} />,
       onPress: onPowerBill,
     },
   ];
@@ -142,147 +134,126 @@ export const QuickActionsGrid: React.FC<QuickActionsGridProps> = ({
     {
       id: 'agreement',
       label: 'Agreement',
-      accent: '#8B5CF6',
-      bgTint: 'rgba(139, 92, 246, 0.13)',
-      borderTint: 'rgba(139, 92, 246, 0.25)',
-      icon: (c) => <FileSignatureIcon color={c} size={22} strokeWidth={1.85} />,
+      accent: '#EA580C',
+      bgTint: '#FFEDD5',
+      icon: (c) => <FileSignatureIcon color={c} size={20} strokeWidth={2} />,
       onPress: onAgreement,
     },
     {
       id: 'rooms-beds',
-      label: 'Rooms/Beds',
-      accent: '#0284C7',
-      bgTint: 'rgba(14, 165, 233, 0.13)',
-      borderTint: 'rgba(14, 165, 233, 0.25)',
-      icon: (c) => <BedDoubleIcon color={c} size={22} strokeWidth={1.85} />,
+      label: 'Properties',
+      accent: '#2563EB',
+      bgTint: '#DBEAFE',
+      icon: (c) => <BedDoubleIcon color={c} size={20} strokeWidth={2} />,
       onPress: onRoomsBeds,
     },
     {
       id: 'qr-standee',
       label: 'QR Standee',
       accent: '#1E293B',
-      bgTint: 'rgba(30, 41, 59, 0.12)',
-      borderTint: 'rgba(30, 41, 59, 0.22)',
-      icon: (c) => <QrCodeIcon color={c} size={22} strokeWidth={1.85} />,
+      bgTint: '#F1F5F9',
+      icon: (c) => <QrCodeIcon color={c} size={20} strokeWidth={2} />,
       onPress: onQrStandee,
     },
     {
       id: 'receipts',
       label: 'Receipts',
       accent: '#059669',
-      bgTint: 'rgba(5, 150, 105, 0.13)',
-      borderTint: 'rgba(5, 150, 105, 0.25)',
-      icon: (c) => <ScrollTextIcon color={c} size={22} strokeWidth={1.85} />,
+      bgTint: '#D1FAE5',
+      icon: (c) => <ScrollTextIcon color={c} size={20} strokeWidth={2} />,
       onPress: onReceipts,
     },
   ];
 
-  const renderSection = (title: string, items: ActionItem[]) => (
-    <View style={styles.sectionWrap}>
-      <Text style={styles.sectionHeader}>{title}</Text>
-      <View style={styles.rowGrid}>
-        {items.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            style={styles.actionCol}
-            onPress={item.onPress}
-            activeOpacity={0.7}
-          >
-            <View
-              style={[
-                styles.squircleIcon,
-                {
-                  backgroundColor: item.bgTint,
-                  borderColor: item.borderTint,
-                },
-              ]}
-            >
-              {item.icon(item.accent)}
-            </View>
-            <Text style={styles.actionLabel} numberOfLines={1}>
-              {item.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+  const renderRow = (items: ActionItem[]) => (
+    <View style={styles.rowGrid}>
+      {items.map((item) => (
+        <TouchableOpacity
+          key={item.id}
+          style={styles.actionTileCard}
+          onPress={item.onPress}
+          activeOpacity={0.78}
+        >
+          <View style={[styles.squircleIcon, { backgroundColor: item.bgTint }]}>
+            {item.icon(item.accent)}
+          </View>
+          <Text style={styles.actionLabel} numberOfLines={2}>
+            {item.label}
+          </Text>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 
   return (
-    <View style={styles.cardContainer}>
-      {renderSection('OPERATIONS', row1)}
-      <View style={styles.sectionDivider} />
-      {renderSection('PG SERVICES', row2)}
-      <View style={styles.sectionDivider} />
-      {renderSection('FACILITY & LEGAL', row3)}
+    <View style={styles.wrapper}>
+      <View style={styles.topHeaderRow}>
+        <Text style={styles.topHeaderTitle}>Quick actions</Text>
+        <TouchableOpacity onPress={() => setShowAll((p) => !p)} activeOpacity={0.75}>
+          <Text style={styles.seeAllText}>{showAll ? 'Show less ▴' : 'See all ›'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={{ gap: 10 }}>
+        {renderRow(row1)}
+        {renderRow(row2)}
+        {showAll && renderRow(row3)}
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
+  wrapper: {
     marginHorizontal: 16,
     marginTop: 14,
     marginBottom: 16,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 2,
   },
-  sectionWrap: {
-    paddingHorizontal: 4,
+  topHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
   },
-  sectionHeader: {
-    fontSize: 11,
+  topHeaderTitle: {
+    fontSize: 18,
     fontWeight: '800',
-    color: '#64748B',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginBottom: 10,
-    paddingHorizontal: 8,
+    color: '#111827',
+  },
+  seeAllText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#EA580C',
   },
   rowGrid: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    gap: 8,
   },
-  actionCol: {
-    width: '25%',
-    alignItems: 'center',
-    paddingVertical: 2,
-  },
-  squircleIcon: {
-    width: 48,
-    height: 48,
+  actionTileCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 7,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    minHeight: 92,
+  },
+  squircleIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
   },
   actionLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: '#1E293B',
+    color: '#111827',
     textAlign: 'center',
     lineHeight: 15,
-  },
-  sectionDivider: {
-    height: 1,
-    backgroundColor: '#F1F5F9',
-    marginVertical: 12,
-    marginHorizontal: 8,
   },
 });

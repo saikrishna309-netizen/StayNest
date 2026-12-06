@@ -12,6 +12,7 @@ import {
   Platform,
   ActivityIndicator,
   Linking,
+  SafeAreaView,
 } from 'react-native';
 import { safeStorage } from '../utils/safeStorage';
 import { fastDataCache } from '../services/dataCache';
@@ -40,7 +41,7 @@ import {
 } from '../services/subscriptionService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
 import { onDataChanged } from '../utils/appEvents';
-import Svg, { Path, Circle } from 'react-native-svg';
+import Svg, { Path, Circle, Rect } from 'react-native-svg';
 
 interface ProfileScreenProps {
   onBackToDashboard: () => void;
@@ -1073,8 +1074,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
 
         {/* ─── GROUP 2: SUPPORT & BUSINESS DETAILS ─── */}
-        <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 12, marginBottom: 8 }]}>
-          {t('profile.contactUs')} & Business Info
+        <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 14, marginBottom: 8 }]}>
+          Contact Us &amp; Business Info
         </Text>
         <View style={styles.settingsCard}>
           <TouchableOpacity
@@ -1082,8 +1083,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setIsKycModalOpen(true)}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#FFF4ED', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Rect x={2} y={5} width={20} height={14} rx={2.5} stroke="#FF6B00" strokeWidth={2} />
+                <Circle cx={8.5} cy={11.5} r={2} stroke="#FF6B00" strokeWidth={1.8} />
+                <Path d="M13 10h5M13 14h4" stroke="#FF6B00" strokeWidth={1.8} strokeLinecap="round" />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>🪪 Owner KYC &amp; Aadhaar Verification</Text>
+              <Text style={styles.settingsRowText}>Owner KYC &amp; Aadhaar Verification</Text>
               <Text style={{ fontSize: 12, color: kycStatus === 'VERIFIED' ? '#059669' : kycStatus === 'REJECTED' ? '#dc2626' : '#d97706', marginTop: 2, fontWeight: '700' }}>
                 Status: {kycStatus === 'VERIFIED' ? 'APPROVED' : kycStatus}{kycAadhaarMasked ? ` • ${kycAadhaarMasked}` : ' • Tap to upload Aadhaar'}
               </Text>
@@ -1096,9 +1104,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setPolicyModalType('ABOUT')}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 10h2a2 2 0 0 1 2 2v9M2 21h20" stroke="#2563EB" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>🏢 About StayNest</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Business details, services & grievance contact</Text>
+              <Text style={styles.settingsRowText}>About StayNest</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Business details, services &amp; grievance contact</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
@@ -1108,8 +1121,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => Linking.openURL('tel:9515614331').catch(() => {})}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+                <Path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92Z" stroke="#16A34A" strokeWidth={2} />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>📞 {t('profile.phoneSupport')}</Text>
+              <Text style={styles.settingsRowText}>{t('profile.phoneSupport')}</Text>
               <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>+91 9515614331</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
@@ -1120,17 +1138,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => Linking.openURL('mailto:n.saikrishna@gmail.com').catch(() => {})}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#F3E8FF', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Rect x={2} y={4} width={20} height={16} rx={3} stroke="#7C3AED" strokeWidth={2} />
+                <Path d="m22 7-10 6L2 7" stroke="#7C3AED" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>✉️ {t('profile.emailSupport')}</Text>
+              <Text style={styles.settingsRowText}>{t('profile.emailSupport')}</Text>
               <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>n.saikrishna@gmail.com</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
         </View>
 
-        {/* ─── GROUP 3: POLICIES & LEGAL (RAZORPAY & PLAY STORE) ─── */}
-        <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 12, marginBottom: 8 }]}>
-          Policies & Legal
+        {/* ─── GROUP 3: POLICIES & LEGAL (PLAY STORE & RAZORPAY) ─── */}
+        <Text style={[styles.sectionCardTitle, { marginHorizontal: 16, marginTop: 14, marginBottom: 8 }]}>
+          Policies &amp; Legal
         </Text>
         <View style={styles.settingsCard}>
           <TouchableOpacity
@@ -1138,9 +1162,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setPolicyModalType('PRIVACY')}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#DCFCE7', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="#16A34A" strokeWidth={2} />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>🔒 Privacy Policy</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>How your property, tenant & KYC data is protected</Text>
+              <Text style={styles.settingsRowText}>Privacy Policy</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Data collection, KYC security &amp; deletion rights</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
@@ -1150,9 +1179,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setPolicyModalType('TERMS')}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#FFF4ED', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="#FF6B00" strokeWidth={2} />
+                <Path d="M14 2v6h6M8 13h8M8 17h5" stroke="#FF6B00" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>📜 Terms & Conditions</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Platform usage rules & owner responsibilities</Text>
+              <Text style={styles.settingsRowText}>Terms &amp; Conditions</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Platform usage rules &amp; owner responsibilities</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
@@ -1162,9 +1197,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setPolicyModalType('REFUND')}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#FEF3C7', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Path d="M3 12a9 9 0 1 0 3-6.7L3 8" stroke="#D97706" strokeWidth={2} strokeLinecap="round" />
+                <Path d="M3 3v5h5" stroke="#D97706" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>💸 Refund & Cancellation Policy</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>AutoPay cancellation & booking refund terms</Text>
+              <Text style={styles.settingsRowText}>Refund &amp; Cancellation Policy</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>AutoPay cancellation &amp; booking refund terms</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
@@ -1174,9 +1215,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={() => setPolicyModalType('PRICING')}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#DBEAFE', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Rect x={2} y={5} width={20} height={14} rx={2.5} stroke="#2563EB" strokeWidth={2} />
+                <Path d="M2 10h20" stroke="#2563EB" strokeWidth={2} />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>💳 Pricing & Billing Transparency</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Free plan, ₹0 trial & ₹149/mo Pro breakdown</Text>
+              <Text style={styles.settingsRowText}>Pricing &amp; Billing Transparency</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Free 30-day trial, ₹149/mo Pro &amp; ₹399/mo Pro Plus</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
@@ -1233,9 +1280,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             }}
             activeOpacity={0.7}
           >
+            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+              <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+                <Path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" stroke="#DC2626" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.settingsRowText, { color: '#dc2626' }]}>
-                {deletingAccount ? 'Deleting Account...' : '🗑️ Delete Account & Personal Data'}
+                {deletingAccount ? 'Deleting Account...' : 'Delete Account & Personal Data'}
               </Text>
               <Text style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
                 Permanently remove your profile and deactivate access
@@ -1750,60 +1802,104 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
       </Modal>
 
-      {/* ─── COMPLIANCE & POLICY DETAILS MODAL ─── */}
+      {/* ─── FULL-PAGE LEGAL & POLICIES SCREEN (PLAY STORE & RAZORPAY COMPLIANT) ─── */}
       <Modal
         visible={!!policyModalType}
-        transparent
+        transparent={false}
         animationType="slide"
         onRequestClose={() => setPolicyModalType(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeaderRow}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              backgroundColor: '#FFFFFF',
+              borderBottomWidth: 1,
+              borderBottomColor: '#E5E7EB',
+            }}
+          >
+            <TouchableOpacity
+              onPress={() => setPolicyModalType(null)}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: '#F3F4F6',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={{ fontSize: 22, color: '#111827', fontWeight: '600', lineHeight: 24 }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+              {policyModalType === 'PRIVACY'
+                ? 'Privacy Policy'
+                : policyModalType === 'TERMS'
+                ? 'Terms & Conditions'
+                : policyModalType === 'REFUND'
+                ? 'Refund & Cancellation'
+                : policyModalType === 'PRICING'
+                ? 'Pricing & Billing'
+                : 'About StayNest'}
+            </Text>
+            <View style={{ width: 36 }} />
+          </View>
+
+          <ScrollView
+            style={{ flex: 1, backgroundColor: '#F8F9FA' }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+            showsVerticalScrollIndicator={false}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                backgroundColor: '#FFF4ED',
+                borderRadius: 16,
+                padding: 14,
+                borderWidth: 1,
+                borderColor: '#FFEDD5',
+                marginBottom: 14,
+              }}
+            >
+              <Image source={require('../../assets/logo.png')} style={{ width: 36, height: 36, borderRadius: 10 }} resizeMode="contain" />
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>
-                  {policyModalType === 'PRIVACY'
-                    ? 'Privacy Policy'
-                    : policyModalType === 'TERMS'
-                    ? 'Terms & Conditions'
-                    : policyModalType === 'REFUND'
-                    ? 'Refund & Cancellation Policy'
-                    : policyModalType === 'PRICING'
-                    ? 'Pricing & Billing Transparency'
-                    : 'About StayNest'}
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>StayNest India</Text>
+                <Text style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>
+                  Effective Date: December 2026 • Play Store &amp; RBI/Razorpay Compliant
                 </Text>
-                <Text style={styles.modalSub}>Effective Date: November 2026 • StayNest India</Text>
               </View>
-              <TouchableOpacity
-                onPress={() => setPolicyModalType(null)}
-                style={styles.modalCloseBtn}
-              >
-                <Text style={{ fontSize: 16, color: '#64748b' }}>✕</Text>
-              </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 380, marginTop: 10 }} showsVerticalScrollIndicator={false}>
-              <Text style={{ fontSize: 13.5, color: '#334155', lineHeight: 21 }}>
-                {policyModalType === 'PRIVACY'
-                  ? '1. Data Collected: StayNest collects your name, phone number, email address, property address/coordinates, room inventory, and tenant onboarding/KYC records solely to provide PG & rental property management services.\n\n2. Data Security: All API traffic is encrypted via HTTPS/TLS. Payment processing and UPI AutoPay mandates are handled securely through Razorpay.\n\n3. Data Sharing: We never sell your personal or tenant data to third-party advertisers.\n\n4. Data Deletion: You may permanently delete your account and personal profile anytime under Profile → Account & Security → Delete Account & Personal Data, or by emailing n.saikrishna@gmail.com.'
-                  : policyModalType === 'TERMS'
-                  ? '1. Platform Usage: StayNest provides property, room, bed, tenant, and rent-tracking tools for PG, hostel, and rental building owners.\n\n2. Owner Responsibilities: Owners are responsible for maintaining accurate property details, rent receipts, and lawful tenant KYC verification.\n\n3. Subscriptions: Paid Pro plans auto-renew via Razorpay UPI AutoPay after the 30-day free trial unless cancelled prior to the next billing date.\n\n4. Governing Law: These terms are governed by the laws of India.'
-                  : policyModalType === 'REFUND'
-                  ? '1. Free Trial & AutoPay Cancellation: New owners receive a 30-day free trial (₹0 initial charge). You can cancel UPI AutoPay anytime in 1 tap under Profile → StayNest Plan → Cancel AutoPay, with zero cancellation fee.\n\n2. Subscription Refunds: If a renewal charge occurs after a verified cancellation request or due to a duplicate transaction, a full refund is processed within 5–7 business days to the original payment method.\n\n3. Tenant Booking Cancellations: Property booking refunds follow the individual property cancellation policy displayed prior to confirmation.'
-                  : policyModalType === 'PRICING'
-                  ? '• StayNest Pro (Up to 2 Properties): ₹149/month (or ₹1,609/year — 10% off) — Manage up to 2 properties with full WhatsApp reminders, automated rent invoices, and reports.\n\n• StayNest Pro Plus (Unlimited Properties): ₹399/month (or ₹4,309/year — 10% off) — Add more than 2 properties with unlimited buildings, rooms, beds & staff.\n\nAll prices are inclusive of applicable taxes with no hidden fees.'
-                  : 'StayNest Smart PG & Rental Management\n\nStayNest helps PG, hostel, and rental property owners digitize rooms, tenant onboarding, rent collection, and financial tracking.\n\n• Support Phone: +91 9515614331\n• Support Email: n.saikrishna@gmail.com\n• Grievance Officer: Saikrishna Naraharisetti\n• Support Hours: Mon–Sat, 9:00 AM – 7:00 PM IST'}
-              </Text>
-            </ScrollView>
-
-            <TouchableOpacity
-              style={[styles.saveModalBtn, { marginTop: 14 }]}
-              onPress={() => setPolicyModalType(null)}
+            <View
+              style={{
+                backgroundColor: '#FFFFFF',
+                borderRadius: 16,
+                padding: 18,
+                borderWidth: 1,
+                borderColor: '#E5E7EB',
+              }}
             >
-              <Text style={styles.saveModalBtnText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+              <Text style={{ fontSize: 14, color: '#334155', lineHeight: 22 }}>
+                {policyModalType === 'PRIVACY'
+                  ? '1. Information We Collect\nStayNest collects your name, mobile number, email address, property address/coordinates, building photos, owner Aadhaar KYC (masked & encrypted), and tenant stay/rent records solely to deliver PG, hostel, and rental management services.\n\n2. Permissions Used\n• Camera & Photo Library: Only used when you upload property photos, owner Aadhaar KYC, or maintenance issue photos.\n• Location (Approximate/Precise): Only used when you pin your property address on the map.\n\n3. Data Security & Encryption\nAll API communications are encrypted in transit over HTTPS/TLS. Subscription payments and UPI AutoPay mandates are processed securely by Razorpay (PCI-DSS compliant); StayNest never stores your card or UPI PIN.\n\n4. Data Sharing & Third Parties\nWe never sell or rent your personal or tenant data to advertisers. Data is shared only with essential service providers (Razorpay for payments, WhatsApp/SMS gateways for OTP & rent reminders) strictly to fulfill your actions.\n\n5. Data Retention & Account Deletion\nYou may permanently delete your account and personal profile anytime inside the app under Profile → Account & Security → Delete Account & Personal Data, or by emailing n.saikrishna@gmail.com. Deletion requests are processed promptly.\n\n6. Children’s Privacy\nStayNest is intended strictly for property owners and adult residents aged 18+.\n\n7. Grievance Officer\nSaikrishna Naraharisetti • Email: n.saikrishna@gmail.com • Phone: +91 9515614331.'
+                  : policyModalType === 'TERMS'
+                  ? '1. Acceptance of Terms\nBy accessing or using StayNest, you agree to be bound by these Terms & Conditions and our Privacy Policy.\n\n2. Eligibility & Account Accuracy\nYou must be 18 years or older to register as a property owner. You agree to provide accurate identity (Aadhaar KYC) and property details.\n\n3. Owner Responsibilities\nProperty owners are solely responsible for obtaining tenant consent before recording tenant details, maintaining accurate rent receipts, and complying with local police/rental verification laws.\n\n4. Subscriptions & AutoPay\nNew owners receive a 30-day free trial (₹0 initial charge). Paid Pro (₹149/mo) and Pro Plus (₹399/mo) plans renew automatically via Razorpay UPI AutoPay unless cancelled before the renewal date.\n\n5. Termination\nWe may suspend or terminate accounts that violate these terms, submit fraudulent KYC documents, or misuse platform services. You may delete your account anytime from Profile settings.\n\n6. Governing Law & Jurisdiction\nThese terms are governed by the laws of India, with exclusive jurisdiction of the courts in India.'
+                  : policyModalType === 'REFUND'
+                  ? '1. 30-Day Free Trial & 1-Tap Cancellation\nAll new StayNest owners start with a 30-day free trial at ₹0. You may cancel UPI AutoPay anytime before your billing date under Profile → StayNest Plan with zero cancellation fee.\n\n2. Subscription Refund Policy\nIf you are charged after a verified cancellation or experience a duplicate payment, a 100% refund is initiated within 5–7 business days to your original UPI/bank account.\n\n3. Tenant Rent & Deposit Refunds\nTenant rent and security deposit refunds are governed directly by the property owner’s rental agreement displayed prior to onboarding.\n\n4. Refund Support\nFor billing or refund queries, contact n.saikrishna@gmail.com or +91 9515614331 with your transaction ID.'
+                  : policyModalType === 'PRICING'
+                  ? '1. StayNest Pro (Up to 2 Properties)\n• Monthly: ₹149/month\n• Yearly (10% Off): ₹1,609/year\nIncludes full WhatsApp reminders, automated rent invoices, Aadhaar verification, and financial reports for up to 2 properties.\n\n2. StayNest Pro Plus (Unlimited Properties)\n• Monthly: ₹399/month\n• Yearly (10% Off): ₹4,309/year\nIncludes unlimited properties (>2 buildings), rooms, beds, and staff management.\n\n3. Transparent Billing\nNo hidden fees. First 30 days free for new owners.'
+                  : 'StayNest Smart PG & Rental Management\n\nStayNest empowers PG, hostel, and rental building owners to digitize property inventory, Aadhaar KYC, rent invoicing, electricity billing, and maintenance tracking.\n\n• Grievance & Support Officer: Saikrishna Naraharisetti\n• Support Phone: +91 9515614331\n• Support Email: n.saikrishna@gmail.com\n• Support Hours: Mon–Sat, 9:00 AM – 7:00 PM IST'}
+              </Text>
+            </View>
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
     </View>
   );

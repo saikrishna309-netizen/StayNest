@@ -42,12 +42,10 @@ const NavHomeIcon = ({ color, filled = false }: { color: string; filled?: boolea
   </Svg>
 );
 
-const NavGridIcon = ({ color }: { color: string }) => (
-  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-    <Rect x="3.5" y="3.5" width="7" height="7" rx="2" stroke={color} strokeWidth="2.2" />
-    <Rect x="13.5" y="3.5" width="7" height="7" rx="2" stroke={color} strokeWidth="2.2" />
-    <Rect x="3.5" y="13.5" width="7" height="7" rx="2" stroke={color} strokeWidth="2.2" />
-    <Rect x="13.5" y="13.5" width="7" height="7" rx="2" stroke={color} strokeWidth="2.2" />
+const NavBuildingIcon = ({ color }: { color: string }) => (
+  <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 10h2a2 2 0 0 1 2 2v9M2 21h20" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <Path d="M8 7h2M12 7h1M8 11h2M12 11h1M8 15h2M12 15h1" stroke={color} strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
 
@@ -493,16 +491,16 @@ const MainNavigator: React.FC = () => {
                 </Text>
               </TouchableOpacity>
 
-              {/* Tab 2: Rooms */}
+              {/* Tab 2: Properties */}
               <TouchableOpacity
                 style={styles.bottomNavItem}
                 onPress={() => setCurrentTab('properties')}
                 activeOpacity={0.8}
               >
                 {currentTab === 'properties' && <View style={styles.navActiveTopLine} />}
-                <NavGridIcon color={currentTab === 'properties' ? '#ea580c' : '#4b5563'} />
+                <NavBuildingIcon color={currentTab === 'properties' ? '#ea580c' : '#4b5563'} />
                 <Text style={[styles.bottomNavLabel, currentTab === 'properties' && styles.bottomNavLabelActive]}>
-                  {isTrialExpired ? `🔒 ${t('nav.rooms')}` : t('nav.rooms')}
+                  {isTrialExpired ? `🔒 Properties` : 'Properties'}
                 </Text>
               </TouchableOpacity>
 
@@ -519,7 +517,7 @@ const MainNavigator: React.FC = () => {
                 </Text>
               </TouchableOpacity>
 
-              {/* Tab 4: Wallet */}
+              {/* Tab 4: Finance */}
               <TouchableOpacity
                 style={styles.bottomNavItem}
                 onPress={() => setCurrentTab('management')}
@@ -528,7 +526,7 @@ const MainNavigator: React.FC = () => {
                 {currentTab === 'management' && <View style={styles.navActiveTopLine} />}
                 <NavWalletIcon color={currentTab === 'management' ? '#ea580c' : '#4b5563'} />
                 <Text style={[styles.bottomNavLabel, currentTab === 'management' && styles.bottomNavLabelActive]}>
-                  {isTrialExpired ? `🔒 ${t('nav.wallet')}` : t('nav.wallet')}
+                  {isTrialExpired ? `🔒 Finance` : 'Finance'}
                 </Text>
               </TouchableOpacity>
 

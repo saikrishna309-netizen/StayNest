@@ -153,6 +153,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   // ─── KYC AUTO-SLIDING CAROUSEL STATE (REQUIREMENT 7) ───
   const [kycCarouselIndex, setKycCarouselIndex] = useState(0);
   const [showAllKycModal, setShowAllKycModal] = useState(false);
+  const [kycFilterTab, setKycFilterTab] = useState<'NON_VERIFIED' | 'VERIFIED'>('NON_VERIFIED');
   const [verifyingTenantKyc, setVerifyingTenantKyc] = useState<Tenant | null>(null);
   const [kycVerifyAadhaarInput, setKycVerifyAadhaarInput] = useState('');
   const [kycQrPayloadInput, setKycQrPayloadInput] = useState('');
@@ -1384,6 +1385,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       cleanId.length === 10;
     return !isAadhaarVerified && !hasValidAadhaar && !hasValidPan;
   });
+  const pendingKycIds = new Set(pendingKycTenants.map((t) => t.id));
+  const verifiedKycTenants = activeTenants.filter((t) => !pendingKycIds.has(t.id));
 
   // Auto-slide carousel one by one every 3.5 seconds
   useEffect(() => {
@@ -4769,99 +4772,200 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </View>
       </Modal>
 
-      {/* ─── MODAL 7: ALL INCOMPLETE KYC RESIDENTS (REQUIREMENT 7) ─── */}
+      {/* ─── MODAL 7: FULL-PAGE AADHAAR VERIFICATION (NON-VERIFIED FIRST + VERIFIED) ─── */}
       <Modal
         visible={showAllKycModal}
-        transparent
+        transparent={false}
         animationType="slide"
         onRequestClose={() => setShowAllKycModal(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+          {/* Top Bar */}
           <View
-            style={[
-              styles.modalCard,
-              GLASS_TOKENS.webBlur20,
-              {
-                maxHeight: '85%',
-                backgroundColor: 'rgba(255, 255, 255, 0.88)',
-                borderWidth: 1.5,
-                borderColor: 'rgba(249, 115, 22, 0.5)',
-                shadowColor: '#EA580C',
-                shadowOffset: { width: 0, height: 10 },
-                shadowOpacity: 0.16,
-                shadowRadius: 22,
-                elevation: 8,
-              },
-            ]}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              backgroundColor: '#FFFFFF',
+              borderBottomWidth: 1,
+              borderBottomColor: '#E5E7EB',
+            }}
           >
-            <View style={styles.modalHeaderRow}>
-              <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={{ fontSize: 18 }}>⚠️</Text>
-                  <Text style={styles.modalTitle}>Incomplete KYC Residents</Text>
-                </View>
-                <Text style={styles.modalSub}>
-                  {pendingKycTenants.length} residents have pending Aadhaar verification
+            <TouchableOpacity
+              onPress={() => setShowAllKycModal(false)}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: '#F3F4F6',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={{ fontSize: 22, color: '#111827', fontWeight: '600', lineHeight: 24 }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827' }}>Aadhaar Verification</Text>
+            <View style={{ width: 36 }} />
+          </View>
+
+          {/* Two Toggle Buttons: Non-Verified First, then Verified */}
+          <View style={{ flexDirection: 'row', gap: 10, padding: 16, backgroundColor: '#FFFFFF' }}>
+            <TouchableOpacity
+              style={{
+                flex: 1,
+                paddingVertical: 11,
+                borderRadius: 12,
+                backgroundColor: kycFilterTab === 'NON_VERIFIED' ? '#FF6B00' : '#F3F4F6',
+                alignItems: 'center',
+              }}
+              onPress={() => setKycFilterTab('NON_VERIFIED')}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '800',
+                  color: kycFilterTab === 'NON_VERIFIED' ? '#FFFFFF' : '#374151',
+                }}
+              >
+                Non-Verified ({pendingKycTenants.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{
+                flex: 1,
+                paddingVertical: 11,
+                borderRadius: 12,
+                backgroundColor: kycFilterTab === 'VERIFIED' ? '#16A34A' : '#F3F4F6',
+                alignItems: 'center',
+              }}
+              onPress={() => setKycFilterTab('VERIFIED')}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: '800',
+                  color: kycFilterTab === 'VERIFIED' ? '#FFFFFF' : '#374151',
+                }}
+              >
+                Verified ({verifiedKycTenants.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            style={{ flex: 1, backgroundColor: '#F8F9FA' }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {(kycFilterTab === 'NON_VERIFIED' ? pendingKycTenants : verifiedKycTenants).length === 0 ? (
+              <View
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 16,
+                  padding: 28,
+                  alignItems: 'center',
+                  borderWidth: 1,
+                  borderColor: '#E5E7EB',
+                }}
+              >
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>
+                  {kycFilterTab === 'NON_VERIFIED' ? 'All Residents Verified!' : 'No Verified Residents Yet'}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#6B7280', textAlign: 'center', marginTop: 4 }}>
+                  {kycFilterTab === 'NON_VERIFIED'
+                    ? 'Every active resident has completed Aadhaar verification.'
+                    : 'Verify residents from the Non-Verified tab to see them here.'}
                 </Text>
               </View>
-              <TouchableOpacity
-                onPress={() => setShowAllKycModal(false)}
-                style={styles.modalCloseIcon}
-              >
-                <Text style={{ fontSize: 16, color: '#64748b' }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {pendingKycTenants.length === 0 ? (
-                <View style={{ padding: 24, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 32, marginBottom: 8 }}>✅</Text>
-                  <Text style={{ fontSize: 16, fontWeight: '900', color: '#0f172a' }}>All KYC Completed!</Text>
-                  <Text style={{ fontSize: 12, color: '#64748b', textAlign: 'center', marginTop: 4 }}>
-                    All current PG residents have verified Aadhaar / Government ID.
-                  </Text>
-                </View>
-              ) : (
-                pendingKycTenants.map((t) => (
-                  <View key={t.id} style={styles.kycListItemCard}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
-                      <View style={styles.kycListAvatar}>
-                        <Text style={{ fontSize: 16 }}>👤</Text>
-                      </View>
-                      <View style={{ marginLeft: 10, flex: 1 }}>
-                        <Text style={styles.kycListName}>{t.fullName}</Text>
-                        <Text style={styles.kycListDetails}>
-                          Room {t.roomNumber || '101'} • 📞 {t.phone}
-                        </Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                          <View style={styles.kycMiniPill}>
-                            <Text style={styles.kycMiniPillText}>
-                              {(t.idProof || t.idProofNumber) && (t.idProof || t.idProofNumber)!.length >= 12
-                                ? 'Pending Validation'
-                                : 'No Aadhaar Entered'}
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
+            ) : (
+              (kycFilterTab === 'NON_VERIFIED' ? pendingKycTenants : verifiedKycTenants).map((t) => {
+                const isVerified = kycFilterTab === 'VERIFIED';
+                const rawDoc = (t.idProof || t.idProofNumber || '').replace(/\s+/g, '');
+                const maskedDoc = rawDoc.length >= 4 ? `XXXX-XXXX-${rawDoc.slice(-4)}` : 'Not Entered';
+                return (
+                  <View
+                    key={t.id}
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      borderRadius: 16,
+                      padding: 14,
+                      borderWidth: 1,
+                      borderColor: '#E5E7EB',
+                      marginBottom: 10,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 42,
+                        height: 42,
+                        borderRadius: 21,
+                        backgroundColor: isVerified ? '#DCFCE7' : '#FFF4ED',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: isVerified ? '#15803D' : '#FF6B00' }}>
+                        {(t.fullName || 'TN').slice(0, 2).toUpperCase()}
+                      </Text>
                     </View>
 
-                    <TouchableOpacity
-                      style={styles.kycListActionBtn}
-                      onPress={() => {
-                        setShowAllKycModal(false);
-                        setVerifyingTenantKyc(t);
-                        setKycVerifyAadhaarInput(t.idProof || t.idProofNumber || '');
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.kycListActionBtnText}>⚡ Verify</Text>
-                    </TouchableOpacity>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                        {t.fullName}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>
+                        Room {t.roomNumber || '101'} • {t.phone}
+                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: isVerified ? '#15803D' : '#DC2626', marginTop: 2 }}>
+                        {isVerified ? `✓ Verified • ${maskedDoc}` : `Pending • ${maskedDoc}`}
+                      </Text>
+                    </View>
+
+                    {!isVerified ? (
+                      <TouchableOpacity
+                        style={{
+                          backgroundColor: '#FF6B00',
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 10,
+                        }}
+                        onPress={() => {
+                          setShowAllKycModal(false);
+                          setVerifyingTenantKyc(t);
+                          setKycVerifyAadhaarInput(t.idProof || t.idProofNumber || '');
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#FFFFFF' }}>Verify</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View
+                        style={{
+                          backgroundColor: '#DCFCE7',
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 99,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>Verified</Text>
+                      </View>
+                    )}
                   </View>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
+                );
+              })
+            )}
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
 
       {/* ─── MODAL 8: QUICK AADHAAR VERIFICATION (FREE & OFFLINE) ─── */}
