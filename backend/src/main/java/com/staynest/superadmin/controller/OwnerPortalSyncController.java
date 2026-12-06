@@ -235,6 +235,26 @@ public class OwnerPortalSyncController {
         ));
     }
 
+    @GetMapping("/tenants/{tenantId}/payments")
+    public ResponseEntity<List<Map<String, Object>>> getTenantPaymentHistory(
+            @PathVariable UUID tenantId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT rp.id,
+                       rp.amount_paid_paise AS "amountPaidPaise",
+                       rp.payment_date AS "paymentDate",
+                       rp.payment_method AS "paymentMethod",
+                       COALESCE(rp.notes, '') AS "notes",
+                       COALESCE(ri.billing_month, '') AS "billingMonth",
+                       rp.created_at AS "createdAt"
+                FROM rent_payments rp
+                LEFT JOIN rent_invoices ri ON rp.invoice_id = ri.id
+                WHERE rp.tenant_id = ?
+                ORDER BY rp.payment_date DESC, rp.created_at DESC
+                LIMIT 50
+                """, tenantId);
+        return ResponseEntity.ok(rows);
+    }
+
     @PostMapping("/whatsapp/send-reminder")
     public ResponseEntity<Map<String, Object>> sendWhatsAppReminder(
             @RequestBody Map<String, String> body) {
