@@ -186,6 +186,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showPropertyPaywallModal, setShowPropertyPaywallModal] = useState(false);
   const [subState, setSubState] = useState<SubscriptionState | null>(null);
   const [selectedPlanPeriod, setSelectedPlanPeriod] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
+  const [selectedPlanTier, setSelectedPlanTier] = useState<'PRO_149' | 'PRO_399'>('PRO_149');
   const [subscriptionActive, setSubscriptionActive] = useState(false);
   const [autoPayMethod, setAutoPayMethod] = useState<'GPAY' | 'PHONEPE' | 'PAYTM' | 'CARD'>('GPAY');
   const [subscribing, setSubscribing] = useState(false);
@@ -4478,14 +4479,50 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </View>
 
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              {/* Billing Cycle Toggle */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                <TouchableOpacity
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
+                    borderColor: selectedPlanPeriod === 'MONTHLY' ? '#ea580c' : '#e2e8f0',
+                    backgroundColor: selectedPlanPeriod === 'MONTHLY' ? '#fff7ed' : '#ffffff',
+                    alignItems: 'center',
+                  }}
+                  onPress={() => setSelectedPlanPeriod('MONTHLY')}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: selectedPlanPeriod === 'MONTHLY' ? '#ea580c' : '#475569' }}>
+                    Monthly
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
+                    borderColor: selectedPlanPeriod === 'YEARLY' ? '#ea580c' : '#e2e8f0',
+                    backgroundColor: selectedPlanPeriod === 'YEARLY' ? '#fff7ed' : '#ffffff',
+                    alignItems: 'center',
+                  }}
+                  onPress={() => setSelectedPlanPeriod('YEARLY')}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: selectedPlanPeriod === 'YEARLY' ? '#ea580c' : '#475569' }}>
+                    Yearly (10% Off)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               {/* Plan Choice Cards */}
               <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
                 <TouchableOpacity
                   style={[
                     styles.modalPlanCard,
-                    selectedPlanPeriod === 'MONTHLY' && styles.modalPlanCardSelected,
+                    selectedPlanTier === 'PRO_149' && styles.modalPlanCardSelected,
                   ]}
-                  onPress={() => setSelectedPlanPeriod('MONTHLY')}
+                  onPress={() => setSelectedPlanTier('PRO_149')}
                 >
                   <View style={styles.modalPlanCardTop}>
                     <Text style={styles.modalPlanCardTitle}>Pro (≤2 Props)</Text>
@@ -4500,13 +4537,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <TouchableOpacity
                   style={[
                     styles.modalPlanCard,
-                    selectedPlanPeriod === 'YEARLY' && styles.modalPlanCardSelected,
+                    selectedPlanTier === 'PRO_399' && styles.modalPlanCardSelected,
                   ]}
-                  onPress={() => setSelectedPlanPeriod('YEARLY')}
+                  onPress={() => setSelectedPlanTier('PRO_399')}
                 >
                   <View style={styles.modalPlanCardTop}>
                     <Text style={styles.modalPlanCardTitle}>Pro Plus (&gt;2)</Text>
-                    <Text style={[styles.modalPlanCardBadge, { backgroundColor: '#dcfce7', color: '#15803d' }]}>SAVE 10%</Text>
+                    <Text style={[styles.modalPlanCardBadge, { backgroundColor: '#dcfce7', color: '#15803d' }]}>₹399 / MO</Text>
                   </View>
                   <Text style={styles.modalPlanCardPrice}>
                     {selectedPlanPeriod === 'MONTHLY' ? '₹399' : '₹4,309'} <Text style={{ fontSize: 12, color: '#64748b' }}>{selectedPlanPeriod === 'MONTHLY' ? '/ mo' : '/ yr'}</Text>
@@ -4518,12 +4555,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               {/* Mandate Summary */}
               <View style={styles.mandateSummaryBox}>
                 <View style={styles.mandateRow}>
+                  <Text style={styles.mandateLabel}>Selected Plan:</Text>
+                  <Text style={styles.mandateVal}>
+                    {selectedPlanTier === 'PRO_149' ? 'Pro (Up to 2 Properties)' : 'Pro Plus (Unlimited)'} • {selectedPlanPeriod === 'MONTHLY' ? 'Monthly' : 'Yearly (10% Off)'}
+                  </Text>
+                </View>
+                <View style={styles.mandateRow}>
                   <Text style={styles.mandateLabel}>Initial Charge Today:</Text>
                   <Text style={[styles.mandateVal, { color: '#16a34a', fontWeight: '900' }]}>₹0 (FREE TRIAL)</Text>
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateLabel}>Recurring Auto-Pay:</Text>
-                  <Text style={styles.mandateVal}>{selectedPlanPeriod === 'MONTHLY' ? '₹149 / ₹399 per month' : '₹1,609 / ₹4,309 per year'}</Text>
+                  <Text style={styles.mandateVal}>
+                    {selectedPlanTier === 'PRO_149'
+                      ? (selectedPlanPeriod === 'MONTHLY' ? '₹149 / month' : '₹1,609 / year')
+                      : (selectedPlanPeriod === 'MONTHLY' ? '₹399 / month' : '₹4,309 / year')}
+                  </Text>
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateLabel}>First Auto-Debit Date:</Text>

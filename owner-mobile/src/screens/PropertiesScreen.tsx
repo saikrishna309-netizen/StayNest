@@ -758,6 +758,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     setSubmittingAssign(true);
     try {
       const rentDue = Math.max(0, fixedRent - payingNow);
+      const depositDue = Math.max(0, fixedDeposit - depositPaying);
+      const totalDue = rentDue + depositDue;
       const todayDate = assignDateOfJoining.trim() || new Date().toISOString().split('T')[0];
       const currentMonth = new Date().toISOString().slice(0, 7);
 
@@ -872,8 +874,12 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           bedId: assigningBed.bedId,
           bedLabel: assigningBed.bedLabel,
           monthlyRentPaise: fixedRent * 100,
-          outstandingPaise: rentDue * 100,
-          rentStatus: rentDue === 0 ? 'PAID' : (payingNow > 0 ? 'PARTIALLY_PAID' : 'DUE'),
+          outstandingPaise: totalDue * 100,
+          expectedDepositPaise: fixedDeposit * 100,
+          securityDepositPaise: fixedDeposit * 100,
+          depositPaidPaise: depositPaying * 100,
+          depositDuePaise: depositDue * 100,
+          rentStatus: totalDue === 0 ? 'PAID' : (payingNow > 0 || depositPaying > 0 ? 'PARTIALLY_PAID' : 'DUE'),
           active: true,
           stayStatus: 'ACTIVE',
         };
@@ -894,8 +900,12 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         bedId: assigningBed.bedId,
         bedLabel: assigningBed.bedLabel,
         monthlyRentPaise: fixedRent * 100,
-        outstandingPaise: rentDue * 100,
-        rentStatus: rentDue === 0 ? 'PAID' : (payingNow > 0 ? 'PARTIALLY_PAID' : 'DUE'),
+        outstandingPaise: totalDue * 100,
+        expectedDepositPaise: fixedDeposit * 100,
+        securityDepositPaise: fixedDeposit * 100,
+        depositPaidPaise: depositPaying * 100,
+        depositDuePaise: depositDue * 100,
+        rentStatus: totalDue === 0 ? 'PAID' : (payingNow > 0 || depositPaying > 0 ? 'PARTIALLY_PAID' : 'DUE'),
         active: true,
         stayStatus: 'ACTIVE',
       };

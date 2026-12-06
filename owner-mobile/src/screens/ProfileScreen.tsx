@@ -89,6 +89,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   // Subscription Modal & Auto-Pay State
   const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = useState(false);
   const [selectedPlanPeriod, setSelectedPlanPeriod] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
+  const [selectedPlanTier, setSelectedPlanTier] = useState<'PRO_149' | 'PRO_399'>('PRO_149');
   const [autoPayMethod, setAutoPayMethod] = useState<'GPAY' | 'PHONEPE' | 'PAYTM' | 'CARD'>('GPAY');
   const [subscribing, setSubscribing] = useState(false);
   const [isSubscriptionActive, setIsSubscriptionActive] = useState(false);
@@ -1444,14 +1445,42 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
 
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              {/* Billing Cycle Toggle */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                <TouchableOpacity
+                  style={[
+                    styles.methodPill,
+                    { flex: 1, justifyContent: 'center' },
+                    selectedPlanPeriod === 'MONTHLY' && styles.methodPillActive,
+                  ]}
+                  onPress={() => setSelectedPlanPeriod('MONTHLY')}
+                >
+                  <Text style={[styles.methodPillText, selectedPlanPeriod === 'MONTHLY' && styles.methodPillTextActive]}>
+                    Monthly
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.methodPill,
+                    { flex: 1, justifyContent: 'center' },
+                    selectedPlanPeriod === 'YEARLY' && styles.methodPillActive,
+                  ]}
+                  onPress={() => setSelectedPlanPeriod('YEARLY')}
+                >
+                  <Text style={[styles.methodPillText, selectedPlanPeriod === 'YEARLY' && styles.methodPillTextActive]}>
+                    Yearly (10% Off)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               {/* Plan Cards */}
               <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
                 <TouchableOpacity
                   style={[
                     styles.modalPlanCard,
-                    selectedPlanPeriod === 'MONTHLY' && styles.modalPlanCardSelected,
+                    selectedPlanTier === 'PRO_149' && styles.modalPlanCardSelected,
                   ]}
-                  onPress={() => setSelectedPlanPeriod('MONTHLY')}
+                  onPress={() => setSelectedPlanTier('PRO_149')}
                 >
                   <View style={styles.modalPlanTopRow}>
                     <Text style={styles.modalPlanTitle}>Pro (≤2 Props)</Text>
@@ -1466,13 +1495,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <TouchableOpacity
                   style={[
                     styles.modalPlanCard,
-                    selectedPlanPeriod === 'YEARLY' && styles.modalPlanCardSelected,
+                    selectedPlanTier === 'PRO_399' && styles.modalPlanCardSelected,
                   ]}
-                  onPress={() => setSelectedPlanPeriod('YEARLY')}
+                  onPress={() => setSelectedPlanTier('PRO_399')}
                 >
                   <View style={styles.modalPlanTopRow}>
                     <Text style={styles.modalPlanTitle}>Pro Plus (&gt;2)</Text>
-                    <Text style={[styles.modalPlanTag, { backgroundColor: '#dcfce7', color: '#15803d' }]}>SAVE 10%</Text>
+                    <Text style={[styles.modalPlanTag, { backgroundColor: '#dcfce7', color: '#15803d' }]}>₹399 / MO</Text>
                   </View>
                   <Text style={styles.modalPlanPrice}>
                     {selectedPlanPeriod === 'MONTHLY' ? '₹399' : '₹4,309'} <Text style={{ fontSize: 12, color: '#64748b' }}>{selectedPlanPeriod === 'MONTHLY' ? '/ mo' : '/ yr'}</Text>
@@ -1484,12 +1513,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               {/* Mandate Summary */}
               <View style={styles.mandateSummary}>
                 <View style={styles.mandateRow}>
+                  <Text style={styles.mandateKey}>Selected Plan:</Text>
+                  <Text style={styles.mandateVal}>
+                    {selectedPlanTier === 'PRO_149' ? 'Pro (Up to 2 Properties)' : 'Pro Plus (Unlimited)'} • {selectedPlanPeriod === 'MONTHLY' ? 'Monthly' : 'Yearly (10% Off)'}
+                  </Text>
+                </View>
+                <View style={styles.mandateRow}>
                   <Text style={styles.mandateKey}>Initial Charge Today:</Text>
                   <Text style={[styles.mandateVal, { color: '#16a34a', fontWeight: '900' }]}>₹0 (FREE TRIAL)</Text>
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateKey}>Auto-Pay Recurring:</Text>
-                  <Text style={styles.mandateVal}>{selectedPlanPeriod === 'MONTHLY' ? '₹149 / ₹399 per month' : '₹1,609 / ₹4,309 per year'}</Text>
+                  <Text style={styles.mandateVal}>
+                    {selectedPlanTier === 'PRO_149'
+                      ? (selectedPlanPeriod === 'MONTHLY' ? '₹149 / month' : '₹1,609 / year')
+                      : (selectedPlanPeriod === 'MONTHLY' ? '₹399 / month' : '₹4,309 / year')}
+                  </Text>
                 </View>
                 <View style={styles.mandateRow}>
                   <Text style={styles.mandateKey}>First Deduction Date:</Text>

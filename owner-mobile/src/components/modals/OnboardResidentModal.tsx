@@ -66,6 +66,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
   const [fixedDepositAmount, setFixedDepositAmount] = useState(2500);
   const [rentPayingNow, setRentPayingNow] = useState('8500');
   const [depositPayingNow, setDepositPayingNow] = useState('2500');
+  const [depositAlreadyPaid, setDepositAlreadyPaid] = useState(false);
   const [dateOfJoining, setDateOfJoining] = useState(new Date().toISOString().split('T')[0]);
   const [rentCycle, setRentCycle] = useState('1st of every month');
   const [payMode, setPayMode] = useState<'UPI' | 'CASH' | 'BANK_TRANSFER'>('UPI');
@@ -89,6 +90,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
   }>({});
 
   const resetFormFields = () => {
+    setDepositAlreadyPaid(false);
     setFullName('');
     setPhone('');
     setEmail('');
@@ -574,8 +576,8 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
       );
       return;
     }
-    const payingDepositCheck = Number(depositPayingNow || 0);
-    if (fixedDepositAmount > 0 && payingDepositCheck > fixedDepositAmount) {
+    const payingDepositCheck = depositAlreadyPaid ? (fixedDepositAmount || 0) : Number(depositPayingNow || 0);
+    if (!depositAlreadyPaid && fixedDepositAmount > 0 && payingDepositCheck > fixedDepositAmount) {
       Alert.alert(
         'Invalid Deposit Amount',
         `Security Deposit Paying Now (₹${payingDepositCheck.toLocaleString('en-IN')}) cannot exceed the locked Security Deposit (₹${fixedDepositAmount.toLocaleString('en-IN')}).`
@@ -589,7 +591,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
       const fixedRent = fixedRentAmount || 8500;
       const payingNow = Number(rentPayingNow || 0);
       const rentDue = Math.max(0, fixedRent - payingNow);
-      const depositPaying = Number(depositPayingNow || fixedDepositAmount || 2500);
+      const depositPaying = depositAlreadyPaid ? (fixedDepositAmount || 0) : Math.max(0, Number(depositPayingNow || 0));
 
       let tenant: any = null;
       let tenantSyncErrorMsg = '';
@@ -719,8 +721,12 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
       const targetRoomObj = propRooms.find((r) => r.id === targetRoomId);
 
       const expDeposit = fixedDepositAmount || 0;
-      const depPaid = payingDepositCheck;
-      const depDue = Math.max(0, expDeposit - depPaid);
+      const depPaid = depositAlreadyPaid ? expDeposit : Math.max(0, Number(depositPayingNow || 0));
+      const depDue = depositAlreadyPaid ? 0 : Math.max(0, expDeposit - depPaid);
+      const elecBillAmt = Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0));
+      const elecPaidAmt = Math.max(0, Number(electricityPaid.replace(/\D/g, '') || 0));
+      const elecDueAmt = Math.max(0, elecBillAmt - elecPaidAmt);
+      const totalOnboardingDue = rentDue + elecDueAmt + depDue;
 
       const newTenantRecord: Tenant = {
         id: createdTenantId,
@@ -741,15 +747,15 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
           ? 'Unit'
           : propRooms.flatMap((r) => r.beds || []).find((b) => b.id === selectedBedId)?.bedLabel || 'Bed 1',
         monthlyRentPaise: fixedRent * 100,
-        outstandingPaise: rentDue * 100,
+        outstandingPaise: totalOnboardingDue * 100,
         expectedDepositPaise: expDeposit * 100,
         securityDepositPaise: expDeposit * 100,
         depositPaidPaise: depPaid * 100,
         depositDuePaise: depDue * 100,
-        electricityBillPaise: Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0)) * 100,
-        electricityPaidPaise: Math.max(0, Number(electricityPaid.replace(/\D/g, '') || 0)) * 100,
-        electricityDuePaise: Math.max(0, Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0)) - Math.max(0, Number(electricityPaid.replace(/\D/g, '') || 0))) * 100,
-        rentStatus: rentDue === 0 && Math.max(0, Number(electricityBill.replace(/\D/g, '') || 0) - Number(electricityPaid.replace(/\D/g, '') || 0)) === 0 ? 'PAID' : payingNow > 0 || Number(electricityPaid.replace(/\D/g, '') || 0) > 0 ? 'PARTIALLY_PAID' : 'DUE',
+        electricityBillPaise: elecBillAmt * 100,
+        electricityPaidPaise: elecPaidAmt * 100,
+        electricityDuePaise: elecDueAmt * 100,
+        rentStatus: totalOnboardingDue === 0 ? 'PAID' : payingNow > 0 || elecPaidAmt > 0 || depPaid > 0 ? 'PARTIALLY_PAID' : 'DUE',
         active: true,
         stayStatus: 'ACTIVE',
         checkIn: dateOfJoining || new Date().toISOString().split('T')[0],
@@ -1242,31 +1248,83 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
             return null;
           })()}
 
-          {/* Security Deposit Paying Now */}
+          {/* Security Deposit Paying Now / Already Paid Toggle */}
           <View style={{ marginBottom: 14 }}>
-            <Text style={styles.fieldLabel}>🛡️ SECURITY DEPOSIT PAYING NOW (₹) *</Text>
-            <View style={styles.currencyInputRow}>
-              <Text style={styles.currencyInrLight}>₹</Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    flex: 1,
-                    borderWidth: 0,
-                    paddingHorizontal: 0,
-                    paddingVertical: 10,
-                    marginBottom: 0,
-                    backgroundColor: 'transparent',
-                    letterSpacing: 0,
-                  },
-                ]}
-                value={depositPayingNow}
-                onChangeText={(v) => setDepositPayingNow(v.replace(/\D/g, ''))}
-                keyboardType="numeric"
-                placeholder={String(fixedDepositAmount)}
-                placeholderTextColor="#94a3b8"
-              />
-            </View>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setDepositAlreadyPaid((prev) => !prev)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingVertical: 8,
+                paddingHorizontal: 10,
+                borderRadius: 10,
+                backgroundColor: depositAlreadyPaid ? '#ecfdf5' : '#f8fafc',
+                borderWidth: 1,
+                borderColor: depositAlreadyPaid ? '#86efac' : '#e2e8f0',
+                marginBottom: 10,
+              }}
+            >
+              <View
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: 5,
+                  borderWidth: 1.5,
+                  borderColor: depositAlreadyPaid ? '#16a34a' : '#94a3b8',
+                  backgroundColor: depositAlreadyPaid ? '#16a34a' : '#ffffff',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {depositAlreadyPaid ? (
+                  <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '900' }}>✓</Text>
+                ) : null}
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: depositAlreadyPaid ? '#166534' : '#334155', flex: 1 }}>
+                Already paid security deposit (existing / registered tenant)
+              </Text>
+            </TouchableOpacity>
+
+            {depositAlreadyPaid ? (
+              <View style={{ padding: 10, borderRadius: 10, backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#bbf7d0' }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#15803d' }}>
+                  ✓ Security deposit already paid — ₹0 deposit due
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.fieldLabel}>🛡️ SECURITY DEPOSIT PAYING NOW (₹) *</Text>
+                <View style={styles.currencyInputRow}>
+                  <Text style={styles.currencyInrLight}>₹</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        flex: 1,
+                        borderWidth: 0,
+                        paddingHorizontal: 0,
+                        paddingVertical: 10,
+                        marginBottom: 0,
+                        backgroundColor: 'transparent',
+                        letterSpacing: 0,
+                      },
+                    ]}
+                    value={depositPayingNow}
+                    onChangeText={(v) => setDepositPayingNow(v.replace(/\D/g, ''))}
+                    keyboardType="numeric"
+                    placeholder={String(fixedDepositAmount)}
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+                {fixedDepositAmount > Number(depositPayingNow || 0) && (
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626', marginTop: 4 }}>
+                    ⚠️ Security deposit due pending: ₹{(fixedDepositAmount - Number(depositPayingNow || 0)).toLocaleString('en-IN')} (Expected ₹{fixedDepositAmount.toLocaleString('en-IN')})
+                  </Text>
+                )}
+              </>
+            )}
           </View>
 
           {/* Starting Meter Reading & Electricity Bill/Paid */}

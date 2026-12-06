@@ -751,6 +751,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       const expDeposit = fixedDepositAmount || 0;
       const depPaid = payingDepositCheck;
       const depDue = Math.max(0, expDeposit - depPaid);
+      const totalOnboardingDue = rentDue + depDue;
 
       const newTenantRecord: Tenant = {
         id: createdTenantId,
@@ -771,12 +772,12 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           ? 'Unit'
           : (propRooms.flatMap((r) => r.beds || []).find((b) => b.id === selectedBedId)?.bedLabel || 'Bed 1'),
         monthlyRentPaise: fixedRent * 100,
-        outstandingPaise: rentDue * 100,
+        outstandingPaise: totalOnboardingDue * 100,
         expectedDepositPaise: expDeposit * 100,
         securityDepositPaise: expDeposit * 100,
         depositPaidPaise: depPaid * 100,
         depositDuePaise: depDue * 100,
-        rentStatus: rentDue === 0 ? 'PAID' : (payingNow > 0 ? 'PARTIALLY_PAID' : 'DUE'),
+        rentStatus: totalOnboardingDue === 0 ? 'PAID' : (payingNow > 0 || depPaid > 0 ? 'PARTIALLY_PAID' : 'DUE'),
         active: true,
         stayStatus: 'ACTIVE',
         checkIn: dateOfJoining || new Date().toISOString().split('T')[0],
@@ -1101,7 +1102,13 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                 ? 0
                 : baseRent)
         );
-    const dueRent = Math.max(0, totalPayable - paidAmt);
+    const depositDueAmt = typeof (tenant as any).depositDuePaise === 'number'
+      ? Math.round((tenant as any).depositDuePaise / 100)
+      : 0;
+    const rawOutstandingAmt = typeof tenant.outstandingPaise === 'number'
+      ? Math.round(tenant.outstandingPaise / 100)
+      : 0;
+    const dueRent = Math.max(0, totalPayable - paidAmt, rawOutstandingAmt, depositDueAmt);
 
     if (dueRent <= 0) {
       Alert.alert('✓ Fully Paid', `${tenant.fullName} has ₹0 pending due for ${selectedMonthOption?.label || selectedMonth}.`);
@@ -1141,12 +1148,16 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       });
 
       const waUrl = `https://wa.me/${clean91Phone}?text=${encodeURIComponent(message)}`;
-      Linking.openURL(waUrl).catch(() =>
-        Alert.alert('WhatsApp Unavailable', `Could not open WhatsApp for +${clean91Phone}.`)
-      );
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.open(waUrl, '_blank');
+      } else {
+        Linking.openURL(waUrl).catch(() =>
+          Alert.alert('WhatsApp Unavailable', `Could not open WhatsApp for +${clean91Phone}.`)
+        );
+      }
     };
 
-    if (!payout.upiId) {
+    if (!payout.upiId && Platform.OS !== 'web') {
       Alert.alert(
         'Add Your UPI ID',
         'Add your UPI ID in Profile to include a direct payment link in WhatsApp reminders.',
@@ -1160,7 +1171,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       return;
     }
 
-    dispatchWhatsApp(payout.upiId);
+    await dispatchWhatsApp(payout.upiId || '');
   };
 
   // Send Rent Reminder Modal / Prompt
@@ -1172,6 +1183,11 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
     if (dueRent <= 0) {
       Alert.alert('No Pending Due', `${tenant.fullName} has ₹0 pending due. Payment reminders are only sent when due > ₹0.`);
+      return;
+    }
+
+    if (Platform.OS === 'web') {
+      await handleDirectWhatsAppReminder(tenant);
       return;
     }
 
@@ -1201,14 +1217,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         {
           text: 'Send via WhatsApp',
           onPress: () => {
-            const cleanPhone = tenant.phone.replace(/[^0-9]/g, '');
-            const url = `whatsapp://send?phone=+91${cleanPhone}&text=${encodeURIComponent(message)}`;
-            Linking.canOpenURL(url)
-              .then((supported) => {
-                if (supported) Linking.openURL(url);
-                else handleDirectWhatsAppReminder(tenant);
-              })
-              .catch(() => handleDirectWhatsAppReminder(tenant));
+            void handleDirectWhatsAppReminder(tenant);
           },
         },
         {
