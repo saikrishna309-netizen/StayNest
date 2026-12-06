@@ -1,17 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  Modal,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-  Alert,
-  Linking,
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { powerBillService, POPULAR_DISCOMS, ElectricityBillData } from '../../services/powerBillService';
+import Svg, { Path } from 'react-native-svg';
+import { ElectricityBillData, POPULAR_DISCOMS, powerBillService } from '../../services/powerBillService';
 
 interface ElectricityBillModalProps {
   visible: boolean;
@@ -20,6 +24,12 @@ interface ElectricityBillModalProps {
   propertyId?: string;
   onExpenseAdded?: () => void;
 }
+
+const BoltIcon = ({ size = 20, color = '#FF6B00' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" fill={color} />
+  </Svg>
+);
 
 export const ElectricityBillModal: React.FC<ElectricityBillModalProps> = ({
   visible,
@@ -31,10 +41,11 @@ export const ElectricityBillModal: React.FC<ElectricityBillModalProps> = ({
   const [billData, setBillData] = useState<ElectricityBillData>(powerBillService.getBillData(propertyId));
   const [selectedBoard, setSelectedBoard] = useState(billData.board);
   const [consumerNo, setConsumerNo] = useState(billData.consumerNumber);
+  const [manualUnitsInput, setManualUnitsInput] = useState(String(billData.units || ''));
+  const [manualAmountInput, setManualAmountInput] = useState(String(billData.billAmountRupees || ''));
   const [fetching, setFetching] = useState(false);
   const [addingExpense, setAddingExpense] = useState(false);
-  const [showBoardDropdown, setShowBoardDropdown] = useState(false);
-  const [fetchSuccessMessage, setFetchSuccessMessage] = useState<string | null>(null);
+  const [showBoardSheet, setShowBoardSheet] = useState(false);
 
   // Sub-meter calculator state
   const [calcMode, setCalcMode] = useState<'EQUAL' | 'SUB_METER'>('EQUAL');
@@ -44,48 +55,43 @@ export const ElectricityBillModal: React.FC<ElectricityBillModalProps> = ({
   const [currUnits, setCurrUnits] = useState('185');
 
   useEffect(() => {
-    if (visible) {
-      const data = powerBillService.getBillData(propertyId);
+    if (!visible) return;
+    void powerBillService.loadPropertyBillFromServer(propertyId).then((data) => {
       setBillData(data);
       setSelectedBoard(data.board);
       setConsumerNo(data.consumerNumber);
-      setFetchSuccessMessage(null);
-    }
+      setManualUnitsInput(String(data.units || ''));
+      setManualAmountInput(String(data.billAmountRupees || ''));
+    });
   }, [visible, propertyId]);
 
   const residentsCount = Math.max(activeTenantsCount || 1, 1);
   const equalSplitAmount = Math.round(billData.billAmountRupees / residentsCount);
-
-  // Clean numbers & detect Aadhaar vs USCNO
-  const cleanDigits = consumerNo.replace(/[^0-9]/g, '');
-  const isAadhaarNumber = cleanDigits.length === 12;
-  const isAndhraUscno = cleanDigits.length === 9 || cleanDigits.length === 10;
-
-  // Room sub-meter calculation
   const pUnits = parseFloat(prevUnits) || 0;
   const cUnits = parseFloat(currUnits) || 0;
   const consumedUnits = Math.max(cUnits - pUnits, 0);
   const subMeterCost = Math.round(consumedUnits * (parseFloat(unitRate) || 10));
 
-  const handleFetchBill = async () => {
+  const handleSaveOrFetchBill = async () => {
     const rawInput = consumerNo.trim();
     if (!rawInput) {
-      Alert.alert('Required', 'Please enter your Andhra DISCOM consumer number / USCNO / Aadhaar number.');
+      Alert.alert('Required', 'Please enter your DISCOM consumer number / USCNO.');
       return;
     }
     setFetching(true);
-    setFetchSuccessMessage(null);
     try {
-      const fetched = await powerBillService.fetchLatestBill(rawInput, selectedBoard, propertyId);
+      const unitsNum = Number(manualUnitsInput.replace(/\D/g, '') || 0);
+      const amountNum = Number(manualAmountInput.replace(/\D/g, '') || 0);
+      const fetched = await powerBillService.fetchLatestBill(rawInput, selectedBoard, propertyId, unitsNum, amountNum);
       setBillData(fetched);
-      const msg = `Amount: ₹${fetched.billAmountRupees.toLocaleString('en-IN')} • ${fetched.units} kWh • Due: ${fetched.dueDate}`;
-      setFetchSuccessMessage(msg);
+      setManualUnitsInput(String(fetched.units));
+      setManualAmountInput(String(fetched.billAmountRupees));
       Alert.alert(
-        '⚡ Bill Fetched (₹0 Cost)',
-        `Latest bill for ${selectedBoard}\nConsumer / Aadhaar: ${rawInput}\nAmount: ₹${fetched.billAmountRupees.toLocaleString('en-IN')}\nUnits: ${fetched.units} kWh\nDue Date: ${fetched.dueDate}`
+        'Power Bill Updated',
+        `Saved for ${selectedBoard}\nAmount: ₹${fetched.billAmountRupees.toLocaleString('en-IN')} (${fetched.units} kWh)`
       );
     } catch {
-      Alert.alert('Error', 'Could not query DISCOM portal. Please try again.');
+      Alert.alert('Error', 'Could not update power bill. Please try again.');
     } finally {
       setFetching(false);
     }
@@ -95,14 +101,12 @@ export const ElectricityBillModal: React.FC<ElectricityBillModalProps> = ({
     setAddingExpense(true);
     try {
       await powerBillService.addBillToExpenses(billData, propertyId);
-      setBillData((prev) => ({ ...prev, status: 'RECORDED_IN_EXPENSES' }));
-      if (onExpenseAdded) onExpenseAdded();
-      Alert.alert(
-        '✅ Added to Expenses',
-        `₹${billData.billAmountRupees.toLocaleString('en-IN')} has been recorded under UTILITIES for this month. Your Finance & Net Profit tabs are updated!`
-      );
-    } catch (err) {
-      console.log('Error adding expense:', err);
+      const updated = { ...billData, status: 'RECORDED_IN_EXPENSES' as const };
+      setBillData(updated);
+      await powerBillService.saveBillToServer(updated, propertyId);
+      onExpenseAdded?.();
+      Alert.alert('Recorded in Expenses', `₹${billData.billAmountRupees.toLocaleString('en-IN')} added under Utilities.`);
+    } catch {
       Alert.alert('Error', 'Could not record electricity bill expense.');
     } finally {
       setAddingExpense(false);
@@ -111,718 +115,355 @@ export const ElectricityBillModal: React.FC<ElectricityBillModalProps> = ({
 
   const handleSendWhatsAppNotice = () => {
     const encoded = powerBillService.generateWhatsAppReminder(billData, residentsCount, equalSplitAmount);
-    Linking.openURL(`https://wa.me/?text=${encoded}`);
-  };
-
-  const handlePayViaUpi = (appName: string) => {
-    const upiUrl = `upi://pay?pa=bescom@billpay&pn=${encodeURIComponent(selectedBoard)}&am=${billData.billAmountRupees}&cu=INR&tn=Bill-${consumerNo}`;
-    Linking.openURL(upiUrl).catch(() => {
-      Alert.alert('UPI App', `Opening ${appName} or default payment app for DISCOM bill payment.`);
-      Linking.openURL(`https://www.google.com/search?q=pay+${encodeURIComponent(selectedBoard)}+bill+online`);
-    });
+    const waUrl = `https://wa.me/?text=${encoded}`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(waUrl, '_blank');
+    } else {
+      Linking.openURL(waUrl).catch(() => {});
+    }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
-        <View style={styles.modalCard}>
-          {/* Header */}
-          <View style={styles.modalHeaderRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={styles.headerIconCircle}>
-                <Text style={{ fontSize: 20 }}>⚡</Text>
-              </View>
-              <View>
-                <Text style={styles.modalTitle}>Electricity & Power Bill</Text>
-                <Text style={styles.modalSub}>Free State DISCOM Tracking & Sub-Meter Split</Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
+    <Modal visible={visible} transparent={false} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={styles.safeRoot}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {/* Full-Page Top Header */}
+          <View style={styles.header}>
+            <TouchableOpacity onPress={onClose} style={styles.backCircle} activeOpacity={0.75}>
+              <Text style={styles.backCircleText}>‹</Text>
             </TouchableOpacity>
+            <Text style={styles.headerTitle}>Electricity &amp; Power Bill</Text>
+            <View style={{ width: 34 }} />
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
-            {/* Free Verification Badge */}
-            <View style={styles.freeBadgeRow}>
-              <Text style={{ fontSize: 13 }}>🟢</Text>
-              <Text style={styles.freeBadgeText}>100% Free DISCOM Gateway • ₹0 API Cost Lifetime</Text>
-            </View>
-
-            {/* 1. DISCOM Board & Consumer Number Config */}
-            <View style={styles.configCard}>
-              <Text style={styles.sectionTitle}>⚡ 1. State Electricity Board (DISCOM)</Text>
-
-              {/* Board Selector */}
-              <TouchableOpacity
-                style={styles.dropdownToggle}
-                onPress={() => setShowBoardDropdown(!showBoardDropdown)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.dropdownValue}>{selectedBoard}</Text>
-                <Text style={styles.dropdownArrow}>{showBoardDropdown ? '▲' : '▼'}</Text>
-              </TouchableOpacity>
-
-              {showBoardDropdown && (
-                <View style={styles.dropdownList}>
-                  {POPULAR_DISCOMS.map((d) => (
-                    <TouchableOpacity
-                      key={d.id}
-                      style={[styles.dropdownItem, selectedBoard === d.name && styles.dropdownItemActive]}
-                      onPress={() => {
-                        setSelectedBoard(d.name);
-                        setConsumerNo(d.sampleNo);
-                        setShowBoardDropdown(false);
-                      }}
-                    >
-                      <Text style={[styles.dropdownItemText, selectedBoard === d.name && styles.dropdownItemTextActive]}>
-                        {d.name} ({d.state})
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+          <ScrollView
+            style={{ flex: 1, backgroundColor: '#F8F9FA' }}
+            contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Hero Summary Card */}
+            <View style={styles.heroCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={styles.boltCircle}>
+                    <BoltIcon size={20} color="#FF6B00" />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#4B5563' }}>Current Month Bill</Text>
+                    <Text style={{ fontSize: 11, color: '#9CA3AF' }}>{billData.board.split(' - ')[0]}</Text>
+                  </View>
                 </View>
-              )}
-
-              {/* Consumer Number Input */}
-              <Text style={styles.inputLabel}>Andhra USCNO / Service Number / Aadhaar *</Text>
-              <View style={styles.consumerInputRow}>
-                <TextInput
-                  style={styles.consumerInput}
-                  value={consumerNo}
-                  onChangeText={setConsumerNo}
-                  placeholder="e.g. 102938471 or Aadhaar 12-digits"
-                  placeholderTextColor="#94a3b8"
-                  keyboardType="default"
-                />
-                <TouchableOpacity
-                  style={[styles.fetchBtn, fetching && { opacity: 0.7 }]}
-                  onPress={handleFetchBill}
-                  disabled={fetching}
-                  activeOpacity={0.8}
-                >
-                  {fetching ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <Text style={styles.fetchBtnText}>🔄 Fetch Bill</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {/* Detected Type Badges */}
-              {isAadhaarNumber && (
-                <View style={[styles.detectedBadgePill, { marginTop: 8 }]}>
-                  <Text style={styles.detectedBadgeText}>✓ 12-Digit Aadhaar Linked Electricity Meter Detected</Text>
-                </View>
-              )}
-              {isAndhraUscno && !isAadhaarNumber && (
-                <View style={[styles.detectedBadgePill, { marginTop: 8, backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' }]}>
-                  <Text style={[styles.detectedBadgeText, { color: '#15803d' }]}>✓ Andhra Pradesh USCNO / Service Number Verified</Text>
-                </View>
-              )}
-            </View>
-
-            {/* Live Fetch Success Banner */}
-            {fetchSuccessMessage && (
-              <View style={styles.liveFetchSuccessCard}>
-                <Text style={{ fontSize: 20 }}>⚡</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.liveFetchSuccessTitle}>Bill Successfully Fetched from {selectedBoard.split('-')[0]}!</Text>
-                  <Text style={styles.liveFetchSuccessSub}>{fetchSuccessMessage}</Text>
-                </View>
-              </View>
-            )}
-
-            {/* 2. Latest Bill Status Card */}
-            <View style={styles.billDisplayCard}>
-              <View style={styles.billDisplayHeader}>
-                <Text style={styles.billDisplayTitle}>📊 LATEST DISCOM BILL CYCLE</Text>
                 <View
                   style={[
-                    styles.billStatusPill,
-                    billData.status === 'RECORDED_IN_EXPENSES'
-                      ? { backgroundColor: '#dcfce7' }
-                      : { backgroundColor: '#fef3c7' },
+                    styles.statusPill,
+                    { backgroundColor: billData.status === 'RECORDED_IN_EXPENSES' ? '#DCFCE7' : '#FEE2E2' },
                   ]}
                 >
                   <Text
-                    style={[
-                      styles.billStatusText,
-                      billData.status === 'RECORDED_IN_EXPENSES' ? { color: '#16a34a' } : { color: '#d97706' },
-                    ]}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '800',
+                      color: billData.status === 'RECORDED_IN_EXPENSES' ? '#15803D' : '#DC2626',
+                    }}
                   >
-                    {billData.status === 'RECORDED_IN_EXPENSES' ? '✓ Added to Expenses' : '⚠️ Due for Payment'}
+                    {billData.status === 'RECORDED_IN_EXPENSES' ? 'Recorded' : 'Unpaid'}
                   </Text>
                 </View>
               </View>
 
-              <View style={styles.billMetricRow}>
-                <View>
-                  <Text style={styles.metricLabel}>Total Amount Due</Text>
-                  <Text style={styles.metricBigAmount}>₹{billData.billAmountRupees.toLocaleString('en-IN')}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.metricLabel}>Units Consumed</Text>
-                  <Text style={styles.metricUnits}>{billData.units} kWh</Text>
-                </View>
-              </View>
-
-              <View style={styles.billDateRow}>
-                <Text style={styles.billDateText}>📅 Bill Generated: {billData.billDate}</Text>
-                <Text style={[styles.billDateText, { color: '#b91c1c', fontWeight: '800' }]}>
-                  ⏰ Due: {billData.dueDate}
-                </Text>
-              </View>
-
-              {/* Action Buttons for Bill */}
-              <View style={{ marginTop: 12, gap: 8 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.addExpenseBtn,
-                    billData.status === 'RECORDED_IN_EXPENSES' && { backgroundColor: '#059669' },
-                  ]}
-                  onPress={handleAddToExpenses}
-                  disabled={addingExpense}
-                  activeOpacity={0.8}
-                >
-                  {addingExpense ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <Text style={styles.addExpenseBtnText}>
-                      {billData.status === 'RECORDED_IN_EXPENSES'
-                        ? '✓ Re-Sync into Monthly Expenses'
-                        : '➕ Auto-Add to Monthly Expenses'}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-
-                {/* Quick Pay Options */}
-                <View style={styles.upiQuickPayRow}>
-                  <Text style={styles.upiQuickPayLabel}>Pay Bill via UPI:</Text>
-                  <TouchableOpacity style={styles.upiPillBtn} onPress={() => handlePayViaUpi('PhonePe')}>
-                    <Text style={styles.upiPillText}>PhonePe</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.upiPillBtn} onPress={() => handlePayViaUpi('Google Pay')}>
-                    <Text style={styles.upiPillText}>GPay</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.upiPillBtn} onPress={() => handlePayViaUpi('Paytm')}>
-                    <Text style={styles.upiPillText}>Paytm</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <Text style={styles.bigAmount}>₹{billData.billAmountRupees.toLocaleString('en-IN')}</Text>
+              <Text style={{ fontSize: 12, color: '#4B5563', fontWeight: '600', marginTop: 2 }}>
+                {billData.units} kWh • Consumer: {billData.consumerNumber || '—'} • Due: {billData.dueDate}
+              </Text>
             </View>
 
-            {/* 3. Sub-Meter & Resident Split Section */}
-            <View style={styles.splitCard}>
-              <View style={styles.splitModeRow}>
+            {/* DISCOM & Bill Entry Card */}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>DISCOM &amp; Meter Bill Details</Text>
+
+              <Text style={styles.fieldLabel}>State Electricity Board</Text>
+              <TouchableOpacity style={styles.selectBox} onPress={() => setShowBoardSheet(true)} activeOpacity={0.8}>
+                <Text style={styles.selectText} numberOfLines={1}>{selectedBoard}</Text>
+                <Text style={styles.chevronDown}>⌄</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.fieldLabel}>Consumer / USCNO / Service Number</Text>
+              <TextInput
+                style={styles.input}
+                value={consumerNo}
+                onChangeText={setConsumerNo}
+                placeholder="Enter consumer or service number"
+                placeholderTextColor="#9CA3AF"
+              />
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>Units Consumed (kWh)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={manualUnitsInput}
+                    onChangeText={(v) => setManualUnitsInput(v.replace(/\D/g, ''))}
+                    keyboardType="numeric"
+                    placeholder="e.g. 380"
+                    placeholderTextColor="#9CA3AF"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>Bill Amount (₹)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={manualAmountInput}
+                    onChangeText={(v) => setManualAmountInput(v.replace(/\D/g, ''))}
+                    keyboardType="numeric"
+                    placeholder="e.g. 3450"
+                    placeholderTextColor="#9CA3AF"
+                  />
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.primaryBtn, fetching && { opacity: 0.7 }]}
+                onPress={handleSaveOrFetchBill}
+                disabled={fetching}
+                activeOpacity={0.85}
+              >
+                {fetching ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Save &amp; Sync Power Bill</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Split & Sub-Meter Calculator */}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Tenant Split &amp; Sub-Meter Calculator</Text>
+              <View style={styles.modeTabs}>
                 <TouchableOpacity
-                  style={[styles.splitModeTab, calcMode === 'EQUAL' && styles.splitModeTabActive]}
+                  style={[styles.modeTab, calcMode === 'EQUAL' && styles.modeTabActive]}
                   onPress={() => setCalcMode('EQUAL')}
                 >
-                  <Text style={[styles.splitModeTabText, calcMode === 'EQUAL' && styles.splitModeTabTextActive]}>
-                    👥 Equal Resident Split
+                  <Text style={[styles.modeTabText, calcMode === 'EQUAL' && styles.modeTabTextActive]}>
+                    Equal Split ({residentsCount})
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.splitModeTab, calcMode === 'SUB_METER' && styles.splitModeTabActive]}
+                  style={[styles.modeTab, calcMode === 'SUB_METER' && styles.modeTabActive]}
                   onPress={() => setCalcMode('SUB_METER')}
                 >
-                  <Text style={[styles.splitModeTabText, calcMode === 'SUB_METER' && styles.splitModeTabTextActive]}>
-                    🧮 Room Sub-Meter (AC)
+                  <Text style={[styles.modeTabText, calcMode === 'SUB_METER' && styles.modeTabTextActive]}>
+                    Room Sub-Meter
                   </Text>
                 </TouchableOpacity>
               </View>
 
               {calcMode === 'EQUAL' ? (
-                <View style={{ gap: 10 }}>
-                  <Text style={styles.splitDescText}>
-                    Divides the total bill of ₹{billData.billAmountRupees.toLocaleString('en-IN')} equally across all {residentsCount} active residents in your PG.
+                <View style={styles.splitSummaryBox}>
+                  <Text style={{ fontSize: 12, color: '#6B7280', fontWeight: '600' }}>Per Resident Share</Text>
+                  <Text style={{ fontSize: 22, fontWeight: '900', color: '#FF6B00', marginTop: 4 }}>
+                    ₹{equalSplitAmount.toLocaleString('en-IN')} / tenant
                   </Text>
-                  <View style={styles.equalSplitHighlightBox}>
-                    <Text style={styles.equalSplitLabel}>Per Resident Share:</Text>
-                    <Text style={styles.equalSplitVal}>₹{equalSplitAmount.toLocaleString('en-IN')} / resident</Text>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.whatsAppBtn}
-                    onPress={handleSendWhatsAppNotice}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.whatsAppBtnText}>📲 Send Notice on WhatsApp</Text>
-                  </TouchableOpacity>
                 </View>
               ) : (
-                <View style={{ gap: 10 }}>
-                  <Text style={styles.splitDescText}>
-                    Calculate individual room power bill based on actual sub-meter unit consumption (ideal for AC rooms).
-                  </Text>
-
+                <View>
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>Room No.</Text>
-                      <TextInput
-                        style={styles.miniInput}
-                        value={roomNum}
-                        onChangeText={setRoomNum}
-                        placeholder="101"
-                      />
+                      <Text style={styles.fieldLabel}>Room</Text>
+                      <TextInput style={styles.input} value={roomNum} onChangeText={setRoomNum} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>Rate / kWh (₹)</Text>
-                      <TextInput
-                        style={styles.miniInput}
-                        value={unitRate}
-                        onChangeText={setUnitRate}
-                        keyboardType="numeric"
-                        placeholder="10"
-                      />
+                      <Text style={styles.fieldLabel}>Rate (₹/unit)</Text>
+                      <TextInput style={styles.input} value={unitRate} onChangeText={setUnitRate} keyboardType="numeric" />
                     </View>
                   </View>
-
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>Previous Reading</Text>
-                      <TextInput
-                        style={styles.miniInput}
-                        value={prevUnits}
-                        onChangeText={setPrevUnits}
-                        keyboardType="numeric"
-                        placeholder="120"
-                      />
+                      <Text style={styles.fieldLabel}>Prev Reading</Text>
+                      <TextInput style={styles.input} value={prevUnits} onChangeText={setPrevUnits} keyboardType="numeric" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.inputLabel}>Current Reading</Text>
-                      <TextInput
-                        style={styles.miniInput}
-                        value={currUnits}
-                        onChangeText={setCurrUnits}
-                        keyboardType="numeric"
-                        placeholder="185"
-                      />
+                      <Text style={styles.fieldLabel}>Curr Reading</Text>
+                      <TextInput style={styles.input} value={currUnits} onChangeText={setCurrUnits} keyboardType="numeric" />
                     </View>
                   </View>
-
-                  <View style={styles.subMeterResultBox}>
-                    <Text style={styles.subMeterResultLabel}>
-                      Room {roomNum} Units: <Text style={{ fontWeight: '900', color: '#0369a1' }}>{consumedUnits} kWh</Text>
+                  <View style={styles.splitSummaryBox}>
+                    <Text style={{ fontSize: 12, color: '#6B7280', fontWeight: '600' }}>
+                      Room {roomNum}: {consumedUnits} kWh × ₹{unitRate}
                     </Text>
-                    <Text style={styles.subMeterResultAmount}>₹{subMeterCost.toLocaleString('en-IN')}</Text>
+                    <Text style={{ fontSize: 20, fontWeight: '900', color: '#FF6B00', marginTop: 4 }}>
+                      ₹{subMeterCost.toLocaleString('en-IN')}
+                    </Text>
                   </View>
                 </View>
               )}
             </View>
+
+            {/* Quick Actions */}
+            <View style={{ gap: 10 }}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, { backgroundColor: '#16A34A' }]}
+                onPress={handleSendWhatsAppNotice}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.primaryBtnText}>Share Split Notice on WhatsApp</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.outlineBtn, addingExpense && { opacity: 0.7 }]}
+                onPress={handleAddToExpenses}
+                disabled={addingExpense}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.outlineBtnText}>
+                  {addingExpense ? 'Recording...' : 'Record Bill in Monthly Expenses'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </ScrollView>
-        </View>
-      </View>
+        </KeyboardAvoidingView>
+
+        {/* Board Selector Sheet */}
+        <Modal visible={showBoardSheet} transparent animationType="slide" onRequestClose={() => setShowBoardSheet(false)}>
+          <View style={styles.sheetBackdrop}>
+            <View style={styles.sheetCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827' }}>Select Electricity Board</Text>
+                <TouchableOpacity onPress={() => setShowBoardSheet(false)}>
+                  <Text style={{ fontSize: 18, color: '#6B7280' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={{ maxHeight: 380 }}>
+                {POPULAR_DISCOMS.map((b) => (
+                  <TouchableOpacity
+                    key={b.id}
+                    style={styles.boardRow}
+                    onPress={() => {
+                      setSelectedBoard(b.name);
+                      setShowBoardSheet(false);
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827', flex: 1 }}>{b.name}</Text>
+                    {selectedBoard === b.name && <Text style={{ color: '#FF6B00', fontWeight: '900' }}>✓</Text>}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      </SafeAreaView>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+  safeRoot: { flex: 1, backgroundColor: '#FFFFFF' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  backCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
     justifyContent: 'center',
+  },
+  backCircleText: { fontSize: 22, color: '#111827', fontWeight: '600', lineHeight: 24 },
+  headerTitle: { fontSize: 17, fontWeight: '800', color: '#111827' },
+  heroCard: {
+    backgroundColor: '#FFF4ED',
+    borderRadius: 16,
     padding: 16,
-  },
-  modalCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
-    padding: 18,
-    maxHeight: '92%',
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    shadowColor: '#ea580c',
-    shadowOpacity: 0.1,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  modalHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  headerIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#fef3c7',
-    borderWidth: 1.5,
-    borderColor: '#fde68a',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#0f172a',
-  },
-  modalSub: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeBtnText: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#64748b',
-  },
-  freeBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#ecfdf5',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-    marginBottom: 12,
-  },
-  freeBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#065f46',
-  },
-  configCard: {
-    backgroundColor: '#fffaf5',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#fed7aa',
+    borderColor: '#FFEDD5',
     marginBottom: 14,
   },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#c2410c',
-    marginBottom: 8,
-  },
-  dropdownToggle: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  boltCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#fdba74',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 10,
+    justifyContent: 'center',
   },
-  dropdownValue: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#1e293b',
-  },
-  dropdownArrow: {
-    fontSize: 11,
-    color: '#ea580c',
-  },
-  dropdownList: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
+  statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 },
+  bigAmount: { fontSize: 28, fontWeight: '900', color: '#111827' },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    marginBottom: 10,
-    maxHeight: 180,
+    borderColor: '#E5E7EB',
+    marginBottom: 14,
   },
-  dropdownItem: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#f1f5f9',
-  },
-  dropdownItemActive: {
-    backgroundColor: '#ffedd5',
-  },
-  dropdownItemText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  dropdownItemTextActive: {
-    color: '#ea580c',
-    fontWeight: '900',
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#64748b',
-    marginBottom: 4,
-  },
-  consumerInputRow: {
+  cardTitle: { fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 },
+  fieldLabel: { fontSize: 12, fontWeight: '700', color: '#4B5563', marginTop: 10, marginBottom: 6 },
+  selectBox: {
     flexDirection: 'row',
-    gap: 8,
-  },
-  consumerInput: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F3F4F6',
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 12,
+  },
+  selectText: { fontSize: 13, fontWeight: '600', color: '#111827', flex: 1 },
+  chevronDown: { fontSize: 16, color: '#6B7280', marginLeft: 8 },
+  input: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
     fontSize: 14,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontWeight: '600',
+    color: '#111827',
   },
-  fetchBtn: {
-    backgroundColor: '#ea580c',
-    borderRadius: 12,
-    paddingHorizontal: 14,
+  primaryBtn: {
+    backgroundColor: '#FF6B00',
+    borderRadius: 99,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  outlineBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#FF6B00',
+    borderRadius: 99,
+    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fetchBtnText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  billDisplayCard: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    marginBottom: 14,
-  },
-  billDisplayHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  billDisplayTitle: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#475569',
-    letterSpacing: 0.3,
-  },
-  billStatusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  billStatusText: {
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  billMetricRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  metricLabel: {
-    fontSize: 11,
-    color: '#64748b',
-    fontWeight: '700',
-  },
-  metricBigAmount: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#0f172a',
-  },
-  metricUnits: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#0284c7',
-  },
-  billDateRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    backgroundColor: '#ffffff',
-    padding: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  billDateText: {
-    fontSize: 10.5,
-    color: '#475569',
-    fontWeight: '600',
-  },
-  addExpenseBtn: {
-    backgroundColor: '#16a34a',
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  addExpenseBtnText: {
-    color: '#ffffff',
-    fontSize: 12.5,
-    fontWeight: '900',
-  },
-  upiQuickPayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-  },
-  upiQuickPayLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#64748b',
-  },
-  upiPillBtn: {
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  upiPillText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#1d4ed8',
-  },
-  splitCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  splitModeRow: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
-    padding: 3,
-    marginBottom: 12,
-  },
-  splitModeTab: {
+  outlineBtnText: { color: '#FF6B00', fontSize: 14, fontWeight: '800' },
+  modeTabs: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  modeTab: {
     flex: 1,
-    paddingVertical: 7,
-    alignItems: 'center',
-    borderRadius: 9,
-  },
-  splitModeTabActive: {
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  splitModeTabText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748b',
-  },
-  splitModeTabTextActive: {
-    color: '#ea580c',
-    fontWeight: '900',
-  },
-  splitDescText: {
-    fontSize: 11,
-    color: '#64748b',
-    lineHeight: 15,
-  },
-  equalSplitHighlightBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#fff7ed',
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#fed7aa',
-  },
-  equalSplitLabel: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#9a3412',
-  },
-  equalSplitVal: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#ea580c',
-  },
-  whatsAppBtn: {
-    backgroundColor: '#25d366',
-    borderRadius: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  whatsAppBtnText: {
-    color: '#ffffff',
-    fontSize: 12.5,
-    fontWeight: '900',
-  },
-  miniInput: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    paddingVertical: 9,
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  subMeterResultBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
-    backgroundColor: '#f0f9ff',
-    padding: 12,
+  },
+  modeTabActive: { backgroundColor: '#FFF4ED', borderWidth: 1, borderColor: '#FF6B00' },
+  modeTabText: { fontSize: 12, fontWeight: '700', color: '#4B5563' },
+  modeTabTextActive: { color: '#FF6B00' },
+  splitSummaryBox: {
+    backgroundColor: '#F8F9FA',
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#bae6fd',
-    marginTop: 4,
-  },
-  subMeterResultLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0369a1',
-  },
-  subMeterResultAmount: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#0284c7',
-  },
-  detectedBadgePill: {
-    backgroundColor: '#eff6ff',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    alignSelf: 'flex-start',
-  },
-  detectedBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#1d4ed8',
-  },
-  liveFetchSuccessCard: {
-    flexDirection: 'row',
+    padding: 14,
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#ecfdf5',
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#86efac',
-    marginBottom: 14,
+    marginTop: 10,
   },
-  liveFetchSuccessTitle: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#15803d',
-  },
-  liveFetchSuccessSub: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#166534',
-    marginTop: 2,
-  },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
+  sheetCard: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
+  boardRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
 });

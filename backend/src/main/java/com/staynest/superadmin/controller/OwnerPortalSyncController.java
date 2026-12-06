@@ -269,4 +269,147 @@ public class OwnerPortalSyncController {
                 "message", result.message()
         ));
     }
+
+    // ── OWNER MAINTENANCE ISSUES (PERSISTED WITH PHOTOS ACROSS LOGOUT/LOGIN) ──
+    @GetMapping("/issues")
+    public ResponseEntity<List<Map<String, Object>>> listOwnerIssues(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        UUID ownerId = currentUser.getId();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT id,
+                       property_id AS "propertyId",
+                       property_name AS "propertyName",
+                       room_number AS "roomNumber",
+                       issue_category AS "issueCategory",
+                       selected_option AS "selectedOption",
+                       description,
+                       photos_json AS "photosJson",
+                       handled_by AS "handledBy",
+                       priority,
+                       status,
+                       reported_date AS "reportedDate",
+                       resolved_date AS "resolvedDate"
+                FROM owner_maintenance_issues
+                WHERE owner_id = ?
+                ORDER BY reported_date DESC
+                LIMIT 100
+                """, ownerId);
+        return ResponseEntity.ok(rows);
+    }
+
+    @PostMapping("/issues")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> createOwnerIssue(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestBody Map<String, Object> body) {
+        UUID ownerId = currentUser.getId();
+        String id = body.get("id") != null ? String.valueOf(body.get("id")) : ("ISS-" + System.currentTimeMillis());
+        String propertyId = String.valueOf(body.getOrDefault("propertyId", "default"));
+        String propertyName = String.valueOf(body.getOrDefault("propertyName", "StayNest PG"));
+        String roomNumber = String.valueOf(body.getOrDefault("roomNumber", "Common Area"));
+        String issueCategory = String.valueOf(body.getOrDefault("issueCategory", "ELECTRICAL"));
+        String selectedOption = String.valueOf(body.getOrDefault("selectedOption", "General Issue"));
+        String description = body.get("description") != null ? String.valueOf(body.get("description")) : null;
+        String photosJson = body.get("photosJson") != null ? String.valueOf(body.get("photosJson")) : null;
+        String handledBy = body.get("handledBy") != null ? String.valueOf(body.get("handledBy")) : null;
+        String priority = String.valueOf(body.getOrDefault("priority", "MEDIUM"));
+
+        jdbc.update("""
+                INSERT INTO owner_maintenance_issues
+                (id, owner_id, property_id, property_name, room_number, issue_category, selected_option, description, photos_json, handled_by, priority, status, reported_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', CURRENT_TIMESTAMP)
+                ON CONFLICT (id) DO UPDATE SET
+                  description = EXCLUDED.description,
+                  photos_json = COALESCE(EXCLUDED.photos_json, owner_maintenance_issues.photos_json),
+                  priority = EXCLUDED.priority
+                """, id, ownerId, propertyId, propertyName, roomNumber, issueCategory, selectedOption, description, photosJson, handledBy, priority);
+
+        return ResponseEntity.ok(Map.of("id", id, "status", "OPEN"));
+    }
+
+    @PatchMapping("/issues/{issueId}/status")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> updateOwnerIssueStatus(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @PathVariable String issueId,
+            @RequestBody Map<String, String> body) {
+        String status = body.getOrDefault("status", "RESOLVED");
+        jdbc.update("""
+                UPDATE owner_maintenance_issues
+                SET status = ?,
+                    resolved_date = CASE WHEN ? = 'RESOLVED' THEN CURRENT_TIMESTAMP ELSE NULL END
+                WHERE id = ? AND owner_id = ?
+                """, status, status, issueId, currentUser.getId());
+        return ResponseEntity.ok(Map.of("id", issueId, "status", status));
+    }
+
+    // ── OWNER ELECTRICITY / POWER BILL APIs ──
+    @GetMapping("/utility/electricity")
+    public ResponseEntity<Map<String, Object>> getPropertyElectricityBill(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestParam(defaultValue = "default") String propertyId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT id,
+                       property_id AS "propertyId",
+                       board,
+                       consumer_number AS "consumerNumber",
+                       billing_month AS "billingMonth",
+                       units,
+                       bill_amount_rupees AS "billAmountRupees",
+                       bill_date AS "billDate",
+                       due_date AS "dueDate",
+                       status,
+                       sub_meter_rate AS "subMeterRate",
+                       updated_at AS "lastFetchedAt"
+                FROM owner_electricity_bills
+                WHERE owner_id = ? AND property_id = ?
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """, currentUser.getId(), propertyId);
+        if (rows.isEmpty()) {
+            return ResponseEntity.ok(Map.of("found", false));
+        }
+        Map<String, Object> out = new LinkedHashMap<>(rows.get(0));
+        out.put("found", true);
+        return ResponseEntity.ok(out);
+    }
+
+    @PostMapping("/utility/electricity/save")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> savePropertyElectricityBill(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestBody Map<String, Object> body) {
+        UUID ownerId = currentUser.getId();
+        String propertyId = String.valueOf(body.getOrDefault("propertyId", "default"));
+        String board = String.valueOf(body.getOrDefault("board", "APCPDCL"));
+        String consumerNumber = String.valueOf(body.getOrDefault("consumerNumber", "")).trim();
+        String billingMonth = String.valueOf(body.getOrDefault("billingMonth", java.time.YearMonth.now().toString()));
+        int units = Integer.parseInt(String.valueOf(body.getOrDefault("units", 0)).replaceAll("\\D", "").isEmpty() ? "0" : String.valueOf(body.getOrDefault("units", 0)).replaceAll("\\D", ""));
+        int amount = Integer.parseInt(String.valueOf(body.getOrDefault("billAmountRupees", 0)).replaceAll("\\D", "").isEmpty() ? "0" : String.valueOf(body.getOrDefault("billAmountRupees", 0)).replaceAll("\\D", ""));
+        String billDate = String.valueOf(body.getOrDefault("billDate", ""));
+        String dueDate = String.valueOf(body.getOrDefault("dueDate", ""));
+        String status = String.valueOf(body.getOrDefault("status", "UNPAID"));
+        String subMeterRate = String.valueOf(body.getOrDefault("subMeterRate", "10"));
+
+        UUID billId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO owner_electricity_bills
+                (id, owner_id, property_id, board, consumer_number, billing_month, units, bill_amount_rupees, bill_date, due_date, status, sub_meter_rate, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """, billId, ownerId, propertyId, board, consumerNumber, billingMonth, units, amount, billDate, dueDate, status, subMeterRate);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", billId);
+        out.put("propertyId", propertyId);
+        out.put("board", board);
+        out.put("consumerNumber", consumerNumber);
+        out.put("billingMonth", billingMonth);
+        out.put("units", units);
+        out.put("billAmountRupees", amount);
+        out.put("billDate", billDate);
+        out.put("dueDate", dueDate);
+        out.put("status", status);
+        out.put("subMeterRate", subMeterRate);
+        return ResponseEntity.ok(out);
+    }
 }

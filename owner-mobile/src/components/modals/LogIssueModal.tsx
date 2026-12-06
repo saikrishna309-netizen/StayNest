@@ -19,12 +19,14 @@ import { MaintenanceIssue, Property } from '../../types';
 import { safeStorage } from '../../utils/safeStorage';
 import { showGlassSuccess } from '../glass/GlassSuccessModal';
 import { pickImageFromDevice } from '../../utils/imagePicker';
+import { apiClient } from '../../api/client';
 
 interface LogIssueModalProps {
   visible: boolean;
   onClose: () => void;
   properties: Property[];
   initialPropertyId?: string;
+  initialSelectedIssueId?: string | null;
   onIssueLogged?: () => void;
 }
 
@@ -144,9 +146,11 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
   onClose,
   properties,
   initialPropertyId,
+  initialSelectedIssueId,
   onIssueLogged,
 }) => {
   const [viewMode, setViewMode] = useState<'FORM' | 'HISTORY'>('FORM');
+  const [selectedIssueDetail, setSelectedIssueDetail] = useState<MaintenanceIssue | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
     initialPropertyId || properties[0]?.id || 'prop-pg-1'
   );
@@ -174,21 +178,60 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
 
   useEffect(() => {
     if (visible) {
-      setViewMode('FORM');
-      void loadIssues();
+      setSelectedIssueDetail(null);
+      setViewMode(initialSelectedIssueId ? 'HISTORY' : 'FORM');
+      void loadIssues(initialSelectedIssueId);
     }
-  }, [visible]);
+  }, [visible, initialSelectedIssueId]);
 
-  const loadIssues = async () => {
+  const loadIssues = async (targetDetailId?: string | null) => {
     try {
+      let merged: MaintenanceIssue[] = [];
+      try {
+        const remote = await apiClient<any[]>('/owner/issues');
+        if (Array.isArray(remote)) {
+          merged = remote.map((r) => {
+            let parsedPhotos: string[] | undefined;
+            if (r.photosJson) {
+              try {
+                const arr = JSON.parse(String(r.photosJson));
+                if (Array.isArray(arr)) parsedPhotos = arr;
+              } catch {}
+            }
+            return {
+              id: String(r.id),
+              propertyId: String(r.propertyId || ''),
+              propertyName: String(r.propertyName || 'StayNest PG'),
+              roomNumber: r.roomNumber ? String(r.roomNumber) : 'Common Area',
+              issueCategory: (r.issueCategory || 'ELECTRICAL') as IssueCategory,
+              selectedOption: String(r.selectedOption || 'Issue'),
+              description: r.description ? String(r.description) : undefined,
+              photos: parsedPhotos,
+              handledBy: r.handledBy ? String(r.handledBy) : undefined,
+              priority: (r.priority || 'MEDIUM') as 'LOW' | 'MEDIUM' | 'HIGH',
+              status: (r.status || 'OPEN') as 'OPEN' | 'IN_PROGRESS' | 'RESOLVED',
+              reportedDate: String(r.reportedDate || new Date().toISOString()),
+              resolvedDate: r.resolvedDate ? String(r.resolvedDate) : undefined,
+            };
+          });
+        }
+      } catch {}
+
       const stored = await safeStorage.getItem('@staynest_maintenance_issues');
       if (stored) {
         const parsed: MaintenanceIssue[] = JSON.parse(stored);
         const mockIds = new Set(['ISS-101', 'ISS-102', 'ISS-103']);
-        const realIssues = Array.isArray(parsed) ? parsed.filter((iss) => !mockIds.has(iss?.id)) : [];
-        setIssuesList(realIssues);
-      } else {
-        setIssuesList([]);
+        const seen = new Set(merged.map((m) => m.id));
+        const localOnly = Array.isArray(parsed)
+          ? parsed.filter((iss) => iss?.id && !mockIds.has(iss.id) && !seen.has(iss.id))
+          : [];
+        merged = [...merged, ...localOnly];
+      }
+      await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(merged));
+      setIssuesList(merged);
+      if (targetDetailId) {
+        const found = merged.find((m) => m.id === targetDetailId);
+        if (found) setSelectedIssueDetail(found);
       }
     } catch {
       setIssuesList([]);
@@ -232,6 +275,21 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
       const updated = [newIssue, ...issuesList];
       setIssuesList(updated);
       await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(updated));
+      await apiClient('/owner/issues', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: newIssue.id,
+          propertyId: newIssue.propertyId,
+          propertyName: newIssue.propertyName,
+          roomNumber: newIssue.roomNumber,
+          issueCategory: newIssue.issueCategory,
+          selectedOption: newIssue.selectedOption,
+          description: newIssue.description,
+          photosJson: photos.length > 0 ? JSON.stringify(photos) : null,
+          handledBy: newIssue.handledBy,
+          priority: newIssue.priority,
+        }),
+      }).catch(() => {});
       onIssueLogged?.();
 
       showGlassSuccess({
@@ -266,6 +324,13 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
     );
     setIssuesList(updated);
     await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(updated));
+    await apiClient(`/owner/issues/${issueId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: newStatus }),
+    }).catch(() => {});
+    if (selectedIssueDetail?.id === issueId) {
+      setSelectedIssueDetail((prev) => (prev ? { ...prev, status: newStatus } : prev));
+    }
     onIssueLogged?.();
   };
 
@@ -466,7 +531,12 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
                   const sec = ISSUE_SECTIONS.find((s) => s.key === iss.issueCategory) || ISSUE_SECTIONS[0];
                   const isResolved = iss.status === 'RESOLVED';
                   return (
-                    <View key={iss.id} style={styles.issueCard}>
+                    <TouchableOpacity
+                      key={iss.id}
+                      style={styles.issueCard}
+                      onPress={() => setSelectedIssueDetail(iss)}
+                      activeOpacity={0.85}
+                    >
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                           <View style={[styles.catBadge, { backgroundColor: sec.bgColor }]}>
@@ -521,22 +591,116 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
                           {iss.handledBy ? `Handler: ${iss.handledBy} • ` : ''}
                           {new Date(iss.reportedDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
                         </Text>
-                        {!isResolved && (
+                        {!isResolved ? (
                           <TouchableOpacity
                             style={styles.resolveBtn}
                             onPress={() => handleStatusChange(iss.id, 'RESOLVED')}
                           >
                             <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>✓ Mark Resolved</Text>
                           </TouchableOpacity>
+                        ) : (
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#FF6B00' }}>View Details ›</Text>
                         )}
                       </View>
-                    </View>
+                    </TouchableOpacity>
                   );
                 })
               )}
             </ScrollView>
           )}
         </KeyboardAvoidingView>
+
+        {/* ─── ISSUE DETAIL VIEW (FULL PHOTOS & DETAILS) ─── */}
+        <Modal
+          visible={!!selectedIssueDetail}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setSelectedIssueDetail(null)}
+        >
+          <View style={styles.sheetBackdrop}>
+            <View style={[styles.sheetCard, { maxHeight: '90%' }]}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle} numberOfLines={1}>
+                  {selectedIssueDetail?.selectedOption || 'Issue Details'}
+                </Text>
+                <TouchableOpacity onPress={() => setSelectedIssueDetail(null)}>
+                  <Text style={{ fontSize: 18, color: '#6B7280', fontWeight: '700' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              {selectedIssueDetail && (
+                <ScrollView showsVerticalScrollIndicator={false}>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <View style={[styles.statusBadge, { backgroundColor: '#FFF4ED' }]}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#EA580C' }}>
+                        {selectedIssueDetail.issueCategory}
+                      </Text>
+                    </View>
+                    <View style={[styles.statusBadge, { backgroundColor: selectedIssueDetail.priority === 'HIGH' ? '#FEE2E2' : '#F3F4F6' }]}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: selectedIssueDetail.priority === 'HIGH' ? '#DC2626' : '#374151' }}>
+                        Priority: {selectedIssueDetail.priority}
+                      </Text>
+                    </View>
+                    <View style={[styles.statusBadge, { backgroundColor: selectedIssueDetail.status === 'RESOLVED' ? '#DCFCE7' : '#FEF3C7' }]}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: selectedIssueDetail.status === 'RESOLVED' ? '#15803D' : '#92400E' }}>
+                        {selectedIssueDetail.status}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={{ backgroundColor: '#F8F9FA', borderRadius: 12, padding: 12, gap: 6, marginBottom: 14 }}>
+                    <Text style={{ fontSize: 12, color: '#4B5563' }}>
+                      <Text style={{ fontWeight: '800', color: '#111827' }}>Property: </Text>
+                      {selectedIssueDetail.propertyName}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#4B5563' }}>
+                      <Text style={{ fontWeight: '800', color: '#111827' }}>Location (Where): </Text>
+                      {selectedIssueDetail.roomNumber || 'Common Area'}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#4B5563' }}>
+                      <Text style={{ fontWeight: '800', color: '#111827' }}>Handled by: </Text>
+                      {selectedIssueDetail.handledBy || 'Unassigned'}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#4B5563' }}>
+                      <Text style={{ fontWeight: '800', color: '#111827' }}>Reported: </Text>
+                      {new Date(selectedIssueDetail.reportedDate).toLocaleString('en-IN')}
+                    </Text>
+                  </View>
+
+                  <Text style={styles.label}>Description</Text>
+                  <Text style={{ fontSize: 14, color: '#111827', backgroundColor: '#F8F9FA', padding: 12, borderRadius: 12, marginBottom: 14 }}>
+                    {selectedIssueDetail.description || 'No additional description provided.'}
+                  </Text>
+
+                  <Text style={styles.label}>Attached Photos</Text>
+                  {selectedIssueDetail.photos && selectedIssueDetail.photos.length > 0 ? (
+                    <View style={{ gap: 10, marginBottom: 16 }}>
+                      {selectedIssueDetail.photos.map((uri, idx) => (
+                        <Image
+                          key={`detail-photo-${idx}`}
+                          source={{ uri }}
+                          style={{ width: '100%', height: 220, borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#F8F9FA' }}
+                          resizeMode="cover"
+                        />
+                      ))}
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 13, color: '#9CA3AF', marginBottom: 16 }}>No photos attached to this issue.</Text>
+                  )}
+
+                  {selectedIssueDetail.status !== 'RESOLVED' && (
+                    <TouchableOpacity
+                      style={[styles.submitPillBtn, { backgroundColor: '#16A34A', marginTop: 4 }]}
+                      onPress={() => handleStatusChange(selectedIssueDetail.id, 'RESOLVED')}
+                    >
+                      <Text style={styles.submitPillText}>✓  Mark Issue Resolved</Text>
+                    </TouchableOpacity>
+                  )}
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        </Modal>
 
         {/* ─── BOTTOM SHEET: SELECT ISSUE TYPE (MATCHING SCREENSHOT 1) ─── */}
         <Modal

@@ -542,6 +542,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   });
   const [showElectricityModal, setShowElectricityModal] = useState(false);
   const [showLogIssueModal, setShowLogIssueModal] = useState(false);
+  const [selectedIssueIdForModal, setSelectedIssueIdForModal] = useState<string | null>(null);
   const [showFoodMenuModal, setShowFoodMenuModal] = useState(false);
   const [showVisitorLogModal, setShowVisitorLogModal] = useState(false);
   const [showRentalAgreementModal, setShowRentalAgreementModal] = useState(false);
@@ -563,20 +564,35 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const loadMaintenanceIssues = async () => {
     try {
+      let merged: any[] = [];
+      try {
+        const remote = await apiClient<any[]>('/owner/issues');
+        if (Array.isArray(remote)) {
+          merged = remote.map((r) => {
+            let photos: string[] | undefined;
+            if (r.photosJson) {
+              try {
+                const arr = JSON.parse(String(r.photosJson));
+                if (Array.isArray(arr)) photos = arr;
+              } catch {}
+            }
+            return { ...r, photos };
+          });
+        }
+      } catch {}
+
       const stored = await safeStorage.getItem('@staynest_maintenance_issues');
       if (stored) {
         const parsed = JSON.parse(stored);
         const mockIds = new Set(['ISS-101', 'ISS-102', 'ISS-103']);
-        const realIssues = Array.isArray(parsed)
-          ? parsed.filter((iss: any) => !mockIds.has(iss?.id))
+        const seen = new Set(merged.map((m) => m.id));
+        const localOnly = Array.isArray(parsed)
+          ? parsed.filter((iss: any) => iss?.id && !mockIds.has(iss.id) && !seen.has(iss.id))
           : [];
-        if (Array.isArray(parsed) && realIssues.length !== parsed.length) {
-          await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(realIssues));
-        }
-        setMaintenanceIssues(realIssues);
-      } else {
-        setMaintenanceIssues([]);
+        merged = [...merged, ...localOnly];
       }
+      await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(merged));
+      setMaintenanceIssues(merged);
     } catch {
       setMaintenanceIssues([]);
     }
@@ -589,6 +605,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       );
       setMaintenanceIssues(updated);
       await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(updated));
+      await apiClient(`/owner/issues/${issueId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'RESOLVED' }),
+      }).catch(() => {});
       Alert.alert('✓ Issue Resolved', 'Ticket has been marked as resolved.');
     } catch {
       Alert.alert('Error', 'Unable to resolve issue.');
@@ -3357,7 +3377,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           </View>
                         </View>
 
-                        <View style={{ flex: 1, marginHorizontal: 8 }}>
+                        <TouchableOpacity
+                          style={{ flex: 1, marginHorizontal: 8 }}
+                          onPress={() => {
+                            setSelectedIssueIdForModal(iss.id);
+                            setShowLogIssueModal(true);
+                          }}
+                          activeOpacity={0.75}
+                        >
                           <Text style={styles.maintIssueTitle} numberOfLines={1}>
                             {iss.selectedOption || iss.issueCategory || 'Facility Ticket'}
                           </Text>
@@ -3365,7 +3392,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             {iss.description || `Reported in ${isRentalMode ? 'Flat' : 'Room'} ${iss.roomNumber}`}
                             {iss.photos?.length ? ` • 📷 ${iss.photos.length} photo(s)` : ''}
                           </Text>
-                        </View>
+                        </TouchableOpacity>
 
                         <TouchableOpacity
                           style={styles.maintResolveBtn}
@@ -5011,10 +5038,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         visible={showLogIssueModal}
         onClose={() => {
           setShowLogIssueModal(false);
+          setSelectedIssueIdForModal(null);
           loadMaintenanceIssues();
         }}
         properties={properties}
         initialPropertyId={selectedPropId}
+        initialSelectedIssueId={selectedIssueIdForModal}
         onIssueLogged={loadMaintenanceIssues}
       />
 
