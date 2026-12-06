@@ -10,6 +10,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { Tenant, Property, RentalAgreementData } from '../../types';
 import {
   generateAgreementNumber,
@@ -109,15 +110,23 @@ export const RentalAgreementModal: React.FC<RentalAgreementModalProps> = ({
       <SafeAreaView style={styles.safeArea}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
-            <Text style={styles.backBtnText}>← Close</Text>
+          <TouchableOpacity onPress={onClose} style={styles.backCircleBtn} activeOpacity={0.75}>
+            <Text style={styles.backCircleText}>‹</Text>
           </TouchableOpacity>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>📄 Digital Rental Agreement</Text>
-            <Text style={styles.headerSub}>Standard 11-Month Tenancy</Text>
+          <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Digital Rental Agreement
+            </Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              Standard 11-Month Tenancy
+            </Text>
           </View>
-          <TouchableOpacity onPress={handlePrint} style={styles.printBtn} activeOpacity={0.7}>
-            <Text style={styles.printBtnText}>🖨️ Print</Text>
+          <TouchableOpacity onPress={handlePrint} style={styles.printBtn} activeOpacity={0.75}>
+            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+              <Path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" stroke="#FF6B00" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              <Rect x={6} y={14} width={12} height={8} stroke="#FF6B00" strokeWidth={2} strokeLinejoin="round" />
+            </Svg>
+            <Text style={styles.printBtnText}>PDF</Text>
           </TouchableOpacity>
         </View>
 
@@ -240,7 +249,11 @@ export const RentalAgreementModal: React.FC<RentalAgreementModalProps> = ({
             onPress={handleCopy}
             activeOpacity={0.8}
           >
-            <Text style={styles.copyBtnText}>{copied ? '✓ Copied' : '📋 Copy Text'}</Text>
+            <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+              <Rect x={9} y={9} width={13} height={13} rx={2} stroke="#111827" strokeWidth={2} />
+              <Path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="#111827" strokeWidth={2} />
+            </Svg>
+            <Text style={styles.copyBtnText}>{copied ? 'Copied' : 'Copy Text'}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -249,8 +262,17 @@ export const RentalAgreementModal: React.FC<RentalAgreementModalProps> = ({
             activeOpacity={0.85}
             disabled={sharing}
           >
+            <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+              <Path
+                d="M12 2a10 10 0 0 0-8.66 15l-1.15 4.2 4.3-1.13A10 10 0 1 0 12 2Z"
+                stroke="#FFFFFF"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
             <Text style={styles.whatsAppBtnText}>
-              {sharing ? 'Opening...' : '📲 Send Agreement via WhatsApp'}
+              {sharing ? 'Opening...' : 'Send via WhatsApp'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -274,39 +296,47 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
   },
-  backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+  backCircleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  backBtnText: {
-    fontSize: 14,
+  backCircleText: {
+    fontSize: 22,
     fontWeight: '600',
-    color: '#334155',
+    color: '#111827',
+    lineHeight: 24,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#0f172a',
+    color: '#111827',
+    textAlign: 'center',
   },
   headerSub: {
     fontSize: 11,
-    color: '#64748b',
+    color: '#6B7280',
     marginTop: 1,
+    textAlign: 'center',
   },
   printBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#eff6ff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    backgroundColor: '#FFF4ED',
     borderWidth: 1,
-    borderColor: '#bfdbfe',
+    borderColor: '#FED7AA',
   },
   printBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1d4ed8',
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FF6B00',
   },
   scrollContainer: {
     flex: 1,
@@ -497,22 +527,28 @@ const styles = StyleSheet.create({
   },
   copyBtn: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: '#f1f5f9',
+    flexDirection: 'row',
+    gap: 7,
+    paddingVertical: 13,
+    borderRadius: 99,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   copyBtnText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#334155',
+    color: '#111827',
   },
   whatsAppBtn: {
     flex: 2,
-    paddingVertical: 14,
-    borderRadius: 10,
-    backgroundColor: '#16a34a',
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 99,
+    backgroundColor: '#16A34A',
     alignItems: 'center',
     justifyContent: 'center',
   },
