@@ -33,7 +33,7 @@ interface LocationPickerModalProps {
 
 const DEFAULT_SOUTH_ASIA_LAT = 17.385; // Hyderabad / South Central India metropolitan hub
 const DEFAULT_SOUTH_ASIA_LNG = 78.4867;
-const TILE_SIZE = 120;
+const TILE_SIZE = 180;
 
 const latLonToTileFloat = (lat: number, lon: number, zoom: number) => {
   const n = Math.pow(2, zoom);
@@ -74,6 +74,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const [stateName, setStateName] = useState('');
   const [pincode, setPincode] = useState('');
   const [mapBoxWidth, setMapBoxWidth] = useState(320);
+  const searchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applyGeocoded = (loc: GeocodedLocation) => {
     setLat(Number(loc.latitude.toFixed(6)));
@@ -98,15 +99,13 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       setZoom(16);
       void reverseGeocodeCoords(initialLat, initialLng).then(applyGeocoded);
     } else {
-      setLocating(true);
-      void fetchCurrentPropertyLocation(false)
-        .then((loc) => {
-          if (loc) {
-            applyGeocoded(loc);
-            setZoom(16);
-          }
-        })
-        .finally(() => setLocating(false));
+      // Open map immediately without blocking; snap to GPS in background
+      void fetchCurrentPropertyLocation(false).then((loc) => {
+        if (loc) {
+          applyGeocoded(loc);
+          setZoom(16);
+        }
+      });
     }
   }, [visible, initialLat, initialLng, initialAddress, initialCity]);
 
@@ -123,19 +122,23 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
     }
   };
 
-  const handleSearch = async (q: string) => {
+  const handleSearch = (q: string) => {
     setSearchQuery(q);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     if (q.trim().length < 3) {
       setSearchResults([]);
+      setSearching(false);
       return;
     }
     setSearching(true);
-    try {
-      const res = await searchAddressPlaces(q);
-      setSearchResults(res);
-    } finally {
-      setSearching(false);
-    }
+    searchTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await searchAddressPlaces(q);
+        setSearchResults(res);
+      } finally {
+        setSearching(false);
+      }
+    }, 350);
   };
 
   const handleMapTap = async (evt: any) => {
@@ -313,8 +316,8 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                     gridOffsets.map((dx) => {
                       const tx = centerTileX + dx;
                       const ty = centerTileY + dy;
-                      // Esri World Street Map: free, no API key required, reliable on Android & iOS
-                      const uri = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${ty}/${tx}`;
+                      // CartoDB Voyager (fast global CDN, crisp street & landmark labels)
+                      const uri = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
                       return (
                         <Image
                           key={`${zoom}-${tx}-${ty}`}

@@ -12,6 +12,36 @@ export interface GeocodedLocation {
   mapsUrl: string;
 }
 
+const GOOGLE_MAPS_API_KEY =
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY) || '';
+
+const parseGoogleComponents = (components: any[], formattedAddress: string, lat: number, lng: number): GeocodedLocation => {
+  const get = (type: string) =>
+    components.find((c: any) => Array.isArray(c.types) && c.types.includes(type))?.long_name || '';
+
+  const streetNumber = get('street_number');
+  const premise = get('premise') || get('subpremise');
+  const route = get('route');
+  const sublocality2 = get('sublocality_level_2');
+  const sublocality1 = get('sublocality_level_1') || get('sublocality') || get('neighborhood');
+  const city = get('locality') || get('administrative_area_level_2');
+  const state = get('administrative_area_level_1');
+  const pincode = get('postal_code').replace(/\D/g, '').slice(0, 6);
+
+  const streetParts = [premise || streetNumber, route, sublocality2, sublocality1].filter(Boolean);
+  return {
+    latitude: lat,
+    longitude: lng,
+    addressLine: streetParts.length > 0 ? streetParts.join(', ') : formattedAddress,
+    locality: sublocality1 || sublocality2 || '',
+    cityName: city,
+    stateName: state,
+    pincode: pincode.length === 6 ? pincode : '',
+    displayName: formattedAddress,
+    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+  };
+};
+
 const getPositionWithOptions = (
   options: PositionOptions
 ): Promise<{ latitude: number; longitude: number }> =>
@@ -73,29 +103,48 @@ export const reverseGeocodeCoords = async (
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
   const result: GeocodedLocation = { latitude, longitude, mapsUrl };
 
+  // 0. If Google Maps API key is configured, use Google Geocoding API for exact street address
+  if (GOOGLE_MAPS_API_KEY) {
+    try {
+      const gRes = await fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_MAPS_API_KEY}`
+      );
+      if (gRes.ok) {
+        const gData = await gRes.json();
+        const first = gData?.results?.[0];
+        if (first?.address_components) {
+          return parseGoogleComponents(first.address_components, first.formatted_address || '', latitude, longitude);
+        }
+      }
+    } catch {}
+  }
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3000);
 
-  // 1. Run BigDataCloud (ultra-fast, ~200ms) and Nominatim concurrently
-  const [bdcResult, nomResult] = await Promise.allSettled([
+  const nomHeaders: Record<string, string> = { 'Accept-Language': 'en' };
+  if (Platform.OS !== 'web') {
+    nomHeaders['User-Agent'] = 'StayNest-Owner-App/1.0';
+  }
+
+  // 1. Run Nominatim, Photon, and BigDataCloud concurrently so actual street address is fetched fast
+  const [nomResult, photonResult, bdcResult] = await Promise.allSettled([
+    fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+      { headers: nomHeaders, signal: ctrl.signal }
+    ).then((r) => (r.ok ? r.json() : null)),
+    fetch(
+      `https://photon.komoot.io/reverse?lat=${latitude}&lon=${longitude}&lang=en`,
+      { signal: ctrl.signal }
+    ).then((r) => (r.ok ? r.json() : null)),
     fetch(
       `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
       { signal: ctrl.signal }
     ).then((r) => (r.ok ? r.json() : null)),
-    fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-      {
-        headers: {
-          'Accept-Language': 'en',
-          'User-Agent': 'StayNest-Owner-App/1.0',
-        },
-        signal: ctrl.signal,
-      }
-    ).then((r) => (r.ok ? r.json() : null)),
   ]);
   clearTimeout(timer);
 
-  // Parse Nominatim details if available
+  // Parse Nominatim details if available (richest Indian street/house/pincode)
   if (nomResult.status === 'fulfilled' && nomResult.value) {
     const nom = nomResult.value;
     const addr = nom?.address || {};
@@ -126,7 +175,33 @@ export const reverseGeocodeCoords = async (
     }
   }
 
-  // Supplement with BigDataCloud (fastest for city, district, state)
+  // Parse Photon Komoot before BigDataCloud so actual street/house info takes priority over city-only fallback
+  if (photonResult.status === 'fulfilled' && photonResult.value) {
+    const props = photonResult.value?.features?.[0]?.properties || {};
+    const streetParts = [
+      props.housenumber,
+      props.street || props.name,
+      props.district || props.suburb || props.locality,
+    ].filter(Boolean);
+    if (!result.addressLine && streetParts.length > 0) {
+      result.addressLine = streetParts.join(', ');
+    }
+    if (!result.locality && (props.district || props.suburb || props.locality)) {
+      result.locality = String(props.district || props.suburb || props.locality).trim();
+    }
+    if (!result.cityName && (props.city || props.town || props.village || props.county)) {
+      result.cityName = String(props.city || props.town || props.village || props.county).trim();
+    }
+    if (!result.stateName && props.state) {
+      result.stateName = String(props.state).trim();
+    }
+    const rawPin = String(props.postcode || '').replace(/\D/g, '').slice(0, 6);
+    if (!result.pincode && rawPin.length === 6) {
+      result.pincode = rawPin;
+    }
+  }
+
+  // Supplement any missing city/locality/pincode with BigDataCloud
   if (bdcResult.status === 'fulfilled' && bdcResult.value) {
     const bdc = bdcResult.value;
     if (!result.locality && bdc?.locality) result.locality = String(bdc.locality).trim();
@@ -140,40 +215,6 @@ export const reverseGeocodeCoords = async (
     if (!result.pincode && bdcPin.length === 6) result.pincode = bdcPin;
     const bdcStreet = [bdc?.locality, bdc?.city].filter(Boolean).join(', ');
     if (!result.addressLine && bdcStreet) result.addressLine = bdcStreet;
-  }
-
-  // 3. Tertiary fallback: Photon Komoot
-  if (!result.addressLine || !result.cityName || !result.pincode) {
-    try {
-      const resp = await fetch(
-        `https://photon.komoot.io/reverse?lat=${latitude}&lon=${longitude}&lang=en`
-      );
-      if (resp.ok) {
-        const data = await resp.json();
-        const props = data?.features?.[0]?.properties || {};
-        const streetParts = [
-          props.housenumber,
-          props.street || props.name,
-          props.district || props.suburb || props.locality,
-        ].filter(Boolean);
-        if (!result.addressLine && streetParts.length > 0) {
-          result.addressLine = streetParts.join(', ');
-        }
-        if (!result.locality && (props.district || props.suburb || props.locality)) {
-          result.locality = String(props.district || props.suburb || props.locality).trim();
-        }
-        if (!result.cityName && (props.city || props.town || props.village || props.county)) {
-          result.cityName = String(props.city || props.town || props.village || props.county).trim();
-        }
-        if (!result.stateName && props.state) {
-          result.stateName = String(props.state).trim();
-        }
-        const rawPin = String(props.postcode || '').replace(/\D/g, '').slice(0, 6);
-        if (!result.pincode && rawPin.length === 6) {
-          result.pincode = rawPin;
-        }
-      }
-    } catch {}
   }
 
   if (!result.displayName) {
@@ -192,6 +233,27 @@ export const reverseGeocodeCoords = async (
 export const searchAddressPlaces = async (query: string): Promise<GeocodedLocation[]> => {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
+
+  if (GOOGLE_MAPS_API_KEY) {
+    try {
+      const gRes = await fetch(
+        `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(trimmed)}&components=country:IN&key=${GOOGLE_MAPS_API_KEY}`
+      );
+      if (gRes.ok) {
+        const gData = await gRes.json();
+        if (Array.isArray(gData?.results) && gData.results.length > 0) {
+          return gData.results.slice(0, 6).map((r: any) =>
+            parseGoogleComponents(
+              r.address_components || [],
+              r.formatted_address || '',
+              Number(r.geometry?.location?.lat || 0),
+              Number(r.geometry?.location?.lng || 0)
+            )
+          );
+        }
+      }
+    } catch {}
+  }
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3500);
@@ -349,15 +411,15 @@ export const fetchCurrentPropertyLocation = async (
   try {
     coords = await getPositionWithOptions({
       enableHighAccuracy: true,
-      timeout: 3000,
-      maximumAge: 10000,
+      timeout: 2000,
+      maximumAge: 60000,
     });
   } catch {
     try {
       coords = await getPositionWithOptions({
         enableHighAccuracy: false,
-        timeout: 2000,
-        maximumAge: 30000,
+        timeout: 1200,
+        maximumAge: 120000,
       });
     } catch {
       // Automatic fast fallback to high-accuracy network/IP Geolocation (reliable across iPhone and Android in ~300ms)
