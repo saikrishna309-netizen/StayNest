@@ -92,7 +92,7 @@ export const powerBillService = {
 
   loadPropertyBillFromServer: async (propertyId?: string): Promise<ElectricityBillData> => {
     try {
-      const res = await apiClient<any>(`/owner/utility/electricity?propertyId=${encodeURIComponent(propertyId || 'default')}`);
+      const res = await apiClient<any>(`/owner/power-bills?propertyId=${encodeURIComponent(propertyId || 'default')}`);
       if (res && res.found) {
         const serverBill: ElectricityBillData = {
           consumerNumber: String(res.consumerNumber || ''),
@@ -115,7 +115,7 @@ export const powerBillService = {
   saveBillToServer: async (data: ElectricityBillData, propertyId?: string): Promise<ElectricityBillData> => {
     powerBillService.saveBillData(data, propertyId);
     try {
-      const saved = await apiClient<any>('/owner/utility/electricity/save', {
+      const saved = await apiClient<any>('/owner/power-bills/save', {
         method: 'POST',
         body: JSON.stringify({
           propertyId: propertyId || 'default',

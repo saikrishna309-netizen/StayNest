@@ -344,7 +344,7 @@ public class OwnerPortalSyncController {
     }
 
     // ── OWNER ELECTRICITY / POWER BILL APIs ──
-    @GetMapping("/utility/electricity")
+    @GetMapping("/power-bills")
     public ResponseEntity<Map<String, Object>> getPropertyElectricityBill(
             @AuthenticationPrincipal UserPrincipal currentUser,
             @RequestParam(defaultValue = "default") String propertyId) {
@@ -374,7 +374,7 @@ public class OwnerPortalSyncController {
         return ResponseEntity.ok(out);
     }
 
-    @PostMapping("/utility/electricity/save")
+    @PostMapping("/power-bills/save")
     @Transactional
     public ResponseEntity<Map<String, Object>> savePropertyElectricityBill(
             @AuthenticationPrincipal UserPrincipal currentUser,
