@@ -55,6 +55,7 @@ import { OnboardResidentModal } from '../components/modals/OnboardResidentModal'
 import { RentalAgreementModal } from '../components/modals/RentalAgreementModal';
 import { MonthYearPickerModal, formatMonthLabel } from '../components/modals/MonthYearPickerModal';
 import { PaymentReceiptModal } from '../components/modals/PaymentReceiptModal';
+import { TenantDetailsFlowModal } from '../components/modals/TenantDetailsFlowModal';
 import { generateReceiptNumber } from '../services/receiptService';
 import { PaymentReceiptData } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -2288,585 +2289,58 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           })
         )}
       </ScrollView>
-      {/* Modal: Full-Screen Glassy Resident Details & Actions (Pay, Remind, Edit, Check Out, Delete) */}
-      <Modal
+      {/* Modal: Two-Screen Premium Resident Details & Record Payment Flow */}
+      <TenantDetailsFlowModal
         visible={!!selectedTenantForAction}
-        transparent={false}
-        animationType="slide"
-        onRequestClose={() => setSelectedTenantForAction(null)}
-      >
-        <AmbientOrangeBackground>
-          <SafeAreaView style={{ flex: 1 }}>
-            <KeyboardAvoidingView
-              style={{ flex: 1 }}
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            >
-              {/* Glassy Top Header */}
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  backgroundColor: 'rgba(255,255,255,0.78)',
-                  borderBottomWidth: 1,
-                  borderBottomColor: 'rgba(226,232,240,0.85)',
-                }}
-              >
-                <TouchableOpacity
-                  onPress={() => setSelectedTenantForAction(null)}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 10,
-                    backgroundColor: 'rgba(241,245,249,0.9)',
-                  }}
-                  activeOpacity={0.75}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155' }}>← Back</Text>
-                </TouchableOpacity>
-                <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }}>
-                  <Text style={[styles.modalTitle, { fontSize: 17 }]} numberOfLines={1}>
-                    {selectedTenantForAction?.fullName}
-                  </Text>
-                  <Text style={styles.modalSub} numberOfLines={1}>
-                    Room/Flat {selectedTenantForAction?.roomNumber || '101'} • {selectedTenantForAction?.bedLabel || 'Bed 1'} • {selectedTenantForAction?.propertyName || 'StayNest'}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => setSelectedTenantForAction(null)}
-                  style={{
-                    width: 34,
-                    height: 34,
-                    borderRadius: 17,
-                    backgroundColor: '#f1f5f9',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  activeOpacity={0.75}
-                >
-                  <Text style={{ fontSize: 15, color: '#334155', fontWeight: '800' }}>✕</Text>
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
-                {/* Glassy Tenant Summary Banner */}
-                {(() => {
-                  const summary = selectedTenantForAction
-                    ? getTenantMonthSummary(selectedTenantForAction)
-                    : { totalRent: 8500, paidRent: 0, dueRent: 8500, isPaidFull: false };
-                  return (
-                    <GlassCard borderRadius={20} padding={16} style={{ marginBottom: 14 }}>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Contact Number:</Text>
-                        <Text style={styles.infoVal}>📱 {selectedTenantForAction?.phone}</Text>
-                      </View>
-                      <View style={styles.infoRow}>
-                        <Text style={styles.infoLabel}>Monthly Rent ({selectedMonthOption.shortLabel}):</Text>
-                        <Text style={[styles.infoVal, { color: '#4f46e5', fontWeight: '900' }]}>
-                          ₹{summary.totalRent.toLocaleString('en-IN')}/mo
-                        </Text>
-                      </View>
-                      <View style={[styles.infoRow, { marginBottom: 0 }]}>
-                        <Text style={styles.infoLabel}>Rent Status:</Text>
-                        <Text
-                          style={[
-                            styles.infoVal,
-                            { color: summary.isPaidFull ? '#059669' : '#dc2626', fontWeight: '800' },
-                          ]}
-                        >
-                          {summary.isPaidFull
-                            ? '🟢 Paid in Full'
-                            : `🔴 Payment Due: ₹${summary.dueRent.toLocaleString('en-IN')}`}
-                        </Text>
-                      </View>
-                    </GlassCard>
-                  );
-                })()}
-
-              <TouchableOpacity
-                style={{
-                  backgroundColor: '#ea580c',
-                  borderRadius: 12,
-                  paddingVertical: 11,
-                  alignItems: 'center',
-                  marginBottom: 12,
-                }}
-                onPress={() => {
-                  const target = selectedTenantForAction;
-                  setSelectedTenantForAction(null);
-                  if (target) setInvoiceTenant(target);
-                }}
-                activeOpacity={0.85}
-              >
-                <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '800' }}>
-                  🧾 Open Monthly Rent & Utility Invoice
-                </Text>
-              </TouchableOpacity>
-
-              {/* ACTION SECTION 1: LOCKED RECEIPT WHEN PAID OR RECORD PAYMENT WHEN DUE > 0 */}
-              {(() => {
-                const summary = selectedTenantForAction
-                  ? getTenantMonthSummary(selectedTenantForAction)
-                  : { totalRent: 8500, paidRent: 8500, dueRent: 0, baseRent: 8500, electricityAmt: 0, isPaidFull: true };
-                const { totalRent: tModalTotal, paidRent: tModalPaid, dueRent: tModalDue, baseRent: tModalBase, electricityAmt: tModalElec, isPaidFull: isSettled } = summary;
-
-                const BreakdownCard = (
-                  <View
-                    style={{
-                      backgroundColor: '#f8fafc',
-                      borderRadius: 10,
-                      borderWidth: 1,
-                      borderColor: '#e2e8f0',
-                      padding: 10,
-                      marginBottom: 10,
-                      gap: 4,
-                    }}
-                  >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, color: '#475569' }}>Monthly Rent</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>₹{tModalBase.toLocaleString('en-IN')}</Text>
-                    </View>
-                    {tModalElec > 0 && (
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontSize: 12, color: '#475569' }}>⚡ Electricity Bill</Text>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#ea580c' }}>₹{tModalElec.toLocaleString('en-IN')}</Text>
-                      </View>
-                    )}
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: 12, color: '#475569' }}>Paid So Far</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803d' }}>₹{tModalPaid.toLocaleString('en-IN')}</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#0f172a' }}>Pending Due</Text>
-                      <Text style={{ fontSize: 12, fontWeight: '900', color: isSettled ? '#15803d' : '#dc2626' }}>
-                        {isSettled ? '₹0 (Payment Received)' : `₹${tModalDue.toLocaleString('en-IN')}`}
-                      </Text>
-                    </View>
-                  </View>
-                );
-
-                if (isSettled) {
-                  return (
-                    <View
-                      style={[
-                        styles.actionSectionBox,
-                        { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0', borderWidth: 1 },
-                      ]}
-                    >
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Text style={[styles.actionSectionTitle, { color: '#065f46' }]}>
-                          ✓ Payment Received
-                        </Text>
-                        <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 }}>
-                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#15803d' }}>FULLY PAID</Text>
-                        </View>
-                      </View>
-                      {BreakdownCard}
-                      <TouchableOpacity
-                        style={[styles.recordPayBtn, { backgroundColor: '#059669' }]}
-                        onPress={() => {
-                          const target = selectedTenantForAction;
-                          setSelectedTenantForAction(null);
-                          if (target) setInvoiceTenant(target);
-                        }}
-                      >
-                        <Text style={styles.recordPayBtnText}>🧾 View / Share Receipt</Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                }
-
-                return (
-                  <View style={styles.actionSectionBox}>
-                    <Text style={styles.actionSectionTitle}>💰 Record Rent Payment</Text>
-                    <Text style={styles.actionSectionSub}>Total ₹{tModalTotal.toLocaleString('en-IN')} • Paid ₹{tModalPaid.toLocaleString('en-IN')} • Pending ₹{tModalDue.toLocaleString('en-IN')}</Text>
-                    {BreakdownCard}
-
-                    <Text style={styles.label}>Amount Received (₹)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={manualPayAmount}
-                      onChangeText={setManualPayAmount}
-                      keyboardType="numeric"
-                      placeholder="8500"
-                    />
-
-                    <Text style={styles.label}>Payment Mode</Text>
-                    <View style={styles.payModeRow}>
-                      {(['UPI', 'CASH', 'BANK_TRANSFER'] as const).map((mode) => (
-                        <TouchableOpacity
-                          key={mode}
-                          style={[
-                            styles.payModeBtn,
-                            manualPayMode === mode && styles.payModeBtnActive,
-                          ]}
-                          onPress={() => setManualPayMode(mode)}
-                        >
-                          <Text
-                            style={[
-                              styles.payModeText,
-                              manualPayMode === mode && styles.payModeTextActive,
-                            ]}
-                          >
-                            {mode.replace('_', ' ')}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-
-                    <TouchableOpacity
-                      style={[styles.recordPayBtn, recordingPayment && { opacity: 0.7 }]}
-                      onPress={handleRecordManualPayment}
-                      disabled={recordingPayment}
-                    >
-                      {recordingPayment ? (
-                        <ActivityIndicator color="#ffffff" size="small" />
-                      ) : (
-                        <Text style={styles.recordPayBtnText}>
-                          ✓ Confirm Payment (₹{Number(manualPayAmount || 0).toLocaleString('en-IN')})
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                );
-              })()}
-
-              {/* ACTION SECTION 2: SEND RENT REMINDER */}
-              <View style={styles.actionSectionBox}>
-                <Text style={styles.actionSectionTitle}>🔔 Send Payment Reminder</Text>
-                <Text style={styles.actionSectionSub}>Send WhatsApp or SMS rent reminder</Text>
-
-                <TouchableOpacity
-                  style={styles.sendReminderBtn}
-                  onPress={() => selectedTenantForAction && handleSendReminder(selectedTenantForAction)}
-                >
-                  <Text style={styles.sendReminderBtnText}>
-                    📩 Send Rent Reminder (WhatsApp / SMS)
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* ACTION SECTION 2B: DIGITAL RENTAL AGREEMENT */}
-              <View style={styles.actionSectionBox}>
-                <Text style={styles.actionSectionTitle}>📄 Digital Rental Agreement</Text>
-                <Text style={styles.actionSectionSub}>11-month agreement preview, WhatsApp sharing & PDF</Text>
-
-                <TouchableOpacity
-                  style={[styles.sendReminderBtn, { backgroundColor: '#0284c7' }]}
-                  onPress={() => {
-                    setSelectedTenantForAgreement(selectedTenantForAction);
-                    setShowRentalAgreementModal(true);
-                  }}
-                >
-                  <Text style={styles.sendReminderBtnText}>
-                    📄 View & Share Rental Agreement
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* ACTION SECTION 3: SHIFT / TRANSFER ROOM & BED */}
-              {selectedTenantForAction?.active !== false && selectedTenantForAction?.stayStatus !== 'TERMINATED' && (
-                <View style={styles.actionSectionBox}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={styles.actionSectionTitle}>🔄 Shift Room & Bed</Text>
-                    <TouchableOpacity onPress={() => setIsShiftingBed(!isShiftingBed)}>
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#4f46e5' }}>
-                        {isShiftingBed ? '✕ Cancel' : 'Shift Bed →'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {isShiftingBed ? (
-                    <View style={{ marginTop: 10 }}>
-                      <Text style={styles.actionSectionSub}>
-                        Shift resident to another vacant bed. Their current bed will become available immediately.
-                      </Text>
-
-                      <Text style={styles.label}>SELECT VACANT BED</Text>
-                      {availableBeds.filter((b) => b.bed.id !== selectedTenantForAction?.bedId).length === 0 ? (
-                        <Text style={{ fontSize: 12, color: '#dc2626', marginVertical: 6 }}>
-                          No vacant beds available in the PG property.
-                        </Text>
-                      ) : (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row', marginBottom: 12 }}>
-                          {availableBeds
-                            .filter((b) => b.bed.id !== selectedTenantForAction?.bedId)
-                            .map((b) => (
-                              <TouchableOpacity
-                                key={b.bed.id}
-                                style={[
-                                  styles.shiftBedChip,
-                                  shiftSelectedBedId === b.bed.id && styles.shiftBedChipActive,
-                                ]}
-                                onPress={() => {
-                                  setShiftSelectedBedId(b.bed.id);
-                                  if (b.rentPaise) {
-                                    setShiftNewRent(String(b.rentPaise / 100));
-                                  }
-                                }}
-                              >
-                                <Text
-                                  style={[
-                                    styles.shiftBedChipText,
-                                    shiftSelectedBedId === b.bed.id && styles.shiftBedChipTextActive,
-                                  ]}
-                                >
-                                  Room {b.roomNumber} • {b.bed.bedLabel}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                      )}
-
-                      <Text style={styles.label}>MONTHLY RENT FOR NEW BED (₹)</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={shiftNewRent}
-                        onChangeText={setShiftNewRent}
-                        keyboardType="numeric"
-                        placeholder="8500"
-                      />
-
-                      <TouchableOpacity
-                        style={[styles.saveEditBtn, (!shiftSelectedBedId || shiftingBed) && { opacity: 0.5 }]}
-                        onPress={handleConfirmShift}
-                        disabled={!shiftSelectedBedId || shiftingBed}
-                      >
-                        <Text style={styles.saveEditBtnText}>
-                          {shiftingBed ? 'Shifting Bed...' : '✓ Confirm Bed Shift & Update Rent'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : (
-                    <Text style={styles.actionSectionSub}>
-                      Transfer this resident to another room or bed and adjust their monthly rent.
-                    </Text>
-                  )}
-                </View>
-              )}
-
-              {/* ACTION SECTION 4: EDIT RESIDENT DETAILS & RENT */}
-              <View style={styles.actionSectionBox}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={styles.actionSectionTitle}>✏️ Resident Profile & Rent</Text>
-                  <TouchableOpacity onPress={() => setIsEditingTenant(!isEditingTenant)}>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#4f46e5' }}>
-                      {isEditingTenant ? '✕ Cancel Edit' : 'Edit Details'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {isEditingTenant ? (
-                  <View style={{ marginTop: 10 }}>
-                    <Text style={styles.label}>Full Name</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editTenantName}
-                      onChangeText={setEditTenantName}
-                      placeholder="e.g. Rahul Sharma"
-                    />
-
-                    <Text style={styles.label}>Mobile Phone</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editTenantPhone}
-                      onChangeText={setEditTenantPhone}
-                      keyboardType="phone-pad"
-                      placeholder="9876543210"
-                    />
-
-                    <Text style={styles.label}>Monthly Rent (₹)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editMonthlyRent}
-                      onChangeText={setEditMonthlyRent}
-                      keyboardType="numeric"
-                      placeholder="8500"
-                    />
-
-                    <Text style={styles.label}>Emergency Contact</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={editEmergencyContact}
-                      onChangeText={setEditEmergencyContact}
-                      keyboardType="phone-pad"
-                      placeholder="9876500000"
-                    />
-
-                    {/* ID Proof Type Dropdown Selector */}
-                    <View style={{ marginBottom: 12 }}>
-                      <Text style={styles.label}>GOVERNMENT ID PROOF TYPE</Text>
-                      <TouchableOpacity
-                        style={styles.idDropdownTrigger}
-                        onPress={() => setShowEditIdDropdown((prev) => !prev)}
-                        activeOpacity={0.8}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text style={{ fontSize: 16 }}>{editIdProofType === 'AADHAAR' ? '🪪' : '💳'}</Text>
-                          <Text style={styles.idDropdownTriggerText}>
-                            {editIdProofType === 'AADHAAR' ? 'Aadhaar Card (12-Digit UIDAI)' : 'PAN Card (10-Char Income Tax ID)'}
-                          </Text>
-                        </View>
-                        <Text style={styles.idDropdownArrow}>{showEditIdDropdown ? '▴' : '▾'}</Text>
-                      </TouchableOpacity>
-
-                      {showEditIdDropdown && (
-                        <View style={styles.idDropdownMenu}>
-                          <TouchableOpacity
-                            style={[
-                              styles.idDropdownItem,
-                              editIdProofType === 'AADHAAR' && styles.idDropdownItemActive,
-                            ]}
-                            onPress={() => {
-                              setEditIdProofType('AADHAAR');
-                              setEditIdProofNumber('');
-                              setShowEditIdDropdown(false);
-                            }}
-                          >
-                            <Text style={{ fontSize: 16 }}>🪪</Text>
-                            <View style={{ flex: 1, marginLeft: 8 }}>
-                              <Text style={[styles.idDropdownItemTitle, editIdProofType === 'AADHAAR' && styles.idDropdownItemTitleActive]}>
-                                Aadhaar Card (Default)
-                              </Text>
-                              <Text style={styles.idDropdownItemSub}>12-digit UIDAI Government ID</Text>
-                            </View>
-                            {editIdProofType === 'AADHAAR' && <Text style={{ color: '#ea580c', fontWeight: '900' }}>✓</Text>}
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={[
-                              styles.idDropdownItem,
-                              editIdProofType === 'PAN' && styles.idDropdownItemActive,
-                            ]}
-                            onPress={() => {
-                              setEditIdProofType('PAN');
-                              setEditIdProofNumber('');
-                              setShowEditIdDropdown(false);
-                            }}
-                          >
-                            <Text style={{ fontSize: 16 }}>💳</Text>
-                            <View style={{ flex: 1, marginLeft: 8 }}>
-                              <Text style={[styles.idDropdownItemTitle, editIdProofType === 'PAN' && styles.idDropdownItemTitleActive]}>
-                                PAN Card
-                              </Text>
-                              <Text style={styles.idDropdownItemSub}>10-character Income Tax ID</Text>
-                            </View>
-                            {editIdProofType === 'PAN' && <Text style={{ color: '#ea580c', fontWeight: '900' }}>✓</Text>}
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                    </View>
-
-                    <View style={{ marginBottom: 12 }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                        <Text style={styles.label}>
-                          {editIdProofType === 'AADHAAR' ? 'Aadhaar Number (12 Digits)' : 'PAN Card Number (10 Chars)'}
-                        </Text>
-                        {(() => {
-                          const clean = editIdProofNumber.replace(/\s+/g, '');
-                          if (!clean) return null;
-                          if (editIdProofType === 'AADHAAR') {
-                            const v = validateVerhoeffAadhaar(clean);
-                            return (
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: v.isValid ? '#16a34a' : '#ea580c' }}>
-                                {v.isValid ? '✓ Valid Aadhaar' : `⚠️ ${v.message}`}
-                              </Text>
-                            );
-                          } else {
-                            const isValid = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(clean);
-                            return (
-                              <Text style={{ fontSize: 11, fontWeight: '800', color: isValid ? '#16a34a' : '#ea580c' }}>
-                                {isValid ? '✓ Valid PAN' : (clean.length < 10 ? `⚠️ ${10 - clean.length} chars needed` : '⚠️ Invalid PAN')}
-                              </Text>
-                            );
-                          }
-                        })()}
-                      </View>
-                      <TextInput
-                        style={[
-                          styles.input,
-                          (() => {
-                            const clean = editIdProofNumber.replace(/\s+/g, '');
-                            if (!clean) return null;
-                            if (editIdProofType === 'AADHAAR') {
-                              return validateVerhoeffAadhaar(clean).isValid
-                                ? { borderColor: '#16a34a', borderWidth: 1.5 }
-                                : { borderColor: '#ea580c', borderWidth: 1.5 };
-                            } else {
-                              return /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(clean)
-                                ? { borderColor: '#16a34a', borderWidth: 1.5 }
-                                : { borderColor: '#ea580c', borderWidth: 1.5 };
-                            }
-                          })(),
-                        ]}
-                        value={editIdProofNumber}
-                        onChangeText={(val) => {
-                          if (editIdProofType === 'AADHAAR') {
-                            const digits = val.replace(/\D/g, '').slice(0, 12);
-                            const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-                            setEditIdProofNumber(formatted);
-                          } else {
-                            const pan = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
-                            setEditIdProofNumber(pan);
-                          }
-                        }}
-                        placeholder={editIdProofType === 'AADHAAR' ? 'e.g. 5489 1234 5678' : 'e.g. ABCDE1234F'}
-                        keyboardType={editIdProofType === 'AADHAAR' ? 'number-pad' : 'default'}
-                        maxLength={editIdProofType === 'AADHAAR' ? 14 : 10}
-                        autoCapitalize={editIdProofType === 'PAN' ? 'characters' : 'none'}
-                      />
-                    </View>
-
-                    <TouchableOpacity
-                      style={[styles.saveEditBtn, savingTenantEdit && { opacity: 0.6 }]}
-                      onPress={handleSaveTenantEdit}
-                      disabled={savingTenantEdit}
-                    >
-                      <Text style={styles.saveEditBtnText}>
-                        {savingTenantEdit ? 'Saving...' : '💾 Save Resident Changes'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <Text style={styles.actionSectionSub}>
-                    Tap 'Edit Details' above to update resident's name, phone, monthly rent or emergency contact.
-                  </Text>
-                )}
-              </View>
-
-              {/* ACTION SECTION 5: CHECK OUT OR DELETE RESIDENT */}
-              <View style={{ marginTop: 12, gap: 10 }}>
-                {selectedTenantForAction?.active !== false && selectedTenantForAction?.stayStatus !== 'TERMINATED' && (
-                  <TouchableOpacity
-                    style={styles.checkoutBtnPrimary}
-                    onPress={() => selectedTenantForAction && handleCheckout(selectedTenantForAction)}
-                  >
-                    <Text style={styles.checkoutBtnPrimaryText}>🚪 Exit / Check Out from PG</Text>
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={styles.deleteBtnOutline}
-                  onPress={() => selectedTenantForAction && handleDeleteTenant(selectedTenantForAction)}
-                  disabled={deletingTenant}
-                >
-                  <Text style={styles.deleteBtnOutlineText}>
-                    {deletingTenant ? 'Deleting...' : '🗑️ Delete Resident Record'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              </ScrollView>
-            </KeyboardAvoidingView>
-          </SafeAreaView>
-        </AmbientOrangeBackground>
-      </Modal>
+        tenant={selectedTenantForAction}
+        monthLabel={selectedMonthOption.shortLabel}
+        summary={
+          selectedTenantForAction
+            ? getTenantMonthSummary(selectedTenantForAction)
+            : { totalRent: 8500, paidRent: 0, dueRent: 8500, isPaidFull: false }
+        }
+        onClose={() => setSelectedTenantForAction(null)}
+        onWhatsApp={(t) => void handleDirectWhatsAppReminder(t)}
+        onSendReminder={(t) => void handleSendReminder(t)}
+        onOpenInvoice={(t) => {
+          setSelectedTenantForAction(null);
+          setInvoiceTenant(t);
+        }}
+        onOpenAgreement={(t) => {
+          setSelectedTenantForAgreement(t);
+          setShowRentalAgreementModal(true);
+        }}
+        onCheckout={(t) => handleCheckout(t)}
+        onDelete={(t) => handleDeleteTenant(t)}
+        deletingTenant={deletingTenant}
+        manualPayAmount={manualPayAmount}
+        setManualPayAmount={setManualPayAmount}
+        manualPayMode={manualPayMode}
+        setManualPayMode={setManualPayMode}
+        recordingPayment={recordingPayment}
+        onRecordPayment={handleRecordManualPayment}
+        availableBeds={availableBeds}
+        shiftSelectedBedId={shiftSelectedBedId}
+        setShiftSelectedBedId={setShiftSelectedBedId}
+        shiftNewRent={shiftNewRent}
+        setShiftNewRent={setShiftNewRent}
+        shiftingBed={shiftingBed}
+        onConfirmShift={handleConfirmShift}
+        editTenantName={editTenantName}
+        setEditTenantName={setEditTenantName}
+        editTenantPhone={editTenantPhone}
+        setEditTenantPhone={setEditTenantPhone}
+        editMonthlyRent={editMonthlyRent}
+        setEditMonthlyRent={setEditMonthlyRent}
+        editEmergencyContact={editEmergencyContact}
+        setEditEmergencyContact={setEditEmergencyContact}
+        editIdProofType={editIdProofType}
+        setEditIdProofType={setEditIdProofType}
+        editIdProofNumber={editIdProofNumber}
+        setEditIdProofNumber={setEditIdProofNumber}
+        savingEdit={savingTenantEdit}
+        onSaveEdit={handleSaveTenantEdit}
+      />
 
       {/* ─── MODAL 2: MONTH & YEAR PICKER (Past, Current & Future Years) ─── */}
       <MonthYearPickerModal
