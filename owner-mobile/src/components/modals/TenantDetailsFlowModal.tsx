@@ -96,7 +96,7 @@ const BuildingIcon = ({ size = 18, color = '#FF6B00' }: { size?: number; color?:
   </Svg>
 );
 
-const PhoneIcon = ({ size = 16, color = '#FF6B00' }: { size?: number; color?: string }) => (
+const PhoneIcon = ({ size = 16, color = '#111827' }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
       d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92Z"
@@ -169,6 +169,36 @@ const UploadSvgIcon = ({ size = 18, color = '#FF6B00' }: { size?: number; color?
   </Svg>
 );
 
+const ReceiptDocIcon = ({ size = 16, color = '#DC2626' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M6 2h9l5 5v15l-3-2-3 2-3-2-3 2-2-2V2Z" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />
+    <Path d="M9 10h6M9 14h4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+  </Svg>
+);
+
+const CheckCircleIcon = ({ size = 16, color = '#16A34A' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={2} />
+    <Path d="m8.5 12.5 2.5 2.5 4.5-5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+const CardIcon = ({ size = 16, color = '#2563EB' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={2} y={5} width={20} height={14} rx={2.5} stroke={color} strokeWidth={1.8} />
+    <Path d="M2 10h20" stroke={color} strokeWidth={1.8} />
+  </Svg>
+);
+
+const ShareNodesIcon = ({ size = 14, color = '#EA580C' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={18} cy={5} r={3} stroke={color} strokeWidth={2} />
+    <Circle cx={6} cy={12} r={3} stroke={color} strokeWidth={2} />
+    <Circle cx={18} cy={19} r={3} stroke={color} strokeWidth={2} />
+    <Path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" stroke={color} strokeWidth={2} />
+  </Svg>
+);
+
 const getInitials = (name?: string) => {
   const parts = (name || 'TN').trim().split(/\s+/);
   if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
@@ -222,7 +252,9 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   onSaveEdit,
 }) => {
   const [screen, setScreen] = useState<'PROFILE' | 'RECORD_PAYMENT'>('PROFILE');
-  const [activeTab, setActiveTab] = useState<'Overview' | 'Payments' | 'Agreement' | 'History'>('Overview');
+  const [activeTab, setActiveTab] = useState<'Overview' | 'Payments' | 'About' | 'Activity' | 'Agreement'>('Overview');
+  const [paymentSubTab, setPaymentSubTab] = useState<'DUES' | 'COLLECTED' | 'DEPOSIT'>('COLLECTED');
+  const [activityFilter, setActivityFilter] = useState<'ALL' | 'PAYMENTS' | 'STAY'>('ALL');
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [showEditPanel, setShowEditPanel] = useState(false);
   const [collectionMode, setCollectionMode] = useState<CollectionModeOption>('GPAY');
@@ -254,7 +286,6 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
         } catch {}
       }
 
-      // Also include local monthly bill payments for this tenant
       try {
         const bills = await getAllMonthlyBills();
         bills
@@ -266,7 +297,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                 id: `bill-${b.billingMonth}-${b.tenancyId}`,
                 amountRupees: b.paidAmount,
                 paymentDate: (b.updatedAt || new Date().toISOString()).slice(0, 10),
-                paymentMethod: 'RECORDED',
+                paymentMethod: 'UPI',
                 notes: `Rent & Utility (${b.billingMonth})`,
                 billingMonth: b.billingMonth,
               });
@@ -285,6 +316,8 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
     if (visible && tenant) {
       setScreen('PROFILE');
       setActiveTab('Overview');
+      setPaymentSubTab(summary.dueRent > 0 ? 'DUES' : 'COLLECTED');
+      setActivityFilter('ALL');
       setShowShiftModal(false);
       setShowEditPanel(false);
       setShowBreakup(false);
@@ -305,6 +338,11 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   const depositExpected = Math.round(((tenant as any).expectedDepositPaise ?? tenant.securityDepositPaise ?? 0) / 100);
   const depositHeld = Math.round(((tenant as any).depositPaidPaise ?? tenant.securityDepositPaise ?? 0) / 100);
   const depositPending = Math.round(((tenant as any).depositDuePaise ?? Math.max(0, depositExpected - depositHeld)) / 100);
+
+  const totalCollectedAll =
+    paymentHistory.length > 0
+      ? paymentHistory.reduce((acc, r) => acc + r.amountRupees, 0)
+      : summary.paidRent;
 
   const openDirectWhatsAppChat = () => {
     const clean91Phone = normalizeIndianPhone(tenant.phone);
@@ -332,6 +370,38 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   const receivingNum = Number(manualPayAmount.replace(/\D/g, '') || 0);
   const paymentStatusLabel =
     summary.dueRent <= 0 || receivingNum >= summary.dueRent ? 'Fully paid' : 'Partially paid';
+
+  // Build Timeline events for Activity Tab
+  const timelineEvents = [
+    ...paymentHistory.map((p) => ({
+      id: `pay-${p.id}`,
+      type: 'PAYMENTS' as const,
+      title: 'Payment recorded',
+      subtitle: `₹${p.amountRupees.toLocaleString('en-IN')} collected via ${p.paymentMethod}`,
+      date: p.paymentDate,
+      tone: 'GREEN' as const,
+    })),
+    ...(summary.dueRent > 0
+      ? [
+          {
+            id: 'due-cur',
+            type: 'PAYMENTS' as const,
+            title: 'Due added',
+            subtitle: `Rent (${monthLabel}) — ₹${summary.dueRent.toLocaleString('en-IN')} pending`,
+            date: formatTodayShort(),
+            tone: 'GREEN' as const,
+          },
+        ]
+      : []),
+    {
+      id: 'joined',
+      type: 'STAY' as const,
+      title: 'Tenant joined',
+      subtitle: `${tenant.fullName} moved into ${unitLabel}`,
+      date: tenant.checkIn || formatTodayShort(),
+      tone: 'PEACH' as const,
+    },
+  ].filter((ev) => activityFilter === 'ALL' || ev.type === activityFilter);
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
@@ -420,7 +490,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
               {/* 4. Quick Communication Row (Crisp Vector Call & WhatsApp Icons) */}
               <View style={styles.commRow}>
                 <TouchableOpacity style={styles.callBtn} onPress={openPhoneDialer} activeOpacity={0.8}>
-                  <PhoneIcon size={16} color="#FF6B00" />
+                  <PhoneIcon size={16} color="#111827" />
                   <Text style={styles.callBtnText}>Call</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.whatsappBtn} onPress={openDirectWhatsAppChat} activeOpacity={0.85}>
@@ -429,9 +499,14 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {/* 5. Horizontal Navigation Tabs */}
-              <View style={styles.tabBar}>
-                {(['Overview', 'Payments', 'Agreement', 'History'] as const).map((tab) => {
+              {/* 5. Horizontal Navigation Tabs (About right after Payments!) */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.tabBarScroll}
+                contentContainerStyle={styles.tabBar}
+              >
+                {(['Overview', 'Payments', 'About', 'Activity', 'Agreement'] as const).map((tab) => {
                   const isSel = activeTab === tab;
                   return (
                     <TouchableOpacity
@@ -445,12 +520,12 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                     </TouchableOpacity>
                   );
                 })}
-              </View>
+              </ScrollView>
 
-              {/* TAB CONTENT */}
+              {/* ══════════════════ TAB 1: OVERVIEW ══════════════════ */}
               {activeTab === 'Overview' && (
                 <>
-                  {/* 6. Digital Rental Agreement Card */}
+                  {/* Digital Rental Agreement Card */}
                   <View style={styles.peachAgreementCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                       <CalendarSvgIcon size={17} color="#111827" />
@@ -476,7 +551,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                     </View>
                   </View>
 
-                  {/* 7. Monthly Rent & Payment Card */}
+                  {/* Monthly Rent & Payment Card (Hides Record Payment when ₹0 due!) */}
                   <View style={styles.rentCard}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                       <Text style={styles.rentCardHeader}>Monthly Rent ({monthLabel})</Text>
@@ -503,114 +578,74 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                       {elecAmt > 0 ? ` (incl. Elec ₹${elecAmt.toLocaleString('en-IN')})` : ''}
                     </Text>
 
-                    <View style={styles.twoColBtns}>
-                      <TouchableOpacity
-                        style={styles.outlineOrangeBtn}
-                        onPress={() => {
-                          setManualPayAmount(String(summary.dueRent > 0 ? summary.dueRent : summary.totalRent));
-                          setScreen('RECORD_PAYMENT');
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.solidOrangeBtn}
-                        onPress={() => onSendReminder(tenant)}
-                        activeOpacity={0.85}
-                      >
-                        <SendPlaneIcon size={14} color="#FFFFFF" />
-                        <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* 8. Resident Profile & Rent RIGHT AFTER Payments */}
-                  <Text style={styles.sectionHeading}>Manage tenant</Text>
-
-                  <View style={styles.manageCard}>
-                    <TouchableOpacity
-                      style={styles.manageRow}
-                      onPress={() => setShowEditPanel((prev) => !prev)}
-                      activeOpacity={0.75}
-                    >
-                      <View style={styles.manageIconBox}>
-                        <UserProfileSvgIcon size={18} color="#374151" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.manageTitle}>Resident Profile &amp; Rent</Text>
-                        <Text style={styles.manageSub}>Edit name, phone, monthly rent or emergency contact</Text>
-                      </View>
-                      <Text style={styles.chevron}>›</Text>
-                    </TouchableOpacity>
-
-                    {showEditPanel && (
-                      <View style={styles.expandPanel}>
-                        <Text style={styles.fieldLabel}>FULL NAME</Text>
-                        <TextInput style={styles.textInput} value={editTenantName} onChangeText={setEditTenantName} />
-                        <Text style={styles.fieldLabel}>MOBILE PHONE</Text>
-                        <TextInput style={styles.textInput} value={editTenantPhone} onChangeText={setEditTenantPhone} keyboardType="phone-pad" />
-                        <Text style={styles.fieldLabel}>MONTHLY RENT (₹)</Text>
-                        <TextInput style={styles.textInput} value={editMonthlyRent} onChangeText={setEditMonthlyRent} keyboardType="numeric" />
-                        <Text style={styles.fieldLabel}>EMERGENCY CONTACT</Text>
-                        <TextInput style={styles.textInput} value={editEmergencyContact} onChangeText={setEditEmergencyContact} keyboardType="phone-pad" />
-
-                        <Text style={styles.fieldLabel}>{editIdProofType === 'AADHAAR' ? 'AADHAAR (12 DIGITS)' : 'PAN (10 CHARS)'}</Text>
-                        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
-                          {(['AADHAAR', 'PAN'] as const).map((t) => (
-                            <TouchableOpacity
-                              key={t}
-                              onPress={() => setEditIdProofType(t)}
-                              style={[styles.bedChip, editIdProofType === t && styles.bedChipActive]}
-                            >
-                              <Text style={[styles.bedChipText, editIdProofType === t && { color: '#FF6B00' }]}>{t}</Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                        <TextInput
-                          style={styles.textInput}
-                          value={editIdProofNumber}
-                          onChangeText={(v) =>
-                            setEditIdProofNumber(
-                              editIdProofType === 'AADHAAR'
-                                ? v.replace(/\D/g, '').slice(0, 12)
-                                : v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)
-                            )
-                          }
-                        />
-                        {editIdProofType === 'AADHAAR' && editIdProofNumber.length > 0 && (
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: validateVerhoeffAadhaar(editIdProofNumber).isValid ? '#16A34A' : '#DC2626', marginBottom: 6 }}>
-                            {validateVerhoeffAadhaar(editIdProofNumber).isValid ? '✓ Valid Aadhaar' : validateVerhoeffAadhaar(editIdProofNumber).message}
-                          </Text>
-                        )}
+                    {summary.dueRent > 0 ? (
+                      <View style={styles.twoColBtns}>
                         <TouchableOpacity
-                          style={[styles.solidOrangeBtn, { marginTop: 8 }, savingEdit && { opacity: 0.6 }]}
-                          disabled={savingEdit}
-                          onPress={onSaveEdit}
+                          style={styles.outlineOrangeBtn}
+                          onPress={() => {
+                            setManualPayAmount(String(summary.dueRent));
+                            setScreen('RECORD_PAYMENT');
+                          }}
+                          activeOpacity={0.8}
                         >
-                          <Text style={styles.solidOrangeBtnText}>{savingEdit ? 'Saving...' : 'Save Profile Changes'}</Text>
+                          <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.solidOrangeBtn}
+                          onPress={() => onSendReminder(tenant)}
+                          activeOpacity={0.85}
+                        >
+                          <SendPlaneIcon size={14} color="#FFFFFF" />
+                          <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
                         </TouchableOpacity>
                       </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.solidOrangeBtn, { backgroundColor: '#16A34A', flex: 0 }]}
+                        onPress={() => onOpenInvoice(tenant)}
+                        activeOpacity={0.85}
+                      >
+                        <CheckCircleIcon size={16} color="#FFFFFF" />
+                        <Text style={styles.solidOrangeBtnText}>Payment Received • View Receipt</Text>
+                      </TouchableOpacity>
                     )}
                   </View>
 
-                  {isActive && (
-                    <View style={styles.manageCard}>
-                      <TouchableOpacity
-                        style={styles.manageRow}
-                        onPress={() => setShowShiftModal(true)}
-                        activeOpacity={0.75}
-                      >
-                        <View style={styles.manageIconBox}>
-                          <SwapSvgIcon size={18} color="#374151" />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.manageTitle}>Shift Room &amp; Bed</Text>
-                          <Text style={styles.manageSub}>Transfer resident to another room/bed &amp; adjust rent</Text>
-                        </View>
-                        <Text style={styles.chevron}>›</Text>
-                      </TouchableOpacity>
+                  {/* Premium Manage Tenant Cards (same clean card aesthetic as Payments) */}
+                  <Text style={styles.sectionHeading}>Manage tenant</Text>
+
+                  <TouchableOpacity
+                    style={styles.premiumListCard}
+                    onPress={() => setActiveTab('About')}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.kpiIconBadge, { backgroundColor: '#FFF4ED' }]}>
+                      <UserProfileSvgIcon size={18} color="#FF6B00" />
                     </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.manageTitle}>Resident Profile &amp; Rent</Text>
+                      <Text style={styles.manageSub}>
+                        ₹{baseRent.toLocaleString('en-IN')}/mo • {tenant.aadhaarVerified ? 'KYC Verified' : 'KYC Pending'}
+                      </Text>
+                    </View>
+                    <Text style={styles.chevron}>›</Text>
+                  </TouchableOpacity>
+
+                  {isActive && (
+                    <TouchableOpacity
+                      style={styles.premiumListCard}
+                      onPress={() => setShowShiftModal(true)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.kpiIconBadge, { backgroundColor: '#EFF6FF' }]}>
+                        <SwapSvgIcon size={18} color="#2563EB" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.manageTitle}>Shift Room &amp; Bed</Text>
+                        <Text style={styles.manageSub}>Transfer resident to another room/bed &amp; adjust rent</Text>
+                      </View>
+                      <Text style={styles.chevron}>›</Text>
+                    </TouchableOpacity>
                   )}
 
                   <TouchableOpacity
@@ -625,130 +660,338 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                 </>
               )}
 
+              {/* ══════════════════ TAB 2: PAYMENTS (3 KPI CARDS + RECENT COLLECTIONS) ══════════════════ */}
               {activeTab === 'Payments' && (
                 <>
-                  {/* Line-wise Dues, Collected & Deposit Card */}
-                  <View style={styles.rentCard}>
-                    <Text style={styles.rentCardHeader}>Payment &amp; Deposit Summary ({monthLabel})</Text>
-                    <View style={{ marginTop: 12, gap: 9 }}>
-                      <View style={styles.breakupRow}>
-                        <Text style={styles.breakupLabel}>Monthly Rent</Text>
-                        <Text style={styles.breakupVal}>₹{baseRent.toLocaleString('en-IN')}</Text>
-                      </View>
-                      {elecAmt > 0 && (
-                        <View style={styles.breakupRow}>
-                          <Text style={styles.breakupLabel}>Electricity Bill</Text>
-                          <Text style={styles.breakupVal}>₹{elecAmt.toLocaleString('en-IN')}</Text>
-                        </View>
-                      )}
-                      <View style={styles.breakupRow}>
-                        <Text style={styles.breakupLabel}>Total Due (Payable)</Text>
-                        <Text style={styles.breakupVal}>₹{summary.totalRent.toLocaleString('en-IN')}</Text>
-                      </View>
-                      <View style={styles.breakupRow}>
-                        <Text style={styles.breakupLabel}>Total Collected from Tenant</Text>
-                        <Text style={[styles.breakupVal, { color: '#16A34A', fontWeight: '800' }]}>
-                          ₹{summary.paidRent.toLocaleString('en-IN')}
-                        </Text>
-                      </View>
-                      <View style={styles.breakupRow}>
-                        <Text style={styles.breakupLabel}>Security Deposit Paid</Text>
-                        <Text style={styles.breakupVal}>₹{depositHeld.toLocaleString('en-IN')}</Text>
-                      </View>
-                      {depositPending > 0 && (
-                        <View style={styles.breakupRow}>
-                          <Text style={[styles.breakupLabel, { color: '#DC2626' }]}>Security Deposit Pending</Text>
-                          <Text style={[styles.breakupVal, { color: '#DC2626' }]}>₹{depositPending.toLocaleString('en-IN')}</Text>
-                        </View>
-                      )}
-                      <View style={[styles.breakupRow, { borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 8 }]}>
-                        <Text style={[styles.breakupLabel, { fontWeight: '800', color: '#111827' }]}>Net Pending Due</Text>
-                        <Text style={[styles.breakupVal, { fontWeight: '900', color: summary.isPaidFull ? '#16A34A' : '#DC2626' }]}>
-                          {summary.isPaidFull ? '₹0 (Payment Received)' : `₹${summary.dueRent.toLocaleString('en-IN')}`}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={[styles.twoColBtns, { marginTop: 16 }]}>
-                      <TouchableOpacity
-                        style={styles.outlineOrangeBtn}
-                        onPress={() => {
-                          setManualPayAmount(String(summary.dueRent > 0 ? summary.dueRent : summary.totalRent));
-                          setScreen('RECORD_PAYMENT');
-                        }}
-                      >
-                        <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.solidOrangeBtn} onPress={() => onOpenInvoice(tenant)}>
-                        <Text style={styles.solidOrangeBtnText}>View Receipt</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* Resident Profile & Rent directly accessible in Payments tab too */}
-                  <View style={styles.manageCard}>
+                  {/* 3 Interactive Summary KPI Cards */}
+                  <View style={styles.kpiRow}>
                     <TouchableOpacity
-                      style={styles.manageRow}
-                      onPress={() => {
-                        setActiveTab('Overview');
-                        setShowEditPanel(true);
-                      }}
-                      activeOpacity={0.75}
+                      style={[
+                        styles.kpiCard,
+                        paymentSubTab === 'DUES' && { borderColor: '#DC2626', borderWidth: 1.5 },
+                      ]}
+                      onPress={() => setPaymentSubTab('DUES')}
+                      activeOpacity={0.85}
                     >
-                      <View style={styles.manageIconBox}>
-                        <UserProfileSvgIcon size={18} color="#374151" />
+                      <View style={[styles.kpiIconBadge, { backgroundColor: '#FEE2E2' }]}>
+                        <ReceiptDocIcon size={16} color="#DC2626" />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.manageTitle}>Resident Profile &amp; Rent</Text>
-                        <Text style={styles.manageSub}>Edit name, phone, monthly rent or emergency contact</Text>
+                      <Text style={[styles.kpiValue, { color: '#DC2626' }]}>
+                        ₹{summary.dueRent.toLocaleString('en-IN')}
+                      </Text>
+                      <Text style={styles.kpiLabel}>Tenant dues</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.kpiCard,
+                        paymentSubTab === 'COLLECTED' && { borderColor: '#16A34A', borderWidth: 1.5 },
+                      ]}
+                      onPress={() => setPaymentSubTab('COLLECTED')}
+                      activeOpacity={0.85}
+                    >
+                      <View style={[styles.kpiIconBadge, { backgroundColor: '#DCFCE7' }]}>
+                        <CheckCircleIcon size={16} color="#16A34A" />
                       </View>
-                      <Text style={styles.chevron}>›</Text>
+                      <Text style={[styles.kpiValue, { color: '#15803D' }]}>
+                        ₹{totalCollectedAll.toLocaleString('en-IN')}
+                      </Text>
+                      <Text style={styles.kpiLabel}>Collected</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.kpiCard,
+                        paymentSubTab === 'DEPOSIT' && { borderColor: '#2563EB', borderWidth: 1.5 },
+                      ]}
+                      onPress={() => setPaymentSubTab('DEPOSIT')}
+                      activeOpacity={0.85}
+                    >
+                      <View style={[styles.kpiIconBadge, { backgroundColor: '#DBEAFE' }]}>
+                        <CardIcon size={16} color="#2563EB" />
+                      </View>
+                      <Text style={[styles.kpiValue, { color: '#1D4ED8' }]}>
+                        ₹{depositHeld.toLocaleString('en-IN')}
+                      </Text>
+                      <Text style={styles.kpiLabel}>Deposit</Text>
                     </TouchableOpacity>
                   </View>
 
-                  {/* Date-wise Past Payments History */}
-                  <Text style={styles.sectionHeading}>Past Payments History</Text>
-                  <View style={styles.rentCard}>
-                    {loadingHistory ? (
-                      <ActivityIndicator color="#FF6B00" />
-                    ) : paymentHistory.length === 0 ? (
-                      <Text style={{ fontSize: 13, color: '#6B7280', textAlign: 'center', paddingVertical: 8 }}>
-                        {summary.paidRent > 0
-                          ? `₹${summary.paidRent.toLocaleString('en-IN')} collected for ${monthLabel}.`
-                          : 'No past payments recorded yet.'}
-                      </Text>
-                    ) : (
-                      <View style={{ gap: 10 }}>
-                        {paymentHistory.map((item) => (
-                          <View
-                            key={item.id}
-                            style={{
-                              flexDirection: 'row',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              paddingBottom: 10,
-                              borderBottomWidth: 1,
-                              borderBottomColor: '#E5E7EB',
-                            }}
-                          >
-                            <View style={{ flex: 1, paddingRight: 8 }}>
-                              <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827' }}>
-                                {item.paymentDate} • {item.paymentMethod}
-                              </Text>
-                              <Text style={{ fontSize: 11, color: '#6B7280', marginTop: 2 }} numberOfLines={1}>
-                                {item.notes || (item.billingMonth ? `Billing: ${item.billingMonth}` : 'Rent payment')}
+                  {paymentSubTab === 'COLLECTED' && (
+                    <>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+                        <Text style={styles.sectionHeading}>Recent collections</Text>
+                        <Text style={{ fontSize: 12, color: '#6B7280', fontWeight: '600' }}>
+                          {paymentHistory.length} {paymentHistory.length === 1 ? 'record' : 'records'}
+                        </Text>
+                      </View>
+
+                      {loadingHistory ? (
+                        <ActivityIndicator color="#FF6B00" style={{ marginVertical: 20 }} />
+                      ) : paymentHistory.length === 0 ? (
+                        <View style={styles.collectionCard}>
+                          <Text style={{ fontSize: 13, color: '#6B7280', textAlign: 'center', paddingVertical: 10 }}>
+                            {summary.paidRent > 0
+                              ? `₹${summary.paidRent.toLocaleString('en-IN')} collected for ${monthLabel}.`
+                              : 'No collections recorded yet.'}
+                          </Text>
+                        </View>
+                      ) : (
+                        paymentHistory.map((item) => (
+                          <View key={item.id} style={styles.collectionCard}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                              <View style={{ flex: 1, paddingRight: 10 }}>
+                                <Text style={styles.collectionTitle}>
+                                  {item.billingMonth ? `${item.billingMonth} Rent` : `${monthLabel} Rent`}
+                                </Text>
+                                <Text style={styles.collectionSub}>{tenant.propertyName || 'StayNest PG'}</Text>
+                                <Text style={styles.collectionDate}>Paid {item.paymentDate}</Text>
+                              </View>
+                              <Text style={styles.collectionAmt}>
+                                ₹{item.amountRupees.toLocaleString('en-IN')}
                               </Text>
                             </View>
-                            <Text style={{ fontSize: 14, fontWeight: '800', color: '#16A34A' }}>
-                              +₹{item.amountRupees.toLocaleString('en-IN')}
-                            </Text>
+                            <View style={styles.collectionFooter}>
+                              <Text style={styles.collectionMethod}>{item.paymentMethod}</Text>
+                              <TouchableOpacity
+                                style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                                onPress={() => onOpenInvoice(tenant)}
+                                activeOpacity={0.8}
+                              >
+                                <ShareNodesIcon size={14} color="#EA580C" />
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#EA580C' }}>Share receipt</Text>
+                              </TouchableOpacity>
+                            </View>
                           </View>
+                        ))
+                      )}
+                    </>
+                  )}
+
+                  {paymentSubTab === 'DUES' && (
+                    <View style={styles.collectionCard}>
+                      <Text style={styles.collectionTitle}>Pending Dues ({monthLabel})</Text>
+                      <View style={{ marginTop: 12, gap: 9 }}>
+                        <View style={styles.breakupRow}>
+                          <Text style={styles.breakupLabel}>Monthly Rent</Text>
+                          <Text style={styles.breakupVal}>₹{baseRent.toLocaleString('en-IN')}</Text>
+                        </View>
+                        {elecAmt > 0 && (
+                          <View style={styles.breakupRow}>
+                            <Text style={styles.breakupLabel}>Electricity Bill</Text>
+                            <Text style={styles.breakupVal}>₹{elecAmt.toLocaleString('en-IN')}</Text>
+                          </View>
+                        )}
+                        <View style={styles.breakupRow}>
+                          <Text style={styles.breakupLabel}>Paid So Far</Text>
+                          <Text style={[styles.breakupVal, { color: '#16A34A' }]}>
+                            ₹{summary.paidRent.toLocaleString('en-IN')}
+                          </Text>
+                        </View>
+                        <View style={[styles.breakupRow, { borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 8 }]}>
+                          <Text style={[styles.breakupLabel, { fontWeight: '800', color: '#111827' }]}>Net Pending Due</Text>
+                          <Text style={[styles.breakupVal, { fontWeight: '900', color: summary.dueRent > 0 ? '#DC2626' : '#16A34A' }]}>
+                            {summary.dueRent > 0 ? `₹${summary.dueRent.toLocaleString('en-IN')}` : '₹0 (No Dues Pending)'}
+                          </Text>
+                        </View>
+                      </View>
+                      {summary.dueRent > 0 && (
+                        <View style={[styles.twoColBtns, { marginTop: 14 }]}>
+                          <TouchableOpacity
+                            style={styles.outlineOrangeBtn}
+                            onPress={() => {
+                              setManualPayAmount(String(summary.dueRent));
+                              setScreen('RECORD_PAYMENT');
+                            }}
+                          >
+                            <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.solidOrangeBtn} onPress={() => onSendReminder(tenant)}>
+                            <SendPlaneIcon size={14} color="#FFFFFF" />
+                            <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {paymentSubTab === 'DEPOSIT' && (
+                    <View style={styles.collectionCard}>
+                      <Text style={styles.collectionTitle}>Security Deposit Details</Text>
+                      <View style={{ marginTop: 12, gap: 9 }}>
+                        <View style={styles.breakupRow}>
+                          <Text style={styles.breakupLabel}>Expected Security Deposit</Text>
+                          <Text style={styles.breakupVal}>₹{depositExpected.toLocaleString('en-IN')}</Text>
+                        </View>
+                        <View style={styles.breakupRow}>
+                          <Text style={styles.breakupLabel}>Deposit Paid / Held</Text>
+                          <Text style={[styles.breakupVal, { color: '#1D4ED8', fontWeight: '800' }]}>
+                            ₹{depositHeld.toLocaleString('en-IN')}
+                          </Text>
+                        </View>
+                        <View style={[styles.breakupRow, { borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 8 }]}>
+                          <Text style={[styles.breakupLabel, { fontWeight: '800', color: '#111827' }]}>Deposit Pending</Text>
+                          <Text style={[styles.breakupVal, { fontWeight: '900', color: depositPending > 0 ? '#DC2626' : '#16A34A' }]}>
+                            {depositPending > 0 ? `₹${depositPending.toLocaleString('en-IN')}` : '₹0 (Settled)'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  )}
+                </>
+              )}
+
+              {/* ══════════════════ TAB 3: ABOUT (RESIDENT PROFILE & RENT RIGHT AFTER PAYMENTS) ══════════════════ */}
+              {activeTab === 'About' && (
+                <View style={styles.collectionCard}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <Text style={styles.collectionTitle}>Resident Profile &amp; Rent</Text>
+                    <TouchableOpacity onPress={() => setShowEditPanel((p) => !p)}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#FF6B00' }}>
+                        {showEditPanel ? 'Cancel' : 'Edit Details'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {!showEditPanel ? (
+                    <View style={{ gap: 10 }}>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>Full Name</Text>
+                        <Text style={styles.breakupVal}>{tenant.fullName}</Text>
+                      </View>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>Mobile Phone</Text>
+                        <Text style={styles.breakupVal}>{tenant.phone}</Text>
+                      </View>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>Monthly Rent</Text>
+                        <Text style={[styles.breakupVal, { color: '#FF6B00', fontWeight: '800' }]}>
+                          ₹{baseRent.toLocaleString('en-IN')}/mo
+                        </Text>
+                      </View>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>Check-in Date</Text>
+                        <Text style={styles.breakupVal}>{tenant.checkIn || 'Active Stay'}</Text>
+                      </View>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>KYC Verification</Text>
+                        <Text style={[styles.breakupVal, { color: tenant.aadhaarVerified ? '#16A34A' : '#D97706' }]}>
+                          {tenant.aadhaarVerified ? 'Verified' : tenant.kycStatus || 'Pending'}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View>
+                      <Text style={styles.fieldLabel}>FULL NAME</Text>
+                      <TextInput style={styles.textInput} value={editTenantName} onChangeText={setEditTenantName} />
+                      <Text style={styles.fieldLabel}>MOBILE PHONE</Text>
+                      <TextInput style={styles.textInput} value={editTenantPhone} onChangeText={setEditTenantPhone} keyboardType="phone-pad" />
+                      <Text style={styles.fieldLabel}>MONTHLY RENT (₹)</Text>
+                      <TextInput style={styles.textInput} value={editMonthlyRent} onChangeText={setEditMonthlyRent} keyboardType="numeric" />
+                      <Text style={styles.fieldLabel}>EMERGENCY CONTACT</Text>
+                      <TextInput style={styles.textInput} value={editEmergencyContact} onChangeText={setEditEmergencyContact} keyboardType="phone-pad" />
+
+                      <Text style={styles.fieldLabel}>{editIdProofType === 'AADHAAR' ? 'AADHAAR (12 DIGITS)' : 'PAN (10 CHARS)'}</Text>
+                      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
+                        {(['AADHAAR', 'PAN'] as const).map((t) => (
+                          <TouchableOpacity
+                            key={t}
+                            onPress={() => setEditIdProofType(t)}
+                            style={[styles.bedChip, editIdProofType === t && styles.bedChipActive]}
+                          >
+                            <Text style={[styles.bedChipText, editIdProofType === t && { color: '#FF6B00' }]}>{t}</Text>
+                          </TouchableOpacity>
                         ))}
                       </View>
-                    )}
+                      <TextInput
+                        style={styles.textInput}
+                        value={editIdProofNumber}
+                        onChangeText={(v) =>
+                          setEditIdProofNumber(
+                            editIdProofType === 'AADHAAR'
+                              ? v.replace(/\D/g, '').slice(0, 12)
+                              : v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)
+                          )
+                        }
+                      />
+                      {editIdProofType === 'AADHAAR' && editIdProofNumber.length > 0 && (
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: validateVerhoeffAadhaar(editIdProofNumber).isValid ? '#16A34A' : '#DC2626', marginBottom: 6 }}>
+                          {validateVerhoeffAadhaar(editIdProofNumber).isValid ? '✓ Valid Aadhaar' : validateVerhoeffAadhaar(editIdProofNumber).message}
+                        </Text>
+                      )}
+                      <TouchableOpacity
+                        style={[styles.solidOrangeBtn, { marginTop: 10, flex: 0 }, savingEdit && { opacity: 0.6 }]}
+                        disabled={savingEdit}
+                        onPress={async () => {
+                          await onSaveEdit();
+                          setShowEditPanel(false);
+                        }}
+                      >
+                        <Text style={styles.solidOrangeBtnText}>{savingEdit ? 'Saving...' : 'Save Profile Changes'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* ══════════════════ TAB 4: ACTIVITY (VERTICAL TIMELINE) ══════════════════ */}
+              {activeTab === 'Activity' && (
+                <>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#4B5563', letterSpacing: 0.6 }}>TIMELINE</Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setActivityFilter((prev) =>
+                          prev === 'ALL' ? 'PAYMENTS' : prev === 'PAYMENTS' ? 'STAY' : 'ALL'
+                        )
+                      }
+                      activeOpacity={0.75}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#EA580C' }}>
+                        Filter: {activityFilter === 'ALL' ? 'All ▾' : activityFilter === 'PAYMENTS' ? 'Payments ▾' : 'Stay ▾'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.collectionCard}>
+                    {timelineEvents.map((ev, idx) => {
+                      const isLast = idx === timelineEvents.length - 1;
+                      return (
+                        <View key={ev.id} style={{ flexDirection: 'row', gap: 12 }}>
+                          <View style={{ alignItems: 'center', width: 28 }}>
+                            <View
+                              style={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: 14,
+                                backgroundColor: ev.tone === 'GREEN' ? '#DCFCE7' : '#FFF4ED',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {ev.tone === 'GREEN' ? (
+                                <CheckCircleIcon size={15} color="#16A34A" />
+                              ) : (
+                                <UserProfileSvgIcon size={14} color="#FF6B00" />
+                              )}
+                            </View>
+                            {!isLast && (
+                              <View style={{ width: 1.5, flex: 1, minHeight: 24, backgroundColor: '#E5E7EB', marginVertical: 4 }} />
+                            )}
+                          </View>
+                          <View style={{ flex: 1, paddingBottom: isLast ? 2 : 16 }}>
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: '#111827' }}>{ev.title}</Text>
+                            <Text style={{ fontSize: 12, color: '#4B5563', marginTop: 2 }}>{ev.subtitle}</Text>
+                            <Text style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{ev.date}</Text>
+                          </View>
+                        </View>
+                      );
+                    })}
                   </View>
                 </>
               )}
 
+              {/* ══════════════════ TAB 5: AGREEMENT ══════════════════ */}
               {activeTab === 'Agreement' && (
                 <View style={styles.peachAgreementCard}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -767,32 +1010,6 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                     <TouchableOpacity style={styles.solidOrangeBtn} onPress={() => onOpenAgreement(tenant)}>
                       <Text style={styles.solidOrangeBtnText}>View / Share PDF</Text>
                     </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-
-              {activeTab === 'History' && (
-                <View style={styles.rentCard}>
-                  <Text style={styles.rentCardHeader}>Resident Timeline</Text>
-                  <View style={{ marginTop: 12, gap: 10 }}>
-                    <View style={styles.breakupRow}>
-                      <Text style={styles.breakupLabel}>Check-in Date</Text>
-                      <Text style={styles.breakupVal}>{tenant.checkIn || 'Active Stay'}</Text>
-                    </View>
-                    <View style={styles.breakupRow}>
-                      <Text style={styles.breakupLabel}>Rent Cycle</Text>
-                      <Text style={styles.breakupVal}>{tenant.rentCycle || '1st of every month'}</Text>
-                    </View>
-                    <View style={styles.breakupRow}>
-                      <Text style={styles.breakupLabel}>KYC Status</Text>
-                      <Text style={[styles.breakupVal, { color: tenant.aadhaarVerified ? '#16A34A' : '#D97706' }]}>
-                        {tenant.aadhaarVerified ? 'Verified' : tenant.kycStatus || 'Pending'}
-                      </Text>
-                    </View>
-                    <View style={styles.breakupRow}>
-                      <Text style={styles.breakupLabel}>Stay Status</Text>
-                      <Text style={styles.breakupVal}>{isActive ? 'Active' : 'Vacated'}</Text>
-                    </View>
                   </View>
                 </View>
               )}
@@ -975,7 +1192,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
           )}
         </KeyboardAvoidingView>
 
-        {/* ─── POPUP MODAL: SHIFT ROOM & BED (Opened via "Switch v" or "Shift Room & Bed") ─── */}
+        {/* ─── POPUP MODAL: SHIFT ROOM & BED ─── */}
         <Modal
           visible={showShiftModal}
           transparent
@@ -1133,7 +1350,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   whatsappBtnText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
-  tabBar: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E5E7EB', marginBottom: 16, gap: 18 },
+  tabBarScroll: { borderBottomWidth: 1, borderBottomColor: '#E5E7EB', marginBottom: 16 },
+  tabBar: { flexDirection: 'row', gap: 20 },
   tabItem: { paddingBottom: 10, position: 'relative' },
   tabText: { fontSize: 14, fontWeight: '600', color: '#6B7280' },
   tabTextActive: { color: '#111827', fontWeight: '800' },
@@ -1186,13 +1404,54 @@ const styles = StyleSheet.create({
   rentBigAmount: { fontSize: 28, fontWeight: '900', color: '#111827', marginBottom: 4 },
   rentSubBreakdown: { fontSize: 12, color: '#4B5563', fontWeight: '600', marginBottom: 14 },
   sectionHeading: { fontSize: 16, fontWeight: '800', color: '#111827', marginBottom: 10 },
-  manageCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 10, overflow: 'hidden' },
-  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  manageIconBox: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#F8F9FA', alignItems: 'center', justifyContent: 'center' },
+  premiumListCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 14,
+    marginBottom: 10,
+  },
+  kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  kpiCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 12,
+  },
+  kpiIconBadge: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  kpiValue: { fontSize: 17, fontWeight: '900', marginBottom: 2 },
+  kpiLabel: { fontSize: 11, fontWeight: '600', color: '#6B7280' },
+  collectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 16,
+    marginBottom: 12,
+  },
+  collectionTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
+  collectionSub: { fontSize: 12, color: '#6B7280', marginTop: 2 },
+  collectionDate: { fontSize: 11, color: '#9CA3AF', marginTop: 3 },
+  collectionAmt: { fontSize: 16, fontWeight: '900', color: '#16A34A' },
+  collectionFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
+  collectionMethod: { fontSize: 12, fontWeight: '600', color: '#6B7280' },
   manageTitle: { fontSize: 14, fontWeight: '700', color: '#111827' },
   manageSub: { fontSize: 12, color: '#6B7280', marginTop: 2 },
   chevron: { fontSize: 22, color: '#9CA3AF', fontWeight: '600' },
-  expandPanel: { padding: 14, paddingTop: 4, borderTopWidth: 1, borderTopColor: '#F3F4F6', backgroundColor: '#FAFAFA' },
   fieldLabel: { fontSize: 10, fontWeight: '800', color: '#6B7280', marginTop: 8, marginBottom: 4 },
   textInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, color: '#111827' },
   bedChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', marginRight: 8 },
