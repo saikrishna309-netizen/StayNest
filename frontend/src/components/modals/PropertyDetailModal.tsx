@@ -87,6 +87,82 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
   },
 ];
 
+const getCachedRelatedPool = (): PropertySummary[] => {
+  const pool: PropertySummary[] = [];
+  const seen = new Set<string>();
+  const addItems = (items: PropertySummary[]) => {
+    for (const item of items) {
+      if (item?.id && !seen.has(item.id)) {
+        seen.add(item.id);
+        pool.push(item);
+      }
+    }
+  };
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const custom = window.localStorage.getItem('staynest_custom_properties');
+      if (custom) {
+        const parsed = JSON.parse(custom);
+        if (Array.isArray(parsed)) addItems(parsed);
+      }
+    } catch {}
+    try {
+      const cached = window.localStorage.getItem('staynest_cached_properties');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) addItems(parsed);
+      }
+    } catch {}
+  }
+  addItems(RELATED_FALLBACK_PGS);
+  return pool;
+};
+
+const toDefaultRooms = (rentPaise: number, idPrefix: string) => [
+  {
+    id: `rm-${idPrefix}-101`,
+    roomNumber: '101',
+    sharingType: 'DOUBLE',
+    capacity: 2,
+    floorNumber: 1,
+    rentMonthlyPaise: rentPaise || 850000,
+    depositPaise: rentPaise || 850000,
+    status: 'AVAILABLE',
+    beds: [
+      { id: `b-${idPrefix}-101-1`, bedLabel: 'Bed 1', active: true, status: 'OCCUPIED' },
+      { id: `b-${idPrefix}-101-2`, bedLabel: 'Bed 2', active: true, status: 'AVAILABLE' },
+    ],
+  },
+  {
+    id: `rm-${idPrefix}-102`,
+    roomNumber: '102',
+    sharingType: 'TRIPLE',
+    capacity: 3,
+    floorNumber: 1,
+    rentMonthlyPaise: rentPaise || 850000,
+    depositPaise: rentPaise || 850000,
+    status: 'AVAILABLE',
+    beds: [
+      { id: `b-${idPrefix}-102-1`, bedLabel: 'Bed 1', active: true, status: 'OCCUPIED' },
+      { id: `b-${idPrefix}-102-2`, bedLabel: 'Bed 2', active: true, status: 'AVAILABLE' },
+      { id: `b-${idPrefix}-102-3`, bedLabel: 'Bed 3', active: true, status: 'AVAILABLE' },
+    ],
+  },
+];
+
+const summaryToDetail = (summary: PropertySummary): PropertyDetail => ({
+  ...summary,
+  description: `${summary.name} located at ${summary.addressLine || `${summary.localityName || ''}, ${summary.cityName || ''}`}. Verified StayNest PG with modern amenities and transparent pricing.`,
+  pincode: '500081',
+  noticePeriodDays: 30,
+  depositMonths: 1,
+  payAtPropertyAllowed: true,
+  rules: 'Quiet hours 11:00 PM to 6:00 AM. Non-smoking premises.',
+  cancellationPolicy: 'Free cancellation up to 48 hours before check-in date.',
+  rooms: toDefaultRooms(summary.startingPricePaise, summary.id) as any,
+});
+
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   propertyId,
   onClose,
@@ -139,17 +215,26 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
   useEffect(() => {
     if (propertyId) {
+      const initialPool = getCachedRelatedPool();
+      const matchedSummary = initialPool.find((p) => p.id === propertyId);
+      if (matchedSummary) {
+        setProperty(summaryToDetail(matchedSummary));
+      } else {
+        setProperty(null);
+      }
+      setRelatedPgs(initialPool.filter((p) => p.id !== propertyId));
+
       loadProperty(propertyId);
-      // Load Related PGs (same city/gender first)
+      // Refresh Related PGs from live backend in background
       propertyApi
         .searchProperties({ size: 20 })
         .then((res) => {
           const items = (res?.content || []).filter((p) => p.id !== propertyId);
-          setRelatedPgs(items.length > 0 ? items : RELATED_FALLBACK_PGS.filter((p) => p.id !== propertyId));
+          if (items.length > 0) {
+            setRelatedPgs(items);
+          }
         })
-        .catch(() => {
-          setRelatedPgs(RELATED_FALLBACK_PGS.filter((p) => p.id !== propertyId));
-        });
+        .catch(() => {});
       // Load any existing held beds from localStorage
       const existingEnquiries = bookingApi.getLocalEnquiries();
       const heldIds = new Set(
@@ -272,8 +357,13 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             },
           ];
         } else {
-          // Default: StayNest Elite Men's PG (prop-pg-1 / ramesh-pg-default)
-          propertyBase = {
+          const matchedFromPool = getCachedRelatedPool().find((p) => p.id === id);
+          if (matchedFromPool) {
+            propertyBase = summaryToDetail(matchedFromPool);
+            rawRooms = propertyBase.rooms || [];
+          } else {
+            // Default: StayNest Elite Men's PG (prop-pg-1 / ramesh-pg-default)
+            propertyBase = {
             id: 'prop-pg-1',
             ownerId: 'owner-default-0',
             name: 'StayNest Elite Men\'s PG',
@@ -396,6 +486,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
               ],
             },
           ];
+          }
         }
       }
 
@@ -514,7 +605,28 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     }
   };
 
-  if (!propertyId || !property) return null;
+  if (!propertyId) return null;
+
+  if (!property) {
+    return (
+      <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+        <div className="mb-4">
+          <button
+            onClick={onClose}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300 text-xs font-bold shadow-2xs transition"
+          >
+            <i className="fa-solid fa-arrow-left text-slate-500"></i>
+            Back to All PGs
+          </button>
+        </div>
+        <div className="bg-white rounded-3xl w-full shadow-sm border border-slate-200 p-8 md:p-12 text-center">
+          <i className="fa-solid fa-spinner fa-spin text-2xl text-orange-500 mb-3"></i>
+          <p className="text-sm font-bold text-slate-700">Loading PG details...</p>
+          <p className="text-xs text-slate-400 mt-1">Fetching rooms, beds, and amenities</p>
+        </div>
+      </div>
+    );
+  }
 
   const floors = Array.from(new Set((property.rooms || []).map((r) => r.floorNumber || 1))).sort(
     (a, b) => a - b

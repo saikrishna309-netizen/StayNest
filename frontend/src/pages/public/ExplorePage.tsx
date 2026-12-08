@@ -163,11 +163,68 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   },
 ];
 
+const FALLBACK_CITIES: City[] = [
+  { id: 'hyd-1', name: 'Hyderabad', state: 'Telangana' },
+  { id: 'blr-1', name: 'Bengaluru', state: 'Karnataka' },
+  { id: 'pun-1', name: 'Pune', state: 'Maharashtra' },
+  { id: 'del-1', name: 'Delhi NCR', state: 'Delhi' },
+  { id: 'chn-1', name: 'Chennai', state: 'Tamil Nadu' },
+];
+
+const mergeExploreProperties = (backendList: PropertySummary[]): PropertySummary[] => {
+  const seenIds = new Set(backendList.map((p) => p.id));
+  const seenNames = new Set(backendList.map((p) => (p.name || '').trim().toLowerCase()));
+  const extraFallbacks = VERIFIED_FALLBACK_PGS.filter(
+    (fp) => !seenIds.has(fp.id) && !seenNames.has((fp.name || '').trim().toLowerCase())
+  );
+  let baseList = [...backendList, ...extraFallbacks];
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const cachedProps = window.localStorage.getItem('staynest_custom_properties');
+      if (cachedProps) {
+        const parsed = JSON.parse(cachedProps);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const customMap = new Map(parsed.map((p: any) => [p.id, p]));
+          baseList = baseList.map((p) => (customMap.has(p.id) ? { ...p, ...customMap.get(p.id) } : p));
+          const existingIds = new Set(baseList.map((p) => p.id));
+          const newProps = parsed.filter((p: any) => !existingIds.has(p.id));
+          baseList = [...newProps, ...baseList];
+        }
+      }
+    } catch { }
+
+    baseList = baseList.map((p) => {
+      const customPhoto =
+        window.localStorage.getItem(`staynest_building_photo_${p.id}`) ||
+        (p.id === 'ramesh-pg-default' ? window.localStorage.getItem('staynest_building_photo_default') : null);
+      return customPhoto ? { ...p, primaryPhotoUrl: customPhoto } : p;
+    });
+  }
+
+  return baseList;
+};
+
+const getInitialProperties = (): PropertySummary[] => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const cached = window.localStorage.getItem('staynest_cached_properties');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          return mergeExploreProperties(parsed);
+        }
+      }
+    } catch { }
+  }
+  return mergeExploreProperties([]);
+};
+
 export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) => {
   const { showToast } = useToast();
 
-  const [properties, setProperties] = useState<PropertySummary[]>([]);
-  const [cities, setCities] = useState<City[]>([]);
+  const [properties, setProperties] = useState<PropertySummary[]>(getInitialProperties);
+  const [cities, setCities] = useState<City[]>(FALLBACK_CITIES);
   const [localities, setLocalities] = useState<Locality[]>([]);
 
   // Search & Filter State (Requirement 4)
@@ -178,7 +235,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
   const [budgetRange, setBudgetRange] = useState('ALL');
   const [foodIncluded, setFoodIncluded] = useState(false);
   const [onlyAvailableBeds, setOnlyAvailableBeds] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     // 1. Check URL parameters for cross-origin sync payload from owner-mobile (Port 8081 -> Port 5173)
@@ -261,54 +318,25 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
   };
 
   const searchProperties = async () => {
-    setLoading(true);
     try {
       let baseList: PropertySummary[] = [];
       try {
         const res = await propertyApi.searchProperties({ size: 100 });
         if (res && res.content && res.content.length > 0) {
           baseList = res.content;
+          if (typeof window !== 'undefined' && window.localStorage) {
+            try {
+              window.localStorage.setItem('staynest_cached_properties', JSON.stringify(res.content));
+            } catch { }
+          }
         }
       } catch (apiErr) {
         console.warn('[ExplorePage] Backend search unavailable, falling back:', apiErr);
       }
 
-      // Merge verified fallback PGs alongside live backend properties (deduplicated by id/name)
-      const seenIds = new Set(baseList.map((p) => p.id));
-      const seenNames = new Set(baseList.map((p) => (p.name || '').trim().toLowerCase()));
-      const extraFallbacks = VERIFIED_FALLBACK_PGS.filter(
-        (fp) => !seenIds.has(fp.id) && !seenNames.has((fp.name || '').trim().toLowerCase())
-      );
-      baseList = [...baseList, ...extraFallbacks];
-
-      // Merge owner-created properties from localStorage (Requirement 5)
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const cachedProps = window.localStorage.getItem('staynest_custom_properties');
-          if (cachedProps) {
-            const parsed = JSON.parse(cachedProps);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const customMap = new Map(parsed.map((p: any) => [p.id, p]));
-              baseList = baseList.map((p) => (customMap.has(p.id) ? { ...p, ...customMap.get(p.id) } : p));
-              const existingIds = new Set(baseList.map((p) => p.id));
-              const newProps = parsed.filter((p: any) => !existingIds.has(p.id));
-              baseList = [...newProps, ...baseList];
-            }
-          }
-        } catch { }
-
-        // Also check if custom building photo exists for any property in baseList
-        baseList = baseList.map((p) => {
-          const customPhoto =
-            window.localStorage.getItem(`staynest_building_photo_${p.id}`) ||
-            (p.id === 'ramesh-pg-default' ? window.localStorage.getItem('staynest_building_photo_default') : null);
-          return customPhoto ? { ...p, primaryPhotoUrl: customPhoto } : p;
-        });
-      }
-
-      setProperties(baseList);
+      setProperties(mergeExploreProperties(baseList));
     } catch {
-      setProperties(VERIFIED_FALLBACK_PGS);
+      setProperties(mergeExploreProperties([]));
     } finally {
       setLoading(false);
     }

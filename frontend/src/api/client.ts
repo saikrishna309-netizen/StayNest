@@ -16,10 +16,11 @@ if (typeof window !== 'undefined') {
 
 export interface ApiRequestOptions extends RequestInit {
   params?: Record<string, any>;
+  timeoutMs?: number;
 }
 
 export async function apiClient<T>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { params, headers, ...customConfig } = options;
+  const { params, headers, timeoutMs = 5000, ...customConfig } = options;
 
   let url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
@@ -41,15 +42,24 @@ export async function apiClient<T>(endpoint: string, options: ApiRequestOptions 
     defaultHeaders['Authorization'] = `Bearer ${token}`;
   }
 
+  const controller = !customConfig.signal ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
   const config: RequestInit = {
     ...customConfig,
+    signal: customConfig.signal || controller?.signal,
     headers: {
       ...defaultHeaders,
       ...headers,
     },
   };
 
-  const response = await fetch(url, config);
+  let response: Response;
+  try {
+    response = await fetch(url, config);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
 
   if (response.status === 401) {
     // Unauthorized: token might be expired
