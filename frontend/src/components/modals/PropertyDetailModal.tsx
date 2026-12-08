@@ -1,25 +1,103 @@
 import React, { useState, useEffect } from 'react';
 import { propertyApi } from '../../api/property.api';
 import { bookingApi } from '../../api/booking.api';
-import { PropertyDetail, ResidentEnquiry } from '../../types';
+import { PropertyDetail, PropertySummary, ResidentEnquiry } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
 interface PropertyDetailModalProps {
   propertyId: string | null;
   onClose: () => void;
+  onSelectProperty?: (propertyId: string) => void;
   onOpenAuth: () => void;
 }
+
+const RELATED_FALLBACK_PGS: PropertySummary[] = [
+  {
+    id: 'prop-pg-1',
+    ownerId: 'owner-default-0',
+    name: "StayNest Elite Men's PG",
+    propertyType: 'PG',
+    genderPolicy: 'BOYS',
+    cityId: 'vja-1',
+    cityName: 'Vijayawada',
+    localityName: 'MG Road',
+    addressLine: 'Opp. PVP Square Mall, MG Road, Vijayawada',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+    startingPricePaise: 850000,
+    foodIncluded: true,
+    approvalStatus: 'APPROVED',
+    published: true,
+    amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'POWER_BACKUP', 'AC_ROOMS'],
+    createdAt: '2026-11-22T10:00:00Z',
+  },
+  {
+    id: 'prop-pg-2',
+    ownerId: 'owner-default-0',
+    name: 'Sai Durga Executive Ladies PG',
+    propertyType: 'PG',
+    genderPolicy: 'GIRLS',
+    cityId: 'vja-1',
+    cityName: 'Vijayawada',
+    localityName: 'Benz Circle',
+    addressLine: 'Near Benz Circle, Ring Road, Vijayawada',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+    startingPricePaise: 950000,
+    foodIncluded: true,
+    approvalStatus: 'APPROVED',
+    published: true,
+    amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'CCTV_SECURITY'],
+    createdAt: '2026-11-22T10:30:00Z',
+  },
+  {
+    id: 'staynest-pg-01',
+    ownerId: 'owner-default-1',
+    name: 'StayNest Luxury PG (Building 01)',
+    propertyType: 'PG',
+    genderPolicy: 'BOYS',
+    cityId: 'hyd-1',
+    cityName: 'Hyderabad',
+    localityName: 'Hitec City',
+    addressLine: 'Plot 42, Near Cyber Towers, Hitec City',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+    startingPricePaise: 850000,
+    foodIncluded: true,
+    approvalStatus: 'APPROVED',
+    published: true,
+    amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'AC_ROOMS'],
+    createdAt: '2026-11-20T10:00:00Z',
+  },
+  {
+    id: 'staynest-pg-02',
+    ownerId: 'owner-default-1',
+    name: 'StayNest Prime PG (Building 02)',
+    propertyType: 'PG',
+    genderPolicy: 'BOYS',
+    cityId: 'hyd-1',
+    cityName: 'Hyderabad',
+    localityName: 'Madhapur',
+    addressLine: '100 Feet Road, Near Ayyappa Society',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
+    startingPricePaise: 750000,
+    foodIncluded: true,
+    approvalStatus: 'APPROVED',
+    published: true,
+    amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'POWER_BACKUP'],
+    createdAt: '2026-11-20T11:00:00Z',
+  },
+];
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   propertyId,
   onClose,
+  onSelectProperty,
   onOpenAuth,
 }) => {
   const { user, isAuthenticated } = useAuth();
   const { showToast } = useToast();
 
   const [property, setProperty] = useState<PropertyDetail | null>(null);
+  const [relatedPgs, setRelatedPgs] = useState<PropertySummary[]>([]);
   const [selectedFloor, setSelectedFloor] = useState<number>(1);
   const [checkInDate, setCheckInDate] = useState(new Date().toISOString().split('T')[0]);
   const [loading, setLoading] = useState(false);
@@ -62,6 +140,16 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   useEffect(() => {
     if (propertyId) {
       loadProperty(propertyId);
+      // Load Related PGs (same city/gender first)
+      propertyApi
+        .searchProperties({ size: 20 })
+        .then((res) => {
+          const items = (res?.content || []).filter((p) => p.id !== propertyId);
+          setRelatedPgs(items.length > 0 ? items : RELATED_FALLBACK_PGS.filter((p) => p.id !== propertyId));
+        })
+        .catch(() => {
+          setRelatedPgs(RELATED_FALLBACK_PGS.filter((p) => p.id !== propertyId));
+        });
       // Load any existing held beds from localStorage
       const existingEnquiries = bookingApi.getLocalEnquiries();
       const heldIds = new Set(
@@ -539,17 +627,25 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     }
   };
 
+  const sortedRelatedPgs = [...relatedPgs].sort((a, b) => {
+    const aSameLoc = (a.localityName || '').toLowerCase() === (property.localityName || '').toLowerCase() ? 1 : 0;
+    const bSameLoc = (b.localityName || '').toLowerCase() === (property.localityName || '').toLowerCase() ? 1 : 0;
+    return bSameLoc - aSameLoc;
+  });
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden relative my-6 border border-slate-100">
+    <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+      <div className="mb-4">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 w-9 h-9 bg-white/90 backdrop-blur-md rounded-full flex items-center justify-center text-slate-500 hover:text-slate-900 shadow-md transition"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300 text-xs font-bold shadow-2xs transition"
         >
-          <i className="fa-solid fa-xmark"></i>
+          <i className="fa-solid fa-arrow-left text-slate-500"></i>
+          Back to All PGs
         </button>
-
-        <div className="p-6 md:p-8 max-h-[85vh] overflow-y-auto space-y-6">
+      </div>
+      <div className="bg-white rounded-3xl w-full shadow-sm overflow-hidden border border-slate-200">
+        <div className="p-6 md:p-8 space-y-6">
           {/* Header Banner - Amenities beside image & Google Maps Address (Requirement 4) */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
             {/* Left: Image Container */}
@@ -561,8 +657,14 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute top-2.5 left-2.5 flex gap-1.5">
-                  <span className="text-[10px] uppercase font-extrabold px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md text-brand-700 shadow-sm">
-                    {property.genderPolicy === 'BOYS' ? '👨 Gents PG' : property.genderPolicy === 'GIRLS' ? '👩 Ladies PG' : '👥 Co-Ed PG'}
+                  <span className="text-[10px] uppercase font-extrabold px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md text-brand-700 shadow-sm flex items-center gap-1.5">
+                    {property.genderPolicy === 'BOYS' ? (
+                      <><i className="fa-solid fa-person text-brand-600"></i> Gents PG</>
+                    ) : property.genderPolicy === 'GIRLS' ? (
+                      <><i className="fa-solid fa-person-dress text-pink-600"></i> Ladies PG</>
+                    ) : (
+                      <><i className="fa-solid fa-people-group text-indigo-600"></i> Co-Ed PG</>
+                    )}
                   </span>
                   <span className="text-[10px] uppercase font-extrabold px-2.5 py-1 rounded-full bg-emerald-500 text-white shadow-sm flex items-center gap-1">
                     <i className="fa-solid fa-check text-[9px]"></i> Verified
@@ -581,8 +683,10 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   <span className="text-[10px] uppercase font-black px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
                     {property.propertyType || 'PG'}
                   </span>
-                  <span className="text-[10px] uppercase font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                    {property.foodIncluded ? '🍲 Food Included' : 'Food Optional'}
+                  <span className="text-[10px] uppercase font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 inline-flex items-center gap-1">
+                    {property.foodIncluded ? (
+                      <><i className="fa-solid fa-utensils text-emerald-700 text-[9px]"></i> Food Included</>
+                    ) : 'Food Optional'}
                   </span>
                   <span className="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                     {property.noticePeriodDays || 30} Days Notice
@@ -682,7 +786,8 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
               <div>
                 <h4 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>🏢 Floor & Bed Selection</span>
+                  <i className="fa-solid fa-building-user text-orange-600"></i>
+                  <span>Floor &amp; Bed Selection</span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
                     Live Status
                   </span>
@@ -827,7 +932,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Modal Footer */}
+        {/* Page Footer */}
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
           <span className="flex items-center gap-1.5 font-medium">
             <i className="fa-solid fa-shield-check text-emerald-600 text-sm"></i>
@@ -837,7 +942,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             onClick={onClose}
             className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold rounded-xl transition"
           >
-            Close
+            Back to All PGs
           </button>
         </div>
 
@@ -1036,6 +1141,72 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           </div>
         )}
       </div>
+
+      {/* ─── RELATED PGs BELOW AS SEPARATE CARDS ONE BY ONE ─── */}
+      {sortedRelatedPgs.length > 0 && (
+        <section className="mt-8">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                <i className="fa-solid fa-compass text-orange-600"></i>
+                <span>Related PGs {property.cityName ? `in ${property.cityName}` : 'Near You'}</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Explore similar verified PGs and hostels — click any box to open full details.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {sortedRelatedPgs.map((rel) => {
+              const relRent = rel.startingPricePaise
+                ? Math.round(rel.startingPricePaise / 100).toLocaleString('en-IN')
+                : '7,500';
+              const relPhoto =
+                rel.primaryPhotoUrl ||
+                'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=700&q=80';
+              return (
+                <div
+                  key={rel.id}
+                  onClick={() => {
+                    if (onSelectProperty) onSelectProperty(rel.id);
+                    else loadProperty(rel.id);
+                    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition cursor-pointer flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="relative h-44 bg-slate-100 overflow-hidden">
+                      <img src={relPhoto} alt={rel.name} className="w-full h-full object-cover" />
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-white/95 text-slate-800 shadow-xs inline-flex items-center gap-1">
+                        <i className={`fa-solid ${rel.genderPolicy === 'BOYS' ? 'fa-person text-blue-600' : rel.genderPolicy === 'GIRLS' ? 'fa-person-dress text-pink-600' : 'fa-people-group text-orange-600'}`}></i>
+                        <span>{rel.genderPolicy === 'BOYS' ? 'Gents PG' : rel.genderPolicy === 'GIRLS' ? 'Ladies PG' : 'Co-Ed'}</span>
+                      </span>
+                      <span className="absolute bottom-3 right-3 bg-slate-900/90 text-white text-xs font-black px-2.5 py-1 rounded-lg">
+                        ₹{relRent}/mo
+                      </span>
+                    </div>
+                    <div className="p-4">
+                      <h4 className="text-sm font-black text-slate-900 line-clamp-1">{rel.name}</h4>
+                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                        <i className="fa-solid fa-location-dot text-rose-500 text-[11px]"></i>
+                        <span className="line-clamp-1">{rel.localityName ? `${rel.localityName}, ` : ''}{rel.cityName}</span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-emerald-600">Beds Available</span>
+                    <span className="text-xs font-extrabold text-orange-600 inline-flex items-center gap-1">
+                      <span>View PG</span>
+                      <i className="fa-solid fa-arrow-right text-[10px]"></i>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

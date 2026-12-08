@@ -40,11 +40,17 @@ export const App: React.FC = () => {
   );
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('pg');
+  });
 
   useEffect(() => {
     const syncFromUrl = () => {
       setComplianceSlug(resolveComplianceFromLocation());
+      const params = new URLSearchParams(window.location.search);
+      setSelectedPropertyId(params.get('pg'));
     };
     window.addEventListener('popstate', syncFromUrl);
     window.addEventListener('hashchange', syncFromUrl);
@@ -53,6 +59,15 @@ export const App: React.FC = () => {
       window.removeEventListener('hashchange', syncFromUrl);
     };
   }, []);
+
+  const navigateToProperty = (propertyId: string | null) => {
+    setSelectedPropertyId(propertyId);
+    if (typeof window !== 'undefined') {
+      const nextUrl = propertyId ? `/?pg=${encodeURIComponent(propertyId)}` : '/';
+      window.history.pushState({}, '', nextUrl);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   const navigateCompliance = (slug: ComplianceSlug | null) => {
     setComplianceSlug(slug);
@@ -78,11 +93,12 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800">
-      {/* Top Navbar */}
+      {/* Navbar */}
       <Navbar
         activeTab={activeTab as any}
         setActiveTab={(tab) => {
           navigateCompliance(null);
+          navigateToProperty(null);
           setActiveTab(tab as any);
         }}
         openAuthModal={handleOpenAuth}
@@ -96,10 +112,17 @@ export const App: React.FC = () => {
             onNavigate={(slug) => navigateCompliance(slug)}
             onBackHome={() => navigateCompliance(null)}
           />
+        ) : selectedPropertyId ? (
+          <PropertyDetailModal
+            propertyId={selectedPropertyId}
+            onClose={() => navigateToProperty(null)}
+            onSelectProperty={(id) => navigateToProperty(id)}
+            onOpenAuth={() => handleOpenAuth('login')}
+          />
         ) : (
           <>
             {activeTab === 'explore' && (
-              <ExplorePage onSelectProperty={(id) => setSelectedPropertyId(id)} />
+              <ExplorePage onSelectProperty={(id) => navigateToProperty(id)} />
             )}
 
             {activeTab === 'tenant' && <TenantDashboard />}
@@ -122,13 +145,6 @@ export const App: React.FC = () => {
         onClose={() => setAuthModalOpen(false)}
         initialMode={authMode}
         onSuccessRole={handleAuthSuccessRole}
-      />
-
-      {/* Room & Bed Inventory Detail Modal */}
-      <PropertyDetailModal
-        propertyId={selectedPropertyId}
-        onClose={() => setSelectedPropertyId(null)}
-        onOpenAuth={() => handleOpenAuth('login')}
       />
     </div>
   );

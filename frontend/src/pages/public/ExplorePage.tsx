@@ -550,16 +550,19 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
                       />
                       <div className="absolute inset-0 bg-black/15 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
                         <span className="px-3.5 py-1.5 rounded-full bg-white/95 text-slate-900 text-xs font-black shadow-lg flex items-center gap-1.5">
-                          <span>🔍 View PG Details</span>
+                          <i className="fa-solid fa-magnifying-glass text-orange-600 text-[11px]"></i>
+                          <span>View PG Details</span>
                         </span>
                       </div>
 
                       <div className="absolute top-3 left-3 flex gap-1.5">
-                        <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-white/95 backdrop-blur-md text-brand-700 shadow-sm border border-slate-200">
-                          {p.genderPolicy === 'BOYS' ? '👨 Gents PG' : p.genderPolicy === 'GIRLS' ? '👩 Ladies PG' : '👥 Co-Ed Living'}
+                        <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-white/95 backdrop-blur-md text-slate-800 shadow-sm border border-slate-200 flex items-center gap-1.5">
+                          <i className={`fa-solid ${p.genderPolicy === 'BOYS' ? 'fa-person text-blue-600' : p.genderPolicy === 'GIRLS' ? 'fa-person-dress text-pink-600' : 'fa-people-group text-orange-600'} text-xs`}></i>
+                          <span>{p.genderPolicy === 'BOYS' ? 'Gents PG' : p.genderPolicy === 'GIRLS' ? 'Ladies PG' : 'Co-Ed Living'}</span>
                         </span>
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white shadow-sm flex items-center gap-1">
-                          <i className="fa-solid fa-check text-[9px]"></i> Verified
+                          <i className="fa-solid fa-shield-check text-[9px]"></i>
+                          <span>Verified</span>
                         </span>
                       </div>
 
@@ -581,21 +584,25 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
                         <span>{p.localityName ? `${p.localityName}, ` : ''}{p.cityName}</span>
                       </p>
 
-                      {/* Amenities Pills */}
+                      {/* Amenities Pills (Premium FontAwesome Vector Icons) */}
                       <div className="flex flex-wrap gap-1.5 mt-3">
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">
-                          📶 WiFi
+                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
+                          <i className="fa-solid fa-wifi text-blue-600 text-[10px]"></i>
+                          <span>WiFi</span>
                         </span>
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">
-                          ❄️ AC Rooms
+                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
+                          <i className="fa-regular fa-snowflake text-cyan-600 text-[10px]"></i>
+                          <span>AC Rooms</span>
                         </span>
                         {p.foodIncluded && (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            🍲 3x Food
+                          <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
+                            <i className="fa-solid fa-utensils text-emerald-600 text-[10px]"></i>
+                            <span>3x Food</span>
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">
-                          ⚡ 100% Power
+                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
+                          <i className="fa-solid fa-bolt text-amber-500 text-[10px]"></i>
+                          <span>Power Backup</span>
                         </span>
                       </div>
                     </div>
