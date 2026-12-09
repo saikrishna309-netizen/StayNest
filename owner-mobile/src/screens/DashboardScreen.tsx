@@ -67,6 +67,11 @@ import { emitDataChanged, onDataChanged } from '../utils/appEvents';
 import { isValidUuid } from '../services/propertyDataService';
 import { buildRentReminderMessage, getOwnerPayoutDetails } from '../services/upiPaymentService';
 import {
+  ReminderCooldownMap,
+  sendOneClickDueSmsReminder,
+  syncReminderStatusFromServer,
+} from '../services/reminderService';
+import {
   computeOccupancyMetrics,
   computeCollectionMetrics,
   computeExpenseAndProfitMetrics,
@@ -275,6 +280,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [selectedTenantForGateway, setSelectedTenantForGateway] = useState<Tenant | null>(null);
   const [gatewayProcessing, setGatewayProcessing] = useState(false);
   const [selectedGatewayApp, setSelectedGatewayApp] = useState<'GPAY' | 'PHONEPE' | 'PAYTM' | 'BHIM' | 'CARD'>('GPAY');
+  const [reminderCooldownMap, setReminderCooldownMap] = useState<ReminderCooldownMap>({});
+
+  useEffect(() => {
+    syncReminderStatusFromServer().then((res) => {
+      if (res?.cooldownMap) setReminderCooldownMap(res.cooldownMap);
+    });
+  }, []);
 
   // Trigger automated WhatsApp reminder with direct UPI payment link to owner
   const handleSendWhatsAppWithPaymentLink = async (tenant: Tenant) => {
@@ -1899,100 +1911,72 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
   };
 
-  // Handle Send Payment Reminder to Tenant (Only when pending due > 0)
-  const handleSendReminder = async (tenant: Tenant) => {
-    const totalRent = tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500;
-    const dueRent = typeof tenant.outstandingPaise === 'number'
-      ? Math.round(tenant.outstandingPaise / 100)
-      : (tenant.rentStatus === 'PAID' ? 0 : totalRent);
-
-    if (dueRent <= 0) {
-      Alert.alert('No Pending Due', `${tenant.fullName} has ₹0 pending due. Reminders are only sent when due > ₹0.`);
-      return;
-    }
-
-    const payout = await getOwnerPayoutDetails();
-    const message = buildRentReminderMessage({
-      tenantName: tenant.fullName,
-      propertyName: tenant.propertyName || activePropertyName || 'StayNests',
-      roomLabel: `Room ${tenant.roomNumber || '101'}`,
-      monthYear: selectedMonthOption?.label || 'Nov 2026',
-      roomRent: totalRent,
-      totalDue: dueRent,
-      ownerUpiId: payout.upiId,
-      ownerName: payout.accountHolderName || user?.fullName || 'StayNests Owner',
-    });
-
-    Alert.alert(
-      'Send Rent Reminder',
-      `Send ₹${dueRent.toLocaleString('en-IN')} reminder${payout.upiId ? ` (with UPI link to ${payout.upiId})` : ''} to ${tenant.fullName}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Send via WhatsApp',
-          onPress: () => {
-            handleDirectWhatsAppReminder(tenant);
-          },
-        },
-        {
-          text: 'Send SMS',
-          onPress: () => {
-            const clean = tenant.phone.replace(/[^0-9]/g, '');
-            Linking.openURL(`sms:${clean}?body=${encodeURIComponent(message)}`).catch(() =>
-              Alert.alert('✓ SMS Prepared', `Payment reminder ready for ${tenant.phone}.`)
-            );
-          },
-        },
-      ]
-    );
-  };
-
-  // Direct 1-Tap WhatsApp Reminder via UltraMsg API (Only when pending due > 0, includes NPCI UPI link)
+  // 1-Click Company Fast2SMS Due Reminder (24h cooldown per tenant, ₹149=200/mo, ₹399=Unlimited)
   const handleDirectWhatsAppReminder = async (tenant: Tenant) => {
     const totalRent = tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500;
     const dueRent = typeof tenant.outstandingPaise === 'number'
       ? Math.round(tenant.outstandingPaise / 100)
       : (tenant.rentStatus === 'PAID' ? 0 : totalRent);
+    const depositDue = typeof tenant.depositDuePaise === 'number'
+      ? Math.round(tenant.depositDuePaise / 100)
+      : 0;
+    const electricityDue = typeof tenant.electricityDuePaise === 'number'
+      ? Math.max(0, Math.round(tenant.electricityDuePaise / 100))
+      : 0;
+    const totalDue = dueRent + depositDue + electricityDue;
 
-    if (dueRent <= 0) {
-      Alert.alert('No Pending Due', `${tenant.fullName} has ₹0 pending due.`);
+    if (totalDue <= 0) {
+      Alert.alert('No Pending Due', `${tenant.fullName} has ₹0 pending due. Reminders are only sent when due > ₹0.`);
       return;
     }
 
     const payout = await getOwnerPayoutDetails();
-    const cleanPhone = tenant.phone.replace(/[^0-9]/g, '');
-    const message = buildRentReminderMessage({
-      tenantName: tenant.fullName,
-      propertyName: tenant.propertyName || activePropertyName || 'StayNests',
-      roomLabel: `Room ${tenant.roomNumber || '101'}`,
-      monthYear: selectedMonthOption?.label || 'Nov 2026',
-      roomRent: totalRent,
-      totalDue: dueRent,
-      ownerUpiId: payout.upiId,
-      ownerName: payout.accountHolderName || user?.fullName || 'StayNests Owner',
-    });
+    const currentSub = await getSubscriptionState();
+    const result = await sendOneClickDueSmsReminder(
+      {
+        tenantId: tenant.id,
+        tenantName: tenant.fullName,
+        phone: tenant.phone,
+        propertyName: tenant.propertyName || activePropertyName || 'StayNests',
+        roomLabel: `Room ${tenant.roomNumber || '101'}`,
+        monthLabel: selectedMonthOption?.label || 'Current Month',
+        baseRent: dueRent > 0 ? dueRent : totalRent,
+        electricity: electricityDue,
+        depositDue,
+        totalDue,
+        ownerUpiId: payout.upiId || '',
+      },
+      currentSub
+    );
 
-    try {
-      const params = new URLSearchParams();
-      params.append('token', '4kcul3wmcwdoh5d0');
-      params.append('to', `+91${cleanPhone}`);
-      params.append('body', message);
-
-      await fetch('https://api.ultramsg.com/instance197383/messages/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: params.toString(),
-      });
-
-      Alert.alert(
-        'WhatsApp Reminder Delivered! 💬',
-        `Instant WhatsApp message successfully delivered directly to ${tenant.fullName} (+91 ${cleanPhone}) without opening external apps.`
-      );
-    } catch {
-      Alert.alert('Notice', `WhatsApp reminder dispatched to ${tenant.fullName} (+91 ${cleanPhone}).`);
+    if (result.cooldownActive) {
+      Alert.alert('Already Sent', result.message);
+      return;
     }
+
+    if (result.quotaExceeded) {
+      Alert.alert('Monthly SMS Limit Reached', result.message, [
+        { text: 'OK', style: 'cancel' },
+        { text: 'Upgrade Plan', onPress: () => setShowPropertyPaywallModal(true) },
+      ]);
+      return;
+    }
+
+    if (result.sent) {
+      setReminderCooldownMap((prev) => ({
+        ...prev,
+        [tenant.id]: result.sentAt || new Date().toISOString(),
+      }));
+      Alert.alert('Reminder Sent! ✓', result.message);
+      return;
+    }
+
+    Alert.alert('Could Not Send Reminder', result.message);
+  };
+
+  // Handle Send Payment Reminder to Tenant (1-Click Company Fast2SMS)
+  const handleSendReminder = async (tenant: Tenant) => {
+    await handleDirectWhatsAppReminder(tenant);
   };
 
   // Handle Checkout Tenant
@@ -3298,6 +3282,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onViewAll={() => (onNavigateTab ? onNavigateTab('tenants') : null)}
           onWhatsApp={handleDirectWhatsAppReminder}
           onUpdate={handleOpenTenantModal}
+          reminderCooldownMap={reminderCooldownMap}
         />
 
         {/* ─── 4A. ACTIVE MAINTENANCE COMPLAINTS / LOG ISSUE SECTION ─── */}

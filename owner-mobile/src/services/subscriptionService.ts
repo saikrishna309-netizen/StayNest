@@ -299,18 +299,28 @@ export const canAddProperty = (state: SubscriptionState, currentPropertiesCount:
   return currentPropertiesCount < FREE_MAX_PROPERTIES;
 };
 
+export const getReminderMonthlyLimit = (state: SubscriptionState): number => {
+  if (!isProActive(state)) return FREE_MAX_WHATSAPP_REMINDERS_PER_MONTH;
+  const code = (state.planCode || '').toUpperCase();
+  if (code === 'PRO_399' || (state.maxProperties && state.maxProperties >= 999)) {
+    return Infinity;
+  }
+  return 200; // ₹149 Pro plan = 200 SMS reminders/month
+};
+
 export const canSendWhatsAppReminder = async (
   state: SubscriptionState,
   monthKey = getCurrentYearMonth()
 ): Promise<{ allowed: boolean; used: number; limit: number }> => {
   const used = await getMonthlyReminderCount(monthKey);
-  if (isProActive(state)) {
+  const limit = getReminderMonthlyLimit(state);
+  if (!Number.isFinite(limit)) {
     return { allowed: true, used, limit: Infinity };
   }
   return {
-    allowed: used < FREE_MAX_WHATSAPP_REMINDERS_PER_MONTH,
+    allowed: used < limit,
     used,
-    limit: FREE_MAX_WHATSAPP_REMINDERS_PER_MONTH,
+    limit,
   };
 };
 

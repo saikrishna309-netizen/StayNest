@@ -4,12 +4,14 @@ import Svg, { Path } from 'react-native-svg';
 import { Tenant } from '../types';
 import { GlassCard } from './GlassCard';
 import { ScalePressable } from './ScalePressable';
+import { isTenantIn24hCooldown, ReminderCooldownMap } from '../services/reminderService';
 
 interface RentDueSectionProps {
   dueTenants: Tenant[];
   onViewAll: () => void;
   onWhatsApp: (tenant: Tenant) => void;
   onUpdate: (tenant: Tenant) => void;
+  reminderCooldownMap?: ReminderCooldownMap;
 }
 
 export const RentDueSection: React.FC<RentDueSectionProps> = ({
@@ -17,6 +19,7 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
   onViewAll,
   onWhatsApp,
   onUpdate,
+  reminderCooldownMap = {},
 }) => {
   return (
     <GlassCard borderRadius={24} padding={18} style={styles.outerCard}>
@@ -129,19 +132,38 @@ export const RentDueSection: React.FC<RentDueSectionProps> = ({
                   </View>
 
                   <View style={styles.actionsRow}>
-                    {/* Circular Frosted WhatsApp */}
-                    <ScalePressable
-                      style={styles.whatsAppCircle}
-                      onPress={() => onWhatsApp(t)}
-                      scaleTo={0.96}
-                    >
-                      <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
-                        <Path
-                          d="M12 2C6.48 2 2 6.48 2 12c0 1.85.5 3.58 1.38 5.07L2 22l5.08-1.33C8.53 21.52 10.21 22 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2zm5.47 14.21c-.23.65-1.34 1.24-1.85 1.32-.47.07-1.08.1-1.74-.11-.4-.13-.92-.3-1.58-.59-2.78-1.2-4.6-4.01-4.74-4.2-.14-.19-1.13-1.5-1.13-2.86 0-1.36.71-2.03.97-2.31.26-.28.56-.35.75-.35.19 0 .37 0 .54.01.17.01.4-.07.63.48.23.56.79 1.93.86 2.07.07.14.12.31.02.5-.09.19-.14.31-.28.48-.14.17-.29.38-.42.51-.14.14-.28.29-.12.57.16.28.72 1.19 1.55 1.93 1.07.95 1.97 1.25 2.25 1.39.28.14.44.12.6-.07.16-.19.69-.8.88-1.08.19-.28.37-.23.63-.14.26.09 1.63.77 1.91.91.28.14.47.21.54.33.07.12.07.69-.16 1.34z"
-                          fill="#16A34A"
-                        />
-                      </Svg>
-                    </ScalePressable>
+                    {/* 1-Click Company SMS Reminder / Sent Badge */}
+                    {isTenantIn24hCooldown(t.id, reminderCooldownMap).inCooldown ? (
+                      <ScalePressable
+                        style={{
+                          backgroundColor: '#ecfdf5',
+                          borderWidth: 1,
+                          borderColor: '#a7f3d0',
+                          paddingHorizontal: 9,
+                          paddingVertical: 6,
+                          borderRadius: 12,
+                        }}
+                        onPress={() => onWhatsApp(t)}
+                        scaleTo={0.96}
+                      >
+                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#059669' }}>
+                          ✓ Reminder Sent
+                        </Text>
+                      </ScalePressable>
+                    ) : (
+                      <ScalePressable
+                        style={styles.whatsAppCircle}
+                        onPress={() => onWhatsApp(t)}
+                        scaleTo={0.96}
+                      >
+                        <Svg width={17} height={17} viewBox="0 0 24 24" fill="none">
+                          <Path
+                            d="M12 2C6.48 2 2 6.48 2 12c0 1.85.5 3.58 1.38 5.07L2 22l5.08-1.33C8.53 21.52 10.21 22 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2zm5.47 14.21c-.23.65-1.34 1.24-1.85 1.32-.47.07-1.08.1-1.74-.11-.4-.13-.92-.3-1.58-.59-2.78-1.2-4.6-4.01-4.74-4.2-.14-.19-1.13-1.5-1.13-2.86 0-1.36.71-2.03.97-2.31.26-.28.56-.35.75-.35.19 0 .37 0 .54.01.17.01.4-.07.63.48.23.56.79 1.93.86 2.07.07.14.12.31.02.5-.09.19-.14.31-.28.48-.14.17-.29.38-.42.51-.14.14-.28.29-.12.57.16.28.72 1.19 1.55 1.93 1.07.95 1.97 1.25 2.25 1.39.28.14.44.12.6-.07.16-.19.69-.8.88-1.08.19-.28.37-.23.63-.14.26.09 1.63.77 1.91.91.28.14.47.21.54.33.07.12.07.69-.16 1.34z"
+                            fill="#16A34A"
+                          />
+                        </Svg>
+                      </ScalePressable>
+                    )}
 
                     {/* Circular Frosted Call */}
                     <ScalePressable

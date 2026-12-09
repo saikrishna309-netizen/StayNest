@@ -1,5 +1,6 @@
 package com.staynest.superadmin.controller;
 
+import com.staynest.auth.service.SmsService;
 import com.staynest.auth.service.WhatsAppService;
 import com.staynest.security.UserPrincipal;
 import com.staynest.subscription.dto.OwnerSubscriptionResponse;
@@ -19,11 +20,13 @@ public class OwnerPortalSyncController {
     private final JdbcTemplate jdbc;
     private final SubscriptionService subscriptionService;
     private final WhatsAppService whatsAppService;
+    private final SmsService smsService;
 
-    public OwnerPortalSyncController(JdbcTemplate jdbc, SubscriptionService subscriptionService, WhatsAppService whatsAppService) {
+    public OwnerPortalSyncController(JdbcTemplate jdbc, SubscriptionService subscriptionService, WhatsAppService whatsAppService, SmsService smsService) {
         this.jdbc = jdbc;
         this.subscriptionService = subscriptionService;
         this.whatsAppService = whatsAppService;
+        this.smsService = smsService;
     }
 
     @GetMapping("/config")
@@ -257,17 +260,160 @@ public class OwnerPortalSyncController {
 
     @PostMapping("/whatsapp/send-reminder")
     public ResponseEntity<Map<String, Object>> sendWhatsAppReminder(
-            @RequestBody Map<String, String> body) {
-        String phone = body.getOrDefault("phone", "").trim();
-        String message = body.getOrDefault("message", "").trim();
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestBody Map<String, Object> body) {
+        return sendSmsDueReminder(currentUser, body);
+    }
+
+    private int resolveMonthlySmsLimit(OwnerSubscriptionResponse sub) {
+        if (sub == null) return 5;
+        String planCode = sub.getPlanCode() != null ? sub.getPlanCode().toUpperCase() : "";
+        if ("PRO_399".equals(planCode) || sub.getMaxProperties() >= 999) {
+            return -1; // Unlimited
+        }
+        if (sub.isHasFullAccess() || "PRO_149".equals(planCode) || "PRO_TRIAL".equals(sub.getPlanTier()) || "PRO_ACTIVE".equals(sub.getPlanTier())) {
+            return 200; // ₹149 plan = 200 messages/month
+        }
+        return 5;
+    }
+
+    @GetMapping("/reminders/status")
+    public ResponseEntity<Map<String, Object>> getReminderStatus(
+            @AuthenticationPrincipal UserPrincipal currentUser) {
+        UUID ownerId = currentUser.getId();
+        String monthKey = java.time.YearMonth.now(java.time.ZoneOffset.UTC).toString();
+        OwnerSubscriptionResponse sub = null;
+        try {
+            sub = subscriptionService.getCurrentSubscription(ownerId);
+        } catch (Exception ignored) {}
+
+        int monthlyLimit = resolveMonthlySmsLimit(sub);
+        boolean isUnlimited = monthlyLimit < 0;
+
+        int usedThisMonth = 0;
+        Map<String, String> sentTenants = new LinkedHashMap<>();
+        try {
+            Integer cnt = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM owner_sms_reminders WHERE owner_id = ? AND month_key = ?",
+                    Integer.class, ownerId, monthKey);
+            usedThisMonth = cnt != null ? cnt : 0;
+
+            List<Map<String, Object>> recent = jdbc.queryForList("""
+                    SELECT tenant_id, MAX(sent_at) AS last_sent_at
+                    FROM owner_sms_reminders
+                    WHERE owner_id = ? AND sent_at > NOW() - INTERVAL '24 hours'
+                    GROUP BY tenant_id
+                    """, ownerId);
+            for (Map<String, Object> row : recent) {
+                Object tid = row.get("tenant_id");
+                Object ts = row.get("last_sent_at");
+                if (tid != null && ts != null) {
+                    sentTenants.put(String.valueOf(tid), String.valueOf(ts));
+                }
+            }
+        } catch (Exception ignored) {}
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("usedThisMonth", usedThisMonth);
+        out.put("monthlyLimit", monthlyLimit);
+        out.put("isUnlimited", isUnlimited);
+        out.put("planCode", sub != null ? sub.getPlanCode() : "FREE");
+        out.put("sentTenants", sentTenants);
+        return ResponseEntity.ok(out);
+    }
+
+    @PostMapping("/reminders/send-sms")
+    public ResponseEntity<Map<String, Object>> sendSmsDueReminder(
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestBody Map<String, Object> body) {
+        UUID ownerId = currentUser.getId();
+        String tenantId = body.get("tenantId") != null ? String.valueOf(body.get("tenantId")).trim() : "";
+        String tenantName = body.get("tenantName") != null ? String.valueOf(body.get("tenantName")).trim() : "Tenant";
+        String phone = body.get("phone") != null ? String.valueOf(body.get("phone")).trim() : "";
+        String message = body.get("message") != null ? String.valueOf(body.get("message")).trim() : "";
+        String reason = body.get("reason") != null ? String.valueOf(body.get("reason")).trim() : "Pending Rent / Utility Due";
+        long dueAmountRupees = 0;
+        if (body.get("dueAmountRupees") instanceof Number n) {
+            dueAmountRupees = n.longValue();
+        }
+
         if (phone.isBlank() || message.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("sent", false, "message", "Phone and message are required."));
         }
-        WhatsAppService.WhatsAppResult result = whatsAppService.sendCustomMessage(phone, message);
-        return ResponseEntity.ok(Map.of(
-                "sent", result.success(),
-                "message", result.message()
-        ));
+
+        String monthKey = java.time.YearMonth.now(java.time.ZoneOffset.UTC).toString();
+        OwnerSubscriptionResponse sub = null;
+        try {
+            sub = subscriptionService.getCurrentSubscription(ownerId);
+        } catch (Exception ignored) {}
+
+        int monthlyLimit = resolveMonthlySmsLimit(sub);
+        boolean isUnlimited = monthlyLimit < 0;
+
+        // 1. Enforce 24-hour cooldown per tenant
+        if (!tenantId.isBlank()) {
+            try {
+                List<Map<String, Object>> recent = jdbc.queryForList("""
+                        SELECT sent_at FROM owner_sms_reminders
+                        WHERE owner_id = ? AND tenant_id = ? AND sent_at > NOW() - INTERVAL '24 hours'
+                        ORDER BY sent_at DESC LIMIT 1
+                        """, ownerId, tenantId);
+                if (!recent.isEmpty()) {
+                    Map<String, Object> resp = new LinkedHashMap<>();
+                    resp.put("sent", false);
+                    resp.put("cooldownActive", true);
+                    resp.put("lastSentAt", String.valueOf(recent.get(0).get("sent_at")));
+                    resp.put("message", "Reminder already sent to " + tenantName + ". Please try again after 24 hours.");
+                    return ResponseEntity.ok(resp);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // 2. Enforce monthly quota (₹149 = 200/month, ₹399 = Unlimited)
+        int usedThisMonth = 0;
+        try {
+            Integer cnt = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM owner_sms_reminders WHERE owner_id = ? AND month_key = ?",
+                    Integer.class, ownerId, monthKey);
+            usedThisMonth = cnt != null ? cnt : 0;
+        } catch (Exception ignored) {}
+
+        if (!isUnlimited && usedThisMonth >= monthlyLimit) {
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("sent", false);
+            resp.put("quotaExceeded", true);
+            resp.put("usedThisMonth", usedThisMonth);
+            resp.put("monthlyLimit", monthlyLimit);
+            resp.put("message", "Monthly SMS limit reached (" + usedThisMonth + "/" + monthlyLimit + "). Upgrade to ₹399 Pro Plus for unlimited reminders.");
+            return ResponseEntity.ok(resp);
+        }
+
+        // 3. Dispatch via Fast2SMS company account
+        SmsService.SmsResult smsResult = smsService.sendCustomSms(phone, message);
+        if (!smsResult.success()) {
+            return ResponseEntity.ok(Map.of(
+                    "sent", false,
+                    "message", smsResult.message() != null ? smsResult.message() : "SMS gateway failed to deliver."
+            ));
+        }
+
+        String sentAtIso = java.time.Instant.now().toString();
+        try {
+            jdbc.update("""
+                    INSERT INTO owner_sms_reminders (id, owner_id, tenant_id, tenant_name, phone, due_amount_rupees, reason, message, month_key, sent_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                    """, UUID.randomUUID(), ownerId, tenantId.isBlank() ? phone : tenantId, tenantName, phone, dueAmountRupees, reason, message, monthKey);
+        } catch (Exception ignored) {}
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sent", true);
+        out.put("usedThisMonth", usedThisMonth + 1);
+        out.put("monthlyLimit", monthlyLimit);
+        out.put("isUnlimited", isUnlimited);
+        out.put("tenantId", tenantId);
+        out.put("sentAt", sentAtIso);
+        out.put("message", "SMS reminder sent to " + tenantName + " via StayNests.");
+        return ResponseEntity.ok(out);
     }
 
     // ── OWNER MAINTENANCE ISSUES (PERSISTED WITH PHOTOS ACROSS LOGOUT/LOGIN) ──

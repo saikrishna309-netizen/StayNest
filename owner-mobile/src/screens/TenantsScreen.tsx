@@ -49,6 +49,12 @@ import {
   isProActive,
   SubscriptionState,
 } from '../services/subscriptionService';
+import {
+  isTenantIn24hCooldown,
+  ReminderCooldownMap,
+  sendOneClickDueSmsReminder,
+  syncReminderStatusFromServer,
+} from '../services/reminderService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
 import { MonthlyInvoiceModal } from '../components/modals/MonthlyInvoiceModal';
 import { OnboardResidentModal } from '../components/modals/OnboardResidentModal';
@@ -188,6 +194,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const [savingBill, setSavingBill] = useState(false);
   const [subState, setSubState] = useState<SubscriptionState | null>(null);
   const [waRemindersUsed, setWaRemindersUsed] = useState(0);
+  const [reminderCooldownMap, setReminderCooldownMap] = useState<ReminderCooldownMap>({});
   const [showPaywallModal, setShowPaywallModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const formScrollRef = useRef<any>(null);
@@ -291,16 +298,20 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tRes, pRes, billsList, loadedSub, usedCount] = await Promise.all([
+      const [tRes, pRes, billsList, loadedSub, usedCount, reminderSync] = await Promise.all([
         apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => ({ content: [] })),
         apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] })),
         getAllMonthlyBills(),
         syncSubscriptionFromServer(),
         getMonthlyReminderCount(selectedMonth),
+        syncReminderStatusFromServer(),
       ]);
       setMonthlyBills(billsList);
       setSubState(loadedSub);
-      setWaRemindersUsed(usedCount);
+      setWaRemindersUsed(typeof reminderSync?.usedThisMonth === 'number' ? reminderSync.usedThisMonth : usedCount);
+      if (reminderSync?.cooldownMap) {
+        setReminderCooldownMap(reminderSync.cooldownMap);
+      }
       let loadedTenants: Tenant[] = (tRes.content as Tenant[]) || [];
       let loadedProps: Property[] = (pRes.content as Property[]) || [];
       try {
@@ -1085,7 +1096,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   };
 
-  // Universal WhatsApp Reminder (All PG & Rental Building properties, targets pending_due > 0)
+  // 1-Click Company Fast2SMS Due Reminder (24h cooldown per tenant, ₹149=200/mo, ₹399=Unlimited)
   const handleDirectWhatsAppReminder = async (tenant: Tenant) => {
     const monthBill = getMonthlyBill(monthlyBills, tenant.id, selectedMonth);
     const baseRent = monthBill?.baseRent ?? (tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500);
@@ -1117,142 +1128,70 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
 
     const currentSub = subState || (await getSubscriptionState());
-    const quota = await canSendWhatsAppReminder(currentSub, selectedMonth);
-    if (!quota.allowed) {
-      setShowPaywallModal(true);
-      return;
-    }
-
     const payout = await getOwnerPayoutDetails();
-    const clean91Phone = normalizeIndianPhone(tenant.phone);
     const propObj = properties.find((p) => p.id === tenant.propertyId);
     const isRentalProp = propObj?.propertyType === 'RENTAL_BUILDING' || tenant.bedLabel === 'Unit';
     const roomLabel = isRentalProp
       ? `Flat ${tenant.roomNumber || '101'}`
       : `Room ${tenant.roomNumber || '101'} (${tenant.bedLabel || 'Bed 1'})`;
 
-    const dispatchWhatsApp = async (upiIdToUse?: string) => {
-      const nextCount = await incrementMonthlyReminderCount(selectedMonth);
-      setWaRemindersUsed(nextCount);
-      const message = buildRentReminderMessage({
+    const result = await sendOneClickDueSmsReminder(
+      {
+        tenantId: tenant.id,
         tenantName: tenant.fullName,
+        phone: tenant.phone,
         propertyName: tenant.propertyName || propObj?.name || 'StayNests',
         roomLabel,
-        monthYear: selectedMonthOption?.label || 'November 2026',
-        roomRent: baseRent,
-        units: monthBill?.units || 0,
+        monthLabel: selectedMonthOption?.label || 'November 2026',
+        baseRent,
         electricity: electricityAmt,
         maintenance: maintenanceAmt,
+        depositDue: depositDueAmt,
+        paidAmount: paidAmt,
         totalDue: dueRent,
-        ownerUpiId: upiIdToUse,
-        ownerName: payout.accountHolderName || tenant.propertyName || 'StayNests Owner',
-      });
+        ownerUpiId: payout.upiId || '',
+      },
+      currentSub,
+      selectedMonth
+    );
 
-      try {
-        const directRes = await apiClient<{ sent?: boolean; message?: string }>('/owner/whatsapp/send-reminder', {
-          method: 'POST',
-          body: JSON.stringify({
-            phone: clean91Phone,
-            message,
-          }),
-        });
-        if (directRes?.sent) {
-          showGlassSuccess({
-            title: 'WhatsApp Reminder Sent!',
-            message: `Payment reminder sent directly to ${tenant.fullName} (+${clean91Phone}) via WhatsApp.`,
-            buttonText: 'Done',
-          });
-          return;
-        }
-      } catch {
-        // Fallback to wa.me deep link if server-side WhatsApp gateway is unavailable
-      }
-
-      const waUrl = `https://wa.me/${clean91Phone}?text=${encodeURIComponent(message)}`;
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.open(waUrl, '_blank');
-      } else {
-        Linking.openURL(waUrl).catch(() =>
-          Alert.alert('WhatsApp Unavailable', `Could not open WhatsApp for +${clean91Phone}.`)
-        );
-      }
-    };
-
-    if (!payout.upiId && Platform.OS !== 'web') {
-      Alert.alert(
-        'Add Your UPI ID',
-        'Add your UPI ID in Profile to include a direct payment link in WhatsApp reminders.',
-        [
-          ...(onNavigateToProfile
-            ? [{ text: 'Go to Profile', onPress: () => onNavigateToProfile() }]
-            : []),
-          { text: 'Send Anyway', onPress: () => dispatchWhatsApp('') },
-        ]
-      );
+    if (result.cooldownActive) {
+      Alert.alert('Already Sent', result.message);
       return;
     }
 
-    await dispatchWhatsApp(payout.upiId || '');
+    if (result.quotaExceeded) {
+      Alert.alert('Monthly SMS Limit Reached', result.message, [
+        { text: 'OK', style: 'cancel' },
+        { text: 'Upgrade Plan', onPress: () => setShowPaywallModal(true) },
+      ]);
+      return;
+    }
+
+    if (result.sent) {
+      setReminderCooldownMap((prev) => ({
+        ...prev,
+        [tenant.id]: result.sentAt || new Date().toISOString(),
+      }));
+      if (typeof result.usedThisMonth === 'number') {
+        setWaRemindersUsed(result.usedThisMonth);
+      } else {
+        setWaRemindersUsed((c) => c + 1);
+      }
+      showGlassSuccess({
+        title: 'Reminder Sent!',
+        message: result.message,
+        buttonText: 'Done',
+      });
+      return;
+    }
+
+    Alert.alert('Could Not Send Reminder', result.message);
   };
 
-  // Send Rent Reminder Modal / Prompt
+  // Send Rent Reminder (1-Click Company Fast2SMS)
   const handleSendReminder = async (tenant: Tenant) => {
-    const totalRent = tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500;
-    const dueRent = typeof tenant.outstandingPaise === 'number'
-      ? Math.round(tenant.outstandingPaise / 100)
-      : (tenant.rentStatus === 'PAID' ? 0 : totalRent);
-
-    if (dueRent <= 0) {
-      Alert.alert('No Pending Due', `${tenant.fullName} has ₹0 pending due. Payment reminders are only sent when due > ₹0.`);
-      return;
-    }
-
-    if (Platform.OS === 'web') {
-      await handleDirectWhatsAppReminder(tenant);
-      return;
-    }
-
-    const payout = await getOwnerPayoutDetails();
-    const propObj = properties.find((p) => p.id === tenant.propertyId);
-    const isRentalProp = propObj?.propertyType === 'RENTAL_BUILDING' || tenant.bedLabel === 'Unit';
-    const roomLabel = isRentalProp
-      ? `Flat ${tenant.roomNumber || '101'}`
-      : `Room ${tenant.roomNumber || '101'} (${tenant.bedLabel || 'Bed 1'})`;
-
-    const message = buildRentReminderMessage({
-      tenantName: tenant.fullName,
-      propertyName: tenant.propertyName || propObj?.name || 'StayNests',
-      roomLabel,
-      monthYear: selectedMonthOption?.label || 'Nov 2026',
-      roomRent: totalRent,
-      totalDue: dueRent,
-      ownerUpiId: payout.upiId,
-      ownerName: payout.accountHolderName || tenant.propertyName || 'StayNests Owner',
-    });
-
-    Alert.alert(
-      'Payment Reminder',
-      `Send ₹${dueRent.toLocaleString('en-IN')} reminder${payout.upiId ? ` (with UPI link to ${payout.upiId})` : ''} to ${tenant.fullName}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Send via WhatsApp',
-          onPress: () => {
-            void handleDirectWhatsAppReminder(tenant);
-          },
-        },
-        {
-          text: 'Send SMS',
-          onPress: () => {
-            const cleanPhone = tenant.phone.replace(/[^0-9]/g, '');
-            const smsUrl = `sms:${cleanPhone}?body=${encodeURIComponent(message)}`;
-            Linking.openURL(smsUrl).catch(() =>
-              Alert.alert('✓ SMS Prepared', `Payment reminder ready for ${tenant.phone}.`)
-            );
-          },
-        },
-      ]
-    );
+    await handleDirectWhatsAppReminder(tenant);
   };
 
   // Handle Checkout
@@ -2234,16 +2173,38 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                       </TouchableOpacity>
 
                       {dueRent > 0 ? (
-                        <TouchableOpacity
-                          style={styles.whatsAppCircleBtn}
-                          onPress={(e: any) => {
-                            e?.stopPropagation?.();
-                            handleDirectWhatsAppReminder(t);
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <WhatsAppLogoIcon size={14} color="#ffffff" />
-                        </TouchableOpacity>
+                        isTenantIn24hCooldown(t.id, reminderCooldownMap).inCooldown ? (
+                          <TouchableOpacity
+                            style={{
+                              backgroundColor: '#ecfdf5',
+                              borderWidth: 1,
+                              borderColor: '#a7f3d0',
+                              paddingHorizontal: 8,
+                              paddingVertical: 5,
+                              borderRadius: 8,
+                            }}
+                            onPress={(e: any) => {
+                              e?.stopPropagation?.();
+                              handleDirectWhatsAppReminder(t);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: '#059669' }}>
+                              ✓ Reminder Sent
+                            </Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <TouchableOpacity
+                            style={styles.whatsAppCircleBtn}
+                            onPress={(e: any) => {
+                              e?.stopPropagation?.();
+                              handleDirectWhatsAppReminder(t);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <WhatsAppLogoIcon size={14} color="#ffffff" />
+                          </TouchableOpacity>
+                        )
                       ) : (
                         <View
                           style={{

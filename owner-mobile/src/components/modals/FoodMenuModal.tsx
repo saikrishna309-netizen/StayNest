@@ -13,7 +13,35 @@ import {
   StatusBar,
   Linking,
 } from 'react-native';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { Property, DailyFoodMenu } from '../../types';
+
+const Ionicons: React.FC<{ name: string; size?: number; color?: string }> = ({
+  name,
+  size = 16,
+  color = '#ea580c',
+}) => {
+  const pathMap: Record<string, string> = {
+    'chevron-back': 'M15 18l-6-6 6-6',
+    'chevron-up': 'M18 15l-6-6-6 6',
+    'chevron-down': 'M6 9l6 6 6-6',
+    'close-outline': 'M18 6L6 18M6 6l12 12',
+    'create-outline': 'M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z',
+    'business-outline': 'M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01',
+    'checkmark-circle': 'M22 11.08V12a10 10 0 11-5.93-9.14M22 4L12 14.01l-3-3',
+    'restaurant-outline': 'M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2v0a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7',
+    'sunny-outline': 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
+    'cafe-outline': 'M17 8h1a4 4 0 110 8h-1M3 8h14v9a4 4 0 01-4 4H7a4 4 0 01-4-4Z',
+    'moon-outline': 'M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z',
+  };
+  const d = pathMap[name] || 'M12 2v20M2 12h20';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {name === 'sunny-outline' && <Circle cx="12" cy="12" r="4" stroke={color} strokeWidth="2" />}
+      <Path d={d} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+};
 import { safeStorage } from '../../utils/safeStorage';
 
 interface FoodMenuModalProps {
@@ -245,21 +273,26 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
         {/* Header Bar */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
-            <Text style={styles.backBtnText}>← Back</Text>
+            <Ionicons name="chevron-back" size={20} color="#0f172a" />
           </TouchableOpacity>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>📖 Restaurant Menu Book</Text>
-            <Text style={styles.headerSub}>
-              {hasMenu ? 'Everyday Homestyle Dining' : 'No Active Menu'}
+          <View style={styles.headerCenter}>
+            <Text style={styles.headerTitle} numberOfLines={1}>Food Menu</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {hasMenu ? 'Weekly PG Dining Schedule' : 'No Active Menu'}
             </Text>
           </View>
           <TouchableOpacity
             onPress={() => setIsEditing(!isEditing)}
-            style={[styles.editBtn, isEditing && { backgroundColor: '#fee2e2' }]}
-            activeOpacity={0.7}
+            style={[styles.editBtn, isEditing && styles.editBtnCancel]}
+            activeOpacity={0.75}
           >
+            <Ionicons
+              name={isEditing ? 'close-outline' : 'create-outline'}
+              size={15}
+              color={isEditing ? '#dc2626' : '#ea580c'}
+            />
             <Text style={[styles.editBtnText, isEditing && { color: '#dc2626' }]}>
-              {isEditing ? 'Cancel' : '✏️ Edit Menu'}
+              {isEditing ? 'Cancel' : 'Edit'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -271,13 +304,22 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
             onPress={() => setShowPropertyDropdown(!showPropertyDropdown)}
             activeOpacity={0.8}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 18 }}>🏢</Text>
-              <Text style={styles.propNameText}>{currentPropObj?.name || 'StayNests PG'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <View style={styles.propIconBadge}>
+                <Ionicons name="business-outline" size={16} color="#ea580c" />
+              </View>
+              <Text style={styles.propNameText} numberOfLines={1}>
+                {currentPropObj?.name || 'StayNests PG'}
+              </Text>
             </View>
-            <Text style={{ fontSize: 11, color: '#64748b' }}>
-              {showPropertyDropdown ? '▲' : '▼ Switch PG'}
-            </Text>
+            <View style={styles.switchPill}>
+              <Text style={styles.switchPillText}>Switch</Text>
+              <Ionicons
+                name={showPropertyDropdown ? 'chevron-up' : 'chevron-down'}
+                size={13}
+                color="#ea580c"
+              />
+            </View>
           </TouchableOpacity>
 
           {showPropertyDropdown && (
@@ -293,14 +335,21 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                       setShowPropertyDropdown(false);
                     }}
                   >
+                    <Ionicons
+                      name="business-outline"
+                      size={15}
+                      color={isSelected ? '#ea580c' : '#64748b'}
+                    />
                     <Text
                       style={[
                         styles.propDropdownText,
                         isSelected && { color: '#ea580c', fontWeight: '800' },
                       ]}
+                      numberOfLines={1}
                     >
-                      🏢 {p.name}
+                      {p.name}
                     </Text>
+                    {isSelected && <Ionicons name="checkmark-circle" size={16} color="#ea580c" />}
                   </TouchableOpacity>
                 );
               })}
@@ -312,28 +361,23 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
         {!hasMenu && !isEditing ? (
           <View style={styles.noMenuContainer}>
             <View style={styles.menuBookCover}>
-              {/* Gold Filigree & Header */}
-              <View style={styles.coverGoldBorder}>
-                <View style={styles.coverIconCircle}>
-                  <Text style={{ fontSize: 44 }}>📖</Text>
-                </View>
-                <Text style={styles.coverTitle}>StayNests Dining Book</Text>
-                <View style={styles.coverDivider}>
-                  <Text style={styles.coverDividerStar}>✦ ✦ ✦</Text>
-                </View>
-                <Text style={styles.noMenuHeading}>No Menu Available</Text>
-                <Text style={styles.noMenuDescription}>
-                  A daily food schedule has not been published for this PG yet. When you add a menu, it will be showcased here in restaurant book style for residents to view everyday.
-                </Text>
-
-                <TouchableOpacity
-                  style={styles.setupMenuBtn}
-                  onPress={() => setIsEditing(true)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.setupMenuBtnText}>✏️ Set Up & Edit Menu</Text>
-                </TouchableOpacity>
+              <View style={styles.coverIconCircle}>
+                <Ionicons name="restaurant-outline" size={34} color="#ea580c" />
               </View>
+              <Text style={styles.coverTitle}>StayNests Dining</Text>
+              <Text style={styles.noMenuHeading}>No Menu Available</Text>
+              <Text style={styles.noMenuDescription}>
+                A daily food schedule has not been published for this PG yet. Add your weekly meals so residents can view Breakfast, Lunch, Snacks, and Dinner timings.
+              </Text>
+
+              <TouchableOpacity
+                style={styles.setupMenuBtn}
+                onPress={() => setIsEditing(true)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="create-outline" size={17} color="#ffffff" />
+                <Text style={styles.setupMenuBtnText}>Set Up & Edit Menu</Text>
+              </TouchableOpacity>
             </View>
           </View>
         ) : (
@@ -381,21 +425,15 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
             {/* Restaurant Book Content Body */}
             <ScrollView style={styles.bookBody} contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={styles.restaurantBookPage}>
-                {/* Book Header / Page Title */}
+                {/* Day Header */}
                 <View style={styles.bookPageHeader}>
-                  <View style={styles.bookHeaderCornerLeft}>
-                    <Text style={styles.filigreeText}>⚜️</Text>
-                  </View>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={styles.bookDayTitle}>{selectedDay.toUpperCase()}</Text>
+                  <Text style={styles.bookDayTitle}>{selectedDay}</Text>
+                  <View style={styles.todayBadge}>
                     <Text style={styles.bookCuisineSubtitle}>
                       {selectedDay === dayNames[todayIndex]
-                        ? '🌟 SERVING TODAY • HOMESTYLE PG DINING'
-                        : 'HOMESTYLE PG CATERING SCHEDULE'}
+                        ? 'Serving Today • Homestyle Dining'
+                        : 'Homestyle PG Dining Schedule'}
                     </Text>
-                  </View>
-                  <View style={styles.bookHeaderCornerRight}>
-                    <Text style={styles.filigreeText}>⚜️</Text>
                   </View>
                 </View>
 
@@ -404,8 +442,10 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                 {/* 1. MORNING BREAKFAST */}
                 <View style={styles.courseSection}>
                   <View style={styles.courseHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontSize: 18 }}>🌅</Text>
+                    <View style={styles.courseTitleRow}>
+                      <View style={styles.courseIconBadge}>
+                        <Ionicons name="sunny-outline" size={16} color="#ea580c" />
+                      </View>
                       <Text style={styles.courseTitle}>Morning Breakfast</Text>
                     </View>
                     <View style={styles.courseTimeBadge}>
@@ -413,7 +453,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                     </View>
                   </View>
                   <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgeGreen}>🟢 Pure Veg Homestyle</Text>
+                    <Text style={styles.dietBadgeGreen}>Pure Veg Homestyle</Text>
                   </View>
                   {isEditing ? (
                     <TextInput
@@ -435,8 +475,10 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                 {/* 2. AFTERNOON LUNCH */}
                 <View style={styles.courseSection}>
                   <View style={styles.courseHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontSize: 18 }}>🍛</Text>
+                    <View style={styles.courseTitleRow}>
+                      <View style={styles.courseIconBadge}>
+                        <Ionicons name="restaurant-outline" size={16} color="#ea580c" />
+                      </View>
                       <Text style={styles.courseTitle}>Afternoon Lunch</Text>
                     </View>
                     <View style={styles.courseTimeBadge}>
@@ -444,7 +486,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                     </View>
                   </View>
                   <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgeGreen}>🥗 Traditional Full Thali</Text>
+                    <Text style={styles.dietBadgeGreen}>Traditional Full Thali</Text>
                   </View>
                   {isEditing ? (
                     <TextInput
@@ -466,8 +508,10 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                 {/* 3. HIGH TEA & EVENING SNACKS */}
                 <View style={styles.courseSection}>
                   <View style={styles.courseHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontSize: 18 }}>☕</Text>
+                    <View style={styles.courseTitleRow}>
+                      <View style={styles.courseIconBadge}>
+                        <Ionicons name="cafe-outline" size={16} color="#ea580c" />
+                      </View>
                       <Text style={styles.courseTitle}>High Tea & Snacks</Text>
                     </View>
                     <View style={styles.courseTimeBadge}>
@@ -475,7 +519,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                     </View>
                   </View>
                   <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgeOrange}>☕ Fresh Brew & Crisps</Text>
+                    <Text style={styles.dietBadgeOrange}>Fresh Brew & Crisps</Text>
                   </View>
                   {isEditing ? (
                     <TextInput
@@ -497,8 +541,10 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                 {/* 4. NIGHT DINNER */}
                 <View style={styles.courseSection}>
                   <View style={styles.courseHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ fontSize: 18 }}>🌙</Text>
+                    <View style={styles.courseTitleRow}>
+                      <View style={styles.courseIconBadge}>
+                        <Ionicons name="moon-outline" size={16} color="#ea580c" />
+                      </View>
                       <Text style={styles.courseTitle}>Night Dinner</Text>
                     </View>
                     <View style={styles.courseTimeBadge}>
@@ -506,7 +552,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                     </View>
                   </View>
                   <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgePurple}>🍲 Chef's Warm Dinner</Text>
+                    <Text style={styles.dietBadgePurple}>Chef's Warm Dinner</Text>
                   </View>
                   {isEditing ? (
                     <TextInput
@@ -598,347 +644,395 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1c1917', // Dark restaurant book ambience
+    backgroundColor: '#ffffff',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 10 : 14,
-    paddingBottom: 14,
-    backgroundColor: '#292524',
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 10 : 12,
+    paddingBottom: 12,
+    backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#44403c',
+    borderBottomColor: '#fed7aa',
   },
   backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: '#44403c',
-    borderRadius: 8,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  backBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#e7e5e4',
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
   },
   headerTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '800',
-    color: '#fef08a',
+    color: '#0f172a',
+    textAlign: 'center',
   },
   headerSub: {
     fontSize: 11,
-    color: '#a8a29e',
+    fontWeight: '600',
+    color: '#64748b',
     marginTop: 2,
+    textAlign: 'center',
   },
   editBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: '#d97706',
-    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    backgroundColor: '#fff7ed',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#ea580c',
+  },
+  editBtnCancel: {
+    backgroundColor: '#fef2f2',
+    borderColor: '#fca5a5',
   },
   editBtnText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#ea580c',
   },
   propSelectorWrap: {
-    backgroundColor: '#292524',
+    backgroundColor: '#ffffff',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#44403c',
+    borderBottomColor: '#ffedd5',
   },
   propSelectorBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#1c1917',
-    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#78350f',
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+  },
+  propIconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#fff7ed',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   propNameText: {
-    fontSize: 13,
+    flex: 1,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#fef3c7',
+    color: '#0f172a',
+  },
+  switchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#fff7ed',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  switchPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ea580c',
   },
   propDropdownMenu: {
-    backgroundColor: '#292524',
-    borderRadius: 10,
-    marginTop: 6,
-    borderWidth: 1,
-    borderColor: '#78350f',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    marginTop: 8,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
     overflow: 'hidden',
   },
   propDropdownItem: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#44403c',
+    borderBottomColor: '#fff7ed',
   },
   propDropdownItemActive: {
-    backgroundColor: '#451a03',
+    backgroundColor: '#fff7ed',
   },
   propDropdownText: {
+    flex: 1,
     fontSize: 13,
     fontWeight: '600',
-    color: '#e7e5e4',
+    color: '#334155',
   },
 
-  // ─── NO MENU EMPTY STATE (RESTAURANT COVER) ───
+  // ─── NO MENU EMPTY STATE ───
   noMenuContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,
-    backgroundColor: '#1c1917',
+    backgroundColor: '#ffffff',
   },
   menuBookCover: {
     width: '100%',
     maxWidth: 380,
-    backgroundColor: '#2d1810',
+    backgroundColor: '#ffffff',
     borderRadius: 20,
-    padding: 16,
-    borderWidth: 2,
-    borderColor: '#d4af37',
-    shadowColor: '#000000',
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  coverGoldBorder: {
-    borderWidth: 1.5,
-    borderColor: '#b45309',
-    borderRadius: 14,
-    padding: 24,
+    padding: 26,
     alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+    shadowColor: '#ea580c',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 3,
   },
   coverIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#451a03',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#fff7ed',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#d4af37',
-    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+    marginBottom: 14,
   },
   coverTitle: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#d4af37',
-    letterSpacing: 2,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ea580c',
+    letterSpacing: 1.5,
     textTransform: 'uppercase',
-  },
-  coverDivider: {
-    marginVertical: 10,
-  },
-  coverDividerStar: {
-    color: '#f59e0b',
-    fontSize: 14,
-    letterSpacing: 6,
+    marginBottom: 6,
   },
   noMenuHeading: {
     fontSize: 20,
-    fontWeight: '900',
-    color: '#ffffff',
+    fontWeight: '800',
+    color: '#0f172a',
     textAlign: 'center',
     marginBottom: 8,
   },
   noMenuDescription: {
     fontSize: 13,
-    color: '#d6d3d1',
+    color: '#64748b',
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: 24,
+    marginBottom: 22,
   },
   setupMenuBtn: {
+    flexDirection: 'row',
+    gap: 8,
     backgroundColor: '#ea580c',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingVertical: 14,
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
     alignItems: 'center',
+    justifyContent: 'center',
     width: '100%',
-    shadowColor: '#ea580c',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
   setupMenuBtnText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: '#ffffff',
   },
 
-  // ─── BOOKMARK RIBBONS (DAYS OF WEEK) ───
+  // ─── DAY SELECTOR TABS ───
   ribbonContainer: {
-    backgroundColor: '#292524',
-    paddingVertical: 8,
+    backgroundColor: '#ffffff',
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#44403c',
+    borderBottomColor: '#ffedd5',
   },
   ribbonScroll: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     gap: 8,
   },
   ribbonTab: {
     paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    backgroundColor: '#44403c',
+    paddingHorizontal: 15,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#78350f',
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
   },
   ribbonTabActive: {
-    backgroundColor: '#b45309',
-    borderColor: '#fde047',
+    backgroundColor: '#ea580c',
+    borderColor: '#ea580c',
   },
   ribbonTabToday: {
-    backgroundColor: '#451a03',
-    borderColor: '#ea580c',
+    backgroundColor: '#fff7ed',
+    borderColor: '#fb923c',
   },
   ribbonTabText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#d6d3d1',
+    color: '#475569',
   },
   ribbonTabTextActive: {
     color: '#ffffff',
-    fontWeight: '900',
+    fontWeight: '800',
   },
   ribbonDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
     backgroundColor: '#ea580c',
-    marginTop: 2,
+    marginTop: 3,
   },
 
-  // ─── RESTAURANT BOOK PAGE ───
+  // ─── WHITE MENU CARD ───
   bookBody: {
     flex: 1,
-    padding: 14,
+    padding: 16,
+    backgroundColor: '#ffffff',
   },
   restaurantBookPage: {
-    backgroundColor: '#fffdf9', // Warm ivory parchment
-    borderRadius: 16,
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
     padding: 18,
-    borderWidth: 2,
-    borderColor: '#d4af37', // Gold trimmed restaurant menu book
-    shadowColor: '#000000',
-    shadowOpacity: 0.3,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.04,
     shadowRadius: 10,
-    elevation: 5,
+    elevation: 2,
   },
   bookPageHeader: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
-  },
-  bookHeaderCornerLeft: {
-    width: 24,
-  },
-  bookHeaderCornerRight: {
-    width: 24,
-    alignItems: 'flex-end',
-  },
-  filigreeText: {
-    fontSize: 16,
-    color: '#b45309',
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
   bookDayTitle: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#451a03',
-    letterSpacing: 2,
+    color: '#0f172a',
+    textAlign: 'center',
+  },
+  todayBadge: {
+    marginTop: 6,
+    backgroundColor: '#fff7ed',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fed7aa',
   },
   bookCuisineSubtitle: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#92400e',
-    letterSpacing: 1,
-    marginTop: 2,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ea580c',
+    textAlign: 'center',
   },
   bookOrnamentalLine: {
     height: 1,
-    backgroundColor: '#fde68a',
-    marginVertical: 12,
+    backgroundColor: '#ffedd5',
+    marginVertical: 14,
   },
 
   // ─── COURSE SECTIONS ───
   courseSection: {
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   courseHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 6,
+    gap: 8,
+  },
+  courseTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  courseIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   courseTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#292524',
+    color: '#0f172a',
   },
   courseTimeBadge: {
-    backgroundColor: '#fef3c7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    backgroundColor: '#fff7ed',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#fde68a',
+    borderColor: '#fed7aa',
   },
   courseTimeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#92400e',
+    color: '#ea580c',
   },
   dietBadgeRow: {
     marginBottom: 6,
+    marginLeft: 38,
   },
   dietBadgeGreen: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#15803d',
   },
   dietBadgeOrange: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#c2410c',
   },
   dietBadgePurple: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#7e22ce',
   },
   dishNamesText: {
     fontSize: 14,
     lineHeight: 22,
-    color: '#44403c',
+    color: '#334155',
     fontWeight: '600',
+    marginLeft: 38,
   },
   courseDivider: {
     height: 1,
-    backgroundColor: '#f5f5f4',
-    marginVertical: 10,
+    backgroundColor: '#fff7ed',
+    marginVertical: 12,
   },
   courseInput: {
     backgroundColor: '#ffffff',
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 13,
-    color: '#1c1917',
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 14,
+    color: '#0f172a',
     borderWidth: 1.5,
-    borderColor: '#fdba74',
-    minHeight: 56,
+    borderColor: '#fb923c',
+    minHeight: 58,
     textAlignVertical: 'top',
   },
 

@@ -273,7 +273,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               </View>
               {[
                 { name: 'Properties Allowed', free: 'Up to 2', pro: 'Unlimited (>2)' },
-                { name: 'WhatsApp Reminders', free: 'Unlimited', pro: 'Unlimited' },
+                { name: 'Due SMS Reminders', free: '200 / month', pro: 'Unlimited' },
                 { name: 'Rooms, Beds & Finance', free: 'Full Access', pro: 'Full Access' },
               ].map((row) => (
                 <View key={row.name} style={styles.compareRow}>

@@ -68,6 +68,38 @@ public class SmsService {
         }
     }
 
+    /**
+     * Dispatches a custom transactional/reminder SMS via Fast2SMS (company account).
+     */
+    public SmsResult sendCustomSms(String phone, String message) {
+        if (apiKey == null || apiKey.trim().isEmpty() || "none".equalsIgnoreCase(apiKey)) {
+            log.warn("Fast2SMS API key is not configured, skipping custom SMS for {}", phone);
+            return new SmsResult(false, "Fast2SMS API key not configured");
+        }
+        try {
+            String cleanPhone = phone.replaceAll("[^0-9]", "");
+            if (cleanPhone.length() > 10) {
+                cleanPhone = cleanPhone.substring(cleanPhone.length() - 10);
+            }
+            if (cleanPhone.length() != 10) {
+                return new SmsResult(false, "Invalid 10-digit mobile number");
+            }
+            String safeMessage = (message == null ? "" : message)
+                    .replace("\\", "\\\\")
+                    .replace("\"", "\\\"")
+                    .replace("\r", "")
+                    .replace("\n", " ");
+            String payload = String.format(
+                    "{\"route\":\"q\",\"message\":\"%s\",\"language\":\"english\",\"numbers\":\"%s\"}",
+                    safeMessage, cleanPhone
+            );
+            return postFast2Sms(cleanPhone, payload, "q-reminder");
+        } catch (Exception e) {
+            log.error("Failed to deliver custom SMS via Fast2SMS to {}: {}", phone, e.getMessage(), e);
+            return new SmsResult(false, "Connection error: " + e.getMessage());
+        }
+    }
+
     private SmsResult postFast2Sms(String cleanPhone, String jsonPayload, String routeName) throws Exception {
         log.info("Sending OTP SMS via Fast2SMS (route={}) to +91 {}", routeName, cleanPhone);
 
