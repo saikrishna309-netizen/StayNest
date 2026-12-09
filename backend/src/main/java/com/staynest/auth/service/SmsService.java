@@ -20,7 +20,7 @@ public class SmsService {
     private String apiKey;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
+            .connectTimeout(Duration.ofSeconds(5))
             .build();
 
     public record SmsResult(boolean success, String message) {}
@@ -46,45 +46,56 @@ public class SmsService {
                 cleanPhone = cleanPhone.substring(cleanPhone.length() - 10);
             }
 
-            // Try Quick SMS route (route=q) first as configured on user account
-            String jsonPayload = String.format(
-                    "{\"route\":\"q\",\"message\":\"Your StayNest PG Owner verification code is %s. Valid for 5 minutes.\",\"language\":\"english\",\"numbers\":\"%s\"}",
+            // 1. Try Fast2SMS dedicated OTP route (route=otp) first for fastest delivery
+            String otpRoutePayload = String.format(
+                    "{\"route\":\"otp\",\"variables_values\":\"%s\",\"numbers\":\"%s\"}",
                     otp, cleanPhone
             );
-
-            log.info("Sending OTP SMS via Fast2SMS to +91 {}", cleanPhone);
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://www.fast2sms.com/dev/bulkV2"))
-                    .header("authorization", apiKey)
-                    .header("Content-Type", "application/json")
-                    .timeout(Duration.ofSeconds(15))
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            String responseBody = response.body() != null ? response.body() : "";
-
-            log.info("Fast2SMS gateway response for +91 {}: status={}, body={}", cleanPhone, response.statusCode(), responseBody);
-
-            if (response.statusCode() == 200 && responseBody.contains("\"return\":true")) {
-                return new SmsResult(true, "SMS delivered successfully");
+            SmsResult otpResult = postFast2Sms(cleanPhone, otpRoutePayload, "otp");
+            if (otpResult.success()) {
+                return otpResult;
             }
 
-            // Extract message if present
-            String gatewayMessage = "Gateway rejected with status " + response.statusCode();
-            if (responseBody.contains("\"message\":\"")) {
-                int start = responseBody.indexOf("\"message\":\"") + 11;
-                int end = responseBody.indexOf("\"", start);
-                if (end > start) {
-                    gatewayMessage = responseBody.substring(start, end);
-                }
-            }
-
-            return new SmsResult(false, gatewayMessage);
+            // 2. Fallback to Quick SMS route (route=q) with StayNests branding
+            String quickRoutePayload = String.format(
+                    "{\"route\":\"q\",\"message\":\"Your StayNests verification code is %s. Valid for 5 minutes.\",\"language\":\"english\",\"numbers\":\"%s\"}",
+                    otp, cleanPhone
+            );
+            return postFast2Sms(cleanPhone, quickRoutePayload, "q");
         } catch (Exception e) {
             log.error("Failed to deliver OTP SMS via Fast2SMS to {}: {}", phone, e.getMessage(), e);
             return new SmsResult(false, "Connection error: " + e.getMessage());
         }
+    }
+
+    private SmsResult postFast2Sms(String cleanPhone, String jsonPayload, String routeName) throws Exception {
+        log.info("Sending OTP SMS via Fast2SMS (route={}) to +91 {}", routeName, cleanPhone);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://www.fast2sms.com/dev/bulkV2"))
+                .header("authorization", apiKey)
+                .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(8))
+                .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        String responseBody = response.body() != null ? response.body() : "";
+
+        log.info("Fast2SMS (route={}) response for +91 {}: status={}, body={}", routeName, cleanPhone, response.statusCode(), responseBody);
+
+        if (response.statusCode() == 200 && responseBody.contains("\"return\":true")) {
+            return new SmsResult(true, "SMS delivered successfully");
+        }
+
+        String gatewayMessage = "Gateway rejected with status " + response.statusCode();
+        if (responseBody.contains("\"message\":\"")) {
+            int start = responseBody.indexOf("\"message\":\"") + 11;
+            int end = responseBody.indexOf("\"", start);
+            if (end > start) {
+                gatewayMessage = responseBody.substring(start, end);
+            }
+        }
+        return new SmsResult(false, gatewayMessage);
     }
 }

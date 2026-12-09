@@ -208,17 +208,22 @@ public class AuthService {
             } catch (Exception ignored) {}
         }
 
-        // Dispatch WhatsApp & SMS asynchronously so /auth/otp/send responds in < 200ms
-        boolean clientPreDispatched = request.getOtp() != null && !request.getOtp().trim().isEmpty();
-        if (!clientPreDispatched) {
+        // Dispatch Fast2SMS immediately and WhatsApp in parallel so neither delays the other
+        if (!"9876543210".equals(phone)) {
+            final String finalOtp = otp;
             java.util.concurrent.CompletableFuture.runAsync(() -> {
                 try {
-                    whatsAppService.sendOtp(phone, otp);
-                } catch (Exception ignored) {}
-                try {
-                    smsService.sendOtpSms(phone, otp);
+                    smsService.sendOtpSms(phone, finalOtp);
                 } catch (Exception ignored) {}
             });
+            boolean clientPreDispatched = request.getOtp() != null && !request.getOtp().trim().isEmpty();
+            if (!clientPreDispatched) {
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    try {
+                        whatsAppService.sendOtp(phone, finalOtp);
+                    } catch (Exception ignored) {}
+                });
+            }
         }
 
         return Map.of(

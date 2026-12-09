@@ -90,13 +90,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           `🔐 *StayNests Verification Code*\n\nHello ${fullName.trim() ? fullName.trim() : 'Resident'}!\n\nYour 6-digit WhatsApp OTP is: *${randomOtp}*\n\nValid for 10 minutes. Use this code to verify your mobile number and hold your bed.\n\n— *StayNests PG Living*`
         );
 
-        await fetch('https://api.ultramsg.com/instance197383/messages/chat', {
+        fetch('https://api.ultramsg.com/instance197383/messages/chat', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
           },
           body: params.toString(),
-        });
+        }).catch(() => {});
       } catch (waErr) {
         console.warn('UltraMsg API note:', waErr);
       }
