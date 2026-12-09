@@ -39,7 +39,13 @@ staynest:
       otp-template-id: ${FAST2SMS_OTP_TEMPLATE_ID:}
       reminder-template-id: ${FAST2SMS_REMINDER_TEMPLATE_ID:}
   whatsapp:
-    provider: ${WHATSAPP_PROVIDER:ultramsg}
+    provider: ${WHATSAPP_PROVIDER:meta}
+    meta:
+      phone-number-id: ${META_WA_PHONE_NUMBER_ID:}
+      access-token: ${META_WA_ACCESS_TOKEN:}
+      otp-template: ${META_WA_OTP_TEMPLATE:staynests_otp}
+      reminder-template: ${META_WA_REMINDER_TEMPLATE:staynests_due_reminder}
+      language: ${META_WA_LANGUAGE:en}
     ultramsg:
       instance-id: ${ULTRAMSG_INSTANCE_ID:instance197383}
       token: ${ULTRAMSG_TOKEN:4kcul3wmcwdoh5d0}

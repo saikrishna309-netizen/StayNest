@@ -18,8 +18,23 @@ public class WhatsAppService {
 
     private static final Logger log = LoggerFactory.getLogger(WhatsAppService.class);
 
-    @Value("${staynest.whatsapp.provider:ultramsg}")
+    @Value("${staynest.whatsapp.provider:meta}")
     private String provider;
+
+    @Value("${staynest.whatsapp.meta.phone-number-id:}")
+    private String metaPhoneNumberId;
+
+    @Value("${staynest.whatsapp.meta.access-token:}")
+    private String metaAccessToken;
+
+    @Value("${staynest.whatsapp.meta.otp-template:staynests_otp}")
+    private String metaOtpTemplate;
+
+    @Value("${staynest.whatsapp.meta.reminder-template:staynests_due_reminder}")
+    private String metaReminderTemplate;
+
+    @Value("${staynest.whatsapp.meta.language:en}")
+    private String metaLanguage;
 
     @Value("${staynest.whatsapp.ultramsg.instance-id:}")
     private String ultraMsgInstanceId;
@@ -54,13 +69,23 @@ public class WhatsAppService {
         }
 
         String message = String.format(
-                "Hello! Your StayNest verification code is: *%s*\n\n" +
+                "Hello! Your StayNests verification code is: *%s*\n\n" +
                 "Use this OTP to verify your mobile number and hold your bed. Valid for 10 minutes.\n\n" +
-                "— *StayNest PG Living*",
+                "— *StayNests PG Living*",
                 otp
         );
 
-        // 1. UltraMsg Gateway Route
+        // 1. Meta WhatsApp Cloud API (Official Direct, ~₹0.115/msg)
+        if (isMetaConfigured()) {
+            WhatsAppResult tplRes = sendViaMetaOtpTemplate(cleanPhone, otp);
+            if (tplRes.success()) return tplRes;
+            return sendViaMetaText(cleanPhone, message);
+        }
+
+        // 2. UltraMsg Gateway Route
+        if (isMetaConfigured()) {
+            return sendViaMetaText(cleanPhone, message);
+        }
         if (ultraMsgInstanceId != null && !ultraMsgInstanceId.trim().isEmpty()
                 && ultraMsgToken != null && !ultraMsgToken.trim().isEmpty()) {
             return sendViaUltraMsg(cleanPhone, message);
@@ -83,6 +108,9 @@ public class WhatsAppService {
         String cleanPhone = phone.replaceAll("[^0-9]", "");
         if (cleanPhone.length() == 10) {
             cleanPhone = "91" + cleanPhone;
+        }
+        if (isMetaConfigured()) {
+            return sendViaMetaText(cleanPhone, message);
         }
         if (ultraMsgInstanceId != null && !ultraMsgInstanceId.trim().isEmpty()
                 && ultraMsgToken != null && !ultraMsgToken.trim().isEmpty()) {
@@ -116,6 +144,9 @@ public class WhatsAppService {
                 displayName
         );
 
+        if (isMetaConfigured()) {
+            return sendViaMetaText(cleanPhone, message);
+        }
         if (ultraMsgInstanceId != null && !ultraMsgInstanceId.trim().isEmpty()
                 && ultraMsgToken != null && !ultraMsgToken.trim().isEmpty()) {
             return sendViaUltraMsg(cleanPhone, message);
@@ -147,11 +178,69 @@ public class WhatsAppService {
                 bedLabel != null ? bedLabel : "Bed 1"
         );
 
+        if (isMetaConfigured()) {
+            return sendViaMetaText(cleanPhone, message);
+        }
         if (ultraMsgInstanceId != null && !ultraMsgInstanceId.trim().isEmpty()
                 && ultraMsgToken != null && !ultraMsgToken.trim().isEmpty()) {
             return sendViaUltraMsg(cleanPhone, message);
         }
         return new WhatsAppResult(false, "No gateway configured");
+    }
+
+    private boolean isMetaConfigured() {
+        return metaPhoneNumberId != null && !metaPhoneNumberId.isBlank()
+                && metaAccessToken != null && !metaAccessToken.isBlank();
+    }
+
+    private WhatsAppResult sendViaMetaOtpTemplate(String phoneWithCountry, String otp) {
+        try {
+            String url = String.format("https://graph.facebook.com/v21.0/%s/messages", metaPhoneNumberId.trim());
+            String payload = String.format(
+                    "{\"messaging_product\":\"whatsapp\",\"to\":\"%s\",\"type\":\"template\",\"template\":{\"name\":\"%s\",\"language\":{\"code\":\"%s\"},\"components\":[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]},{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]}]}}",
+                    phoneWithCountry, metaOtpTemplate.trim(), metaLanguage.trim(), otp, otp
+            );
+            return postMetaGraph(url, payload, "otp-template");
+        } catch (Exception e) {
+            return new WhatsAppResult(false, "Meta OTP template error: " + e.getMessage());
+        }
+    }
+
+    public WhatsAppResult sendViaMetaText(String phoneWithCountry, String message) {
+        try {
+            String url = String.format("https://graph.facebook.com/v21.0/%s/messages", metaPhoneNumberId.trim());
+            String safeText = (message == null ? "" : message)
+                    .replace("\\", "\\\\")
+                    .replace("\"", "\\\"")
+                    .replace("\r", "")
+                    .replace("\n", "\\n");
+            String payload = String.format(
+                    "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"%s\",\"type\":\"text\",\"text\":{\"preview_url\":false,\"body\":\"%s\"}}",
+                    phoneWithCountry, safeText
+            );
+            return postMetaGraph(url, payload, "text");
+        } catch (Exception e) {
+            return new WhatsAppResult(false, "Meta text error: " + e.getMessage());
+        }
+    }
+
+    private WhatsAppResult postMetaGraph(String url, String payload, String mode) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Authorization", "Bearer " + metaAccessToken.trim())
+                .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(10))
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        String respBody = response.body() != null ? response.body() : "";
+        log.info("Meta WhatsApp ({}) response status={} body={}", mode, response.statusCode(), respBody);
+
+        if (response.statusCode() >= 200 && response.statusCode() < 300 && respBody.contains("\"messages\"")) {
+            return new WhatsAppResult(true, "Delivered via Meta WhatsApp Cloud API");
+        }
+        return new WhatsAppResult(false, "Meta WhatsApp error (" + response.statusCode() + "): " + respBody);
     }
 
     private WhatsAppResult sendViaUltraMsg(String phoneWithCountry, String message) {
