@@ -24,6 +24,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService {
@@ -37,6 +38,7 @@ public class AuthService {
     @Autowired(required = false)
     private JdbcTemplate jdbcTemplate;
     private final WhatsAppService whatsAppService;
+    private final ConcurrentHashMap<String, Long> recentOtpDispatches = new ConcurrentHashMap<>();
 
     public AuthService(UserRepository userRepository,
                        OwnerProfileRepository ownerProfileRepository,
@@ -208,21 +210,26 @@ public class AuthService {
             } catch (Exception ignored) {}
         }
 
-        // Dispatch Fast2SMS immediately and WhatsApp in parallel so neither delays the other
+        // Dispatch Fast2SMS immediately and WhatsApp in parallel (debounced 10s per phone to prevent duplicate charges)
         if (!"9876543210".equals(phone)) {
-            final String finalOtp = otp;
-            java.util.concurrent.CompletableFuture.runAsync(() -> {
-                try {
-                    smsService.sendOtpSms(phone, finalOtp);
-                } catch (Exception ignored) {}
-            });
-            boolean clientPreDispatched = request.getOtp() != null && !request.getOtp().trim().isEmpty();
-            if (!clientPreDispatched) {
+            long nowMs = System.currentTimeMillis();
+            Long lastSentMs = recentOtpDispatches.get(phone);
+            if (lastSentMs == null || (nowMs - lastSentMs) > 10_000L) {
+                recentOtpDispatches.put(phone, nowMs);
+                final String finalOtp = otp;
                 java.util.concurrent.CompletableFuture.runAsync(() -> {
                     try {
-                        whatsAppService.sendOtp(phone, finalOtp);
+                        smsService.sendOtpSms(phone, finalOtp);
                     } catch (Exception ignored) {}
                 });
+                boolean clientPreDispatched = request.getOtp() != null && !request.getOtp().trim().isEmpty();
+                if (!clientPreDispatched) {
+                    java.util.concurrent.CompletableFuture.runAsync(() -> {
+                        try {
+                            whatsAppService.sendOtp(phone, finalOtp);
+                        } catch (Exception ignored) {}
+                    });
+                }
             }
         }
 

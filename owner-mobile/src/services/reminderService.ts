@@ -10,6 +10,7 @@ import {
 
 const REMINDER_COOLDOWN_KEY = '@staynest_tenant_sms_reminders_24h';
 const COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const inFlightTenants = new Set<string>();
 
 export type ReminderCooldownMap = Record<string, string>; // tenantId -> ISO timestamp
 
@@ -141,7 +142,17 @@ export const sendOneClickDueSmsReminder = async (
     };
   }
 
-  // 1. Check 24-hour cooldown locally first
+  if (inFlightTenants.has(payload.tenantId)) {
+    return {
+      sent: false,
+      cooldownActive: true,
+      message: `Sending reminder to ${payload.tenantName}... Please wait.`,
+    };
+  }
+  inFlightTenants.add(payload.tenantId);
+
+  try {
+    // 1. Check 24-hour cooldown locally first
   const cooldownMap = await getReminderCooldownMap();
   const cd = isTenantIn24hCooldown(payload.tenantId, cooldownMap);
   if (cd.inCooldown) {
@@ -178,8 +189,7 @@ export const sendOneClickDueSmsReminder = async (
   const message = buildDueSmsMessage(payload);
 
   // 3. Dispatch 1-click company Fast2SMS via backend
-  try {
-    const res = await apiClient<SendDueSmsResult>('/owner/reminders/send-sms', {
+  const res = await apiClient<SendDueSmsResult>('/owner/reminders/send-sms', {
       method: 'POST',
       body: JSON.stringify({
         tenantId: payload.tenantId,
@@ -232,5 +242,7 @@ export const sendOneClickDueSmsReminder = async (
       sent: false,
       message: err?.message || 'Network error while sending SMS reminder.',
     };
+  } finally {
+    inFlightTenants.delete(payload.tenantId);
   }
 };

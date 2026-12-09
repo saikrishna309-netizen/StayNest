@@ -35,6 +35,9 @@ staynest:
   sms:
     fast2sms:
       api-key: ${FAST2SMS_API_KEY:qseD4buVIZcIcceLLXOil10MRhiH7BcTfz4pfDrA95x6bHh0zYirXCvs6BYNV8qce04ATbqohB4HZleb}
+      sender-id: ${FAST2SMS_SENDER_ID:}
+      otp-template-id: ${FAST2SMS_OTP_TEMPLATE_ID:}
+      reminder-template-id: ${FAST2SMS_REMINDER_TEMPLATE_ID:}
   whatsapp:
     provider: ${WHATSAPP_PROVIDER:ultramsg}
     ultramsg:

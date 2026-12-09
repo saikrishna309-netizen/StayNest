@@ -19,6 +19,15 @@ public class SmsService {
     @Value("${staynest.sms.fast2sms.api-key:qseD4buVIZcIcceLLXOil10MRhiH7BcTfz4pfDrA95x6bHh0zYirXCvs6BYNV8qce04ATbqohB4HZleb}")
     private String apiKey;
 
+    @Value("${staynest.sms.fast2sms.sender-id:}")
+    private String dltSenderId;
+
+    @Value("${staynest.sms.fast2sms.otp-template-id:}")
+    private String dltOtpTemplateId;
+
+    @Value("${staynest.sms.fast2sms.reminder-template-id:}")
+    private String dltReminderTemplateId;
+
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
@@ -46,7 +55,20 @@ public class SmsService {
                 cleanPhone = cleanPhone.substring(cleanPhone.length() - 10);
             }
 
-            // 1. Try Fast2SMS dedicated OTP route (route=otp) first for fastest delivery
+            // 1. Prefer DLT route (route=dlt, ~₹0.25/SMS) when Sender ID & OTP Template ID are configured
+            if (dltSenderId != null && !dltSenderId.isBlank()
+                    && dltOtpTemplateId != null && !dltOtpTemplateId.isBlank()) {
+                String dltPayload = String.format(
+                        "{\"route\":\"dlt\",\"sender_id\":\"%s\",\"message\":\"%s\",\"variables_values\":\"%s\",\"flash\":0,\"numbers\":\"%s\"}",
+                        dltSenderId.trim(), dltOtpTemplateId.trim(), otp, cleanPhone
+                );
+                SmsResult dltResult = postFast2Sms(cleanPhone, dltPayload, "dlt");
+                if (dltResult.success()) {
+                    return dltResult;
+                }
+            }
+
+            // 2. Try Fast2SMS dedicated OTP route (route=otp, ~₹0.25/SMS once website is verified)
             String otpRoutePayload = String.format(
                     "{\"route\":\"otp\",\"variables_values\":\"%s\",\"numbers\":\"%s\"}",
                     otp, cleanPhone
@@ -56,7 +78,7 @@ public class SmsService {
                 return otpResult;
             }
 
-            // 2. Fallback to Quick SMS route (route=q) with StayNests branding
+            // 3. Fallback to Quick SMS route (route=q)
             String quickRoutePayload = String.format(
                     "{\"route\":\"q\",\"message\":\"Your StayNests verification code is %s. Valid for 5 minutes.\",\"language\":\"english\",\"numbers\":\"%s\"}",
                     otp, cleanPhone
@@ -84,6 +106,24 @@ public class SmsService {
             if (cleanPhone.length() != 10) {
                 return new SmsResult(false, "Invalid 10-digit mobile number");
             }
+
+            if (dltSenderId != null && !dltSenderId.isBlank()
+                    && dltReminderTemplateId != null && !dltReminderTemplateId.isBlank()) {
+                String safeVars = (message == null ? "" : message)
+                        .replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\r", "")
+                        .replace("\n", " ");
+                String dltPayload = String.format(
+                        "{\"route\":\"dlt\",\"sender_id\":\"%s\",\"message\":\"%s\",\"variables_values\":\"%s\",\"flash\":0,\"numbers\":\"%s\"}",
+                        dltSenderId.trim(), dltReminderTemplateId.trim(), safeVars, cleanPhone
+                );
+                SmsResult dltRes = postFast2Sms(cleanPhone, dltPayload, "dlt-reminder");
+                if (dltRes.success()) {
+                    return dltRes;
+                }
+            }
+
             String safeMessage = (message == null ? "" : message)
                     .replace("\\", "\\\\")
                     .replace("\"", "\\\"")
