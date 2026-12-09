@@ -21,7 +21,7 @@ const COMPLIANCE_META: Record<
 > = {
   'privacy-policy': {
     title: 'Privacy Policy',
-    subtitle: 'How StayNest collects, uses, secures, and protects your data',
+    subtitle: 'How StayNests collects, uses, secures, and protects your data',
     badge: 'Play Store & Razorpay Compliant',
     icon: 'fa-shield-halved',
   },
@@ -39,12 +39,12 @@ const COMPLIANCE_META: Record<
   },
   pricing: {
     title: 'Pricing & Billing Transparency',
-    subtitle: 'Clear ₹ plans for StayNest Owner App & resident bookings',
+    subtitle: 'Clear ₹ plans for StayNests Owner App & resident bookings',
     badge: 'Transparent Pricing',
     icon: 'fa-indian-rupee-sign',
   },
   about: {
-    title: 'About StayNest',
+    title: 'About StayNests',
     subtitle: 'Smart PG, Hostel & Rental Property Management Platform',
     badge: 'India',
     icon: 'fa-building',
@@ -57,7 +57,7 @@ const COMPLIANCE_META: Record<
   },
   'delete-account': {
     title: 'Delete Account & Personal Data',
-    subtitle: 'Request permanent deletion of your StayNest account and profile data',
+    subtitle: 'Request permanent deletion of your StayNests account and profile data',
     badge: 'Data Safety',
     icon: 'fa-user-xmark',
   },
@@ -78,11 +78,11 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
     e.preventDefault();
     if (!deletePhone.trim() && !deleteEmail.trim()) return;
     setDeleteSubmitted(true);
-    const subject = encodeURIComponent('StayNest Account Deletion Request');
+    const subject = encodeURIComponent('StayNests Account Deletion Request');
     const body = encodeURIComponent(
-      `Please permanently delete my StayNest account and personal data.\n\nRegistered Phone: ${deletePhone || 'N/A'}\nEmail: ${deleteEmail || 'N/A'}\nReason: ${deleteReason || 'User requested deletion'}`
+      `Please permanently delete my StayNests account and personal data.\n\nRegistered Phone: ${deletePhone || 'N/A'}\nEmail: ${deleteEmail || 'N/A'}\nReason: ${deleteReason || 'User requested deletion'}`
     );
-    window.location.href = `mailto:n.saikrishna@gmail.com?subject=${subject}&body=${body}`;
+    window.location.href = `mailto:support@staynests.com?subject=${subject}&body=${body}`;
   };
 
   return (
@@ -93,7 +93,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
             onClick={onBackHome}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition"
           >
-            <i className="fa-solid fa-arrow-left"></i> Back to StayNest Home
+            <i className="fa-solid fa-arrow-left"></i> Back to StayNests Home
           </button>
           <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
             {meta.badge}
@@ -129,7 +129,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <h1 className="text-2xl sm:text-3xl font-black text-white">{meta.title}</h1>
               <p className="text-sm text-slate-300 mt-1">{meta.subtitle}</p>
               <p className="text-xs text-slate-400 mt-1">
-                Last Updated: November 2026 • StayNest India
+                Last Updated: November 2026 • StayNests India
               </p>
             </div>
           </div>
@@ -139,7 +139,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">1. Information We Collect</h2>
                 <p>
-                  StayNest collects account details (full name, phone number, email address), property listings (property name, address, GPS coordinates, room/bed inventory, rent & deposit amounts), and resident onboarding/KYC records entered by property owners solely to operate StayNest&apos;s PG and rental management services.
+                  StayNests collects account details (full name, phone number, email address), property listings (property name, address, GPS coordinates, room/bed inventory, rent & deposit amounts), and resident onboarding/KYC records entered by property owners solely to operate StayNests&apos;s PG and rental management services.
                 </p>
               </div>
               <div>
@@ -151,13 +151,13 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">3. Payments & Third-Party Services</h2>
                 <p>
-                  Online payments and UPI AutoPay mandates are processed securely through <strong>Razorpay</strong>. StayNest does not store raw UPI PINs, bank passwords, or full card numbers on its servers. All network communication uses HTTPS/TLS encryption.
+                  Online payments and UPI AutoPay mandates are processed securely through <strong>Razorpay</strong>. StayNests does not store raw UPI PINs, bank passwords, or full card numbers on its servers. All network communication uses HTTPS/TLS encryption.
                 </p>
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">4. Data Retention & Deletion</h2>
                 <p>
-                  We do not sell or rent user or tenant data to advertisers. You can permanently delete your account inside the StayNest Owner app (<strong>Profile → Account &amp; Security → Delete Account &amp; Personal Data</strong>) or via our{' '}
+                  We do not sell or rent user or tenant data to advertisers. You can permanently delete your account inside the StayNests Owner app (<strong>Profile → Account &amp; Security → Delete Account &amp; Personal Data</strong>) or via our{' '}
                   <button
                     onClick={() => onNavigate('delete-account')}
                     className="text-orange-400 underline font-bold"
@@ -175,7 +175,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">1. Acceptance of Terms</h2>
                 <p>
-                  By accessing the StayNest website or StayNest PG Owner mobile application, you agree to be bound by these Terms &amp; Conditions and all applicable Indian laws and local housing regulations.
+                  By accessing the StayNests website or StayNests PG Owner mobile application, you agree to be bound by these Terms &amp; Conditions and all applicable Indian laws and local housing regulations.
                 </p>
               </div>
               <div>
@@ -187,13 +187,13 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">3. Subscriptions &amp; Billing</h2>
                 <p>
-                  StayNest offers a Free Starter tier and optional Pro plans (30-day free trial followed by ₹149/month or ₹1,099/year via Razorpay UPI AutoPay). Auto-renewal continues until cancelled by the owner prior to the next billing date.
+                  StayNests offers a Free Starter tier and optional Pro plans (30-day free trial followed by ₹149/month or ₹1,099/year via Razorpay UPI AutoPay). Auto-renewal continues until cancelled by the owner prior to the next billing date.
                 </p>
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">4. Limitation of Liability &amp; Governing Law</h2>
                 <p>
-                  StayNest provides software tools for property management and discovery. Tenancy agreements are strictly between the property owner and resident. These terms are governed by the laws of India.
+                  StayNests provides software tools for property management and discovery. Tenancy agreements are strictly between the property owner and resident. These terms are governed by the laws of India.
                 </p>
               </div>
             </div>
@@ -204,25 +204,25 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">1. 30-Day Free Trial &amp; AutoPay Cancellation</h2>
                 <p>
-                  New StayNest Pro subscriptions include a 30-day free trial (₹0 charged upfront). Owners can cancel UPI AutoPay anytime in one tap inside the app under <strong>Profile → StayNest Plan → Cancel AutoPay</strong> with zero cancellation fees.
+                  New StayNests Pro subscriptions include a 30-day free trial (₹0 charged upfront). Owners can cancel UPI AutoPay anytime in one tap inside the app under <strong>Profile → StayNests Plan → Cancel AutoPay</strong> with zero cancellation fees.
                 </p>
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">2. Subscription Refunds</h2>
                 <p>
-                  If a recurring charge occurs due to a technical error, duplicate payment, or after a verified cancellation before the renewal timestamp, StayNest will issue a 100% refund within <strong>5–7 business days</strong> to the original payment method.
+                  If a recurring charge occurs due to a technical error, duplicate payment, or after a verified cancellation before the renewal timestamp, StayNests will issue a 100% refund within <strong>5–7 business days</strong> to the original payment method.
                 </p>
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">3. PG / Rental Booking Cancellations</h2>
                 <p>
-                  For resident bed holds or bookings made through StayNest, cancellation and refund eligibility follows the specific property&apos;s cancellation policy shown prior to booking confirmation (typically free cancellation up to 48 hours before check-in).
+                  For resident bed holds or bookings made through StayNests, cancellation and refund eligibility follows the specific property&apos;s cancellation policy shown prior to booking confirmation (typically free cancellation up to 48 hours before check-in).
                 </p>
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">4. How to Request a Refund</h2>
                 <p>
-                  Email <strong>n.saikrishna@gmail.com</strong> or call <strong>+91 9515614331</strong> with your registered phone number and Razorpay Payment ID / Transaction reference.
+                  Email <strong>support@staynests.com</strong> or call <strong>+91 9515614331</strong> with your registered phone number and Razorpay Payment ID / Transaction reference.
                 </p>
               </div>
             </div>
@@ -241,7 +241,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                 </ul>
               </div>
               <div className="rounded-2xl bg-gradient-to-br from-orange-500/20 to-amber-500/10 border-2 border-orange-400 p-5">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-orange-300">StayNest Pro (Monthly)</span>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-orange-300">StayNests Pro (Monthly)</span>
                 <div className="text-3xl font-black text-white mt-2">₹149 <span className="text-xs font-semibold text-slate-300">/ month</span></div>
                 <p className="text-xs text-amber-200 mt-2">₹0 for first 30 days • Cancel anytime via UPI AutoPay.</p>
                 <ul className="mt-4 space-y-2 text-xs text-slate-200">
@@ -251,7 +251,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                 </ul>
               </div>
               <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-5">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">StayNest Pro (Yearly)</span>
+                <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">StayNests Pro (Yearly)</span>
                 <div className="text-3xl font-black text-white mt-2">₹1,099 <span className="text-xs font-semibold text-slate-400">/ year</span></div>
                 <p className="text-xs text-slate-300 mt-2">Save compared to monthly billing (all taxes included).</p>
                 <ul className="mt-4 space-y-2 text-xs text-slate-300">
@@ -266,19 +266,19 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
           {slug === 'about' && (
             <div className="space-y-4 text-sm text-slate-200 leading-relaxed">
               <p>
-                <strong>StayNest</strong> is an Indian smart PG, hostel, and rental property management platform built to help owners digitize rooms, beds, resident KYC, rent invoicing, electricity billing, and expense tracking—while giving tenants a transparent discovery experience.
+                <strong>StayNests</strong> is an Indian smart PG, hostel, and rental property management platform built to help owners digitize rooms, beds, resident KYC, rent invoicing, electricity billing, and expense tracking—while giving tenants a transparent discovery experience.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-4">
                   <div className="text-xs font-bold uppercase text-amber-300">Business &amp; Grievance Contact</div>
-                  <div className="mt-2 text-white font-bold">StayNest Smart PG Living</div>
+                  <div className="mt-2 text-white font-bold">StayNests Smart PG Living</div>
                   <div className="text-slate-300 text-xs mt-1">Grievance Officer: Saikrishna Naraharisetti</div>
                   <div className="text-slate-300 text-xs mt-1">Bengaluru, Karnataka, India</div>
                 </div>
                 <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-4">
                   <div className="text-xs font-bold uppercase text-amber-300">Official Support Channels</div>
                   <div className="text-slate-200 text-xs mt-2">Phone: +91 9515614331</div>
-                  <div className="text-slate-200 text-xs mt-1">Email: n.saikrishna@gmail.com</div>
+                  <div className="text-slate-200 text-xs mt-1">Email: support@staynests.com</div>
                   <div className="text-slate-400 text-xs mt-1">Hours: Mon–Sat, 9:00 AM – 7:00 PM IST</div>
                 </div>
               </div>
@@ -294,7 +294,8 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                 </p>
                 <div className="mt-4 space-y-2 text-xs">
                   <div><strong className="text-white">Phone:</strong> <a href="tel:9515614331" className="text-orange-400 hover:underline">+91 9515614331</a></div>
-                  <div><strong className="text-white">Email:</strong> <a href="mailto:n.saikrishna@gmail.com" className="text-orange-400 hover:underline">n.saikrishna@gmail.com</a></div>
+                  <div><strong className="text-white">Email:</strong> <a href="mailto:support@staynests.com" className="text-orange-400 hover:underline">support@staynests.com</a></div>
+                  <div><strong className="text-white">Website:</strong> <a href="https://staynests.com" className="text-orange-400 hover:underline">https://staynests.com</a></div>
                   <div><strong className="text-white">Location:</strong> <span className="text-slate-300">Bengaluru, Karnataka, India</span></div>
                 </div>
               </div>
@@ -314,7 +315,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
           {slug === 'delete-account' && (
             <div className="space-y-5 text-sm text-slate-200">
               <div className="rounded-2xl bg-rose-500/10 border border-rose-400/30 p-4 text-xs text-rose-200 leading-relaxed">
-                <strong>Instant In-App Deletion:</strong> Open the StayNest PG Owner app → go to <strong>Profile → Account &amp; Security → Delete Account &amp; Personal Data</strong> to immediately anonymize your profile and deactivate your account.
+                <strong>Instant In-App Deletion:</strong> Open the StayNests PG Owner app → go to <strong>Profile → Account &amp; Security → Delete Account &amp; Personal Data</strong> to immediately anonymize your profile and deactivate your account.
               </div>
               <form onSubmit={handleDeletionSubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -345,7 +346,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                     type="text"
                     value={deleteReason}
                     onChange={(e) => setDeleteReason(e.target.value)}
-                    placeholder="No longer using StayNest"
+                    placeholder="No longer using StayNests"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-orange-400"
                   />
                 </div>
@@ -357,7 +358,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                 </button>
                 {deleteSubmitted && (
                   <p className="text-xs text-emerald-300 font-semibold">
-                    ✓ Your email client has been opened to complete the deletion request with n.saikrishna@gmail.com.
+                    ✓ Your email client has been opened to complete the deletion request with support@staynests.com.
                   </p>
                 )}
               </form>
@@ -385,7 +386,7 @@ export const ComplianceFooter: React.FC<ComplianceFooterProps> = ({ onNavigate }
                 S
               </div>
               <div>
-                <div className="text-base font-black text-white tracking-tight">StayNest</div>
+                <div className="text-base font-black text-white tracking-tight">StayNests</div>
                 <div className="text-[11px] font-semibold text-amber-300">Smart PG &amp; Rental Living</div>
               </div>
             </div>
@@ -466,7 +467,7 @@ export const ComplianceFooter: React.FC<ComplianceFooterProps> = ({ onNavigate }
                   }}
                   className="text-slate-300 hover:text-orange-400 transition"
                 >
-                  About StayNest
+                  About StayNests
                 </a>
               </li>
               <li>
@@ -482,7 +483,7 @@ export const ComplianceFooter: React.FC<ComplianceFooterProps> = ({ onNavigate }
                 </a>
               </li>
               <li className="text-slate-400">Phone: +91 9515614331</li>
-              <li className="text-slate-400">Email: n.saikrishna@gmail.com</li>
+              <li className="text-slate-400">Email: support@staynests.com</li>
             </ul>
           </div>
 
@@ -512,7 +513,7 @@ export const ComplianceFooter: React.FC<ComplianceFooterProps> = ({ onNavigate }
         </div>
 
         <div className="border-t border-slate-800 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
-          <span>© {new Date().getFullYear()} StayNest India. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} StayNests India. All rights reserved.</span>
           <span>Bengaluru, Karnataka • Support: +91 9515614331</span>
         </div>
       </div>

@@ -331,7 +331,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   const isActive = tenant.active !== false && tenant.stayStatus !== 'TERMINATED';
   const initials = getInitials(tenant.fullName);
   const unitLabel = `Room/Flat ${tenant.roomNumber || '101'} • ${tenant.bedLabel || 'Bed 1'}`;
-  const subLabel = `${unitLabel} • ${tenant.propertyName || 'StayNest PG'}`;
+  const subLabel = `${unitLabel} • ${tenant.propertyName || 'StayNests PG'}`;
   const baseRent = summary.baseRent ?? (tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : summary.totalRent);
   const elecAmt = summary.electricityAmt ?? 0;
 
@@ -346,7 +346,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
 
   const openDirectWhatsAppChat = () => {
     const clean91Phone = normalizeIndianPhone(tenant.phone);
-    const greet = `Hello ${tenant.fullName}, reaching out from ${tenant.propertyName || 'StayNest PG'} (${unitLabel}).`;
+    const greet = `Hello ${tenant.fullName}, reaching out from ${tenant.propertyName || 'StayNests PG'} (${unitLabel}).`;
     const waUrl = `https://wa.me/${clean91Phone}?text=${encodeURIComponent(greet)}`;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.open(waUrl, '_blank');
@@ -744,7 +744,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                                 <Text style={styles.collectionTitle}>
                                   {item.billingMonth ? `${item.billingMonth} Rent` : `${monthLabel} Rent`}
                                 </Text>
-                                <Text style={styles.collectionSub}>{tenant.propertyName || 'StayNest PG'}</Text>
+                                <Text style={styles.collectionSub}>{tenant.propertyName || 'StayNests PG'}</Text>
                                 <Text style={styles.collectionDate}>Paid {item.paymentDate}</Text>
                               </View>
                               <Text style={styles.collectionAmt}>

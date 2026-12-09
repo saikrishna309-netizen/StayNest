@@ -386,7 +386,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
 
           safeDispatchStorageEvent();
         }
-        notifyUser('Building Photo Updated! 🏢', 'Exterior photo has been updated and synced locally for the StayNest website.');
+        notifyUser('Building Photo Updated! 🏢', 'Exterior photo has been updated and synced locally for the StayNests website.');
       }
     } catch (e) {
       console.log('Error updating building photo:', e);
@@ -868,7 +868,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           aadhaarVerified: isAadhaarVerified,
           kycStatus: isAadhaarVerified ? 'VERIFIED' : 'PENDING',
           propertyId: activeProperty?.id,
-          propertyName: activeProperty?.name || 'StayNest PG',
+          propertyName: activeProperty?.name || 'StayNests PG',
           roomId: assigningBed.roomId,
           roomNumber: assigningBed.roomNumber,
           bedId: assigningBed.bedId,
@@ -894,7 +894,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         aadhaarVerified: isAadhaarVerified,
         kycStatus: isAadhaarVerified ? 'VERIFIED' : 'PENDING',
         propertyId: activeProperty?.id,
-        propertyName: activeProperty?.name || 'StayNest PG',
+        propertyName: activeProperty?.name || 'StayNests PG',
         roomId: assigningBed.roomId,
         roomNumber: assigningBed.roomNumber,
         bedId: assigningBed.bedId,
@@ -1164,7 +1164,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   const defaultMultiPgs: Property[] = [
     {
       id: 'prop-pg-1',
-      name: 'StayNest Elite Men\'s PG',
+      name: 'StayNests Elite Men\'s PG',
       addressLine: 'Opp. PVP Square, MG Road',
       cityName: 'Vijayawada',
       genderPolicy: 'BOYS',
@@ -1786,7 +1786,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       }
 
       const multiPgTenants: Tenant[] = [
-        // PG 1 (StayNest Elite Men's PG - 6 active residents)
+        // PG 1 (StayNests Elite Men's PG - 6 active residents)
         { id: 't-pg1-1', fullName: 'Amit Sharma', phone: '9876543210', propertyId: 'prop-pg-1', roomNumber: '101', bedLabel: 'Bed 1', rentStatus: 'PAID', active: true, stayStatus: 'ACTIVE', aadhaarVerified: true },
         { id: 't-pg1-2', fullName: 'Rahul Kumar', phone: '9876543211', propertyId: 'prop-pg-1', roomNumber: '101', bedLabel: 'Bed 2', rentStatus: 'OVERDUE', outstandingPaise: 850000, active: true, stayStatus: 'ACTIVE', aadhaarVerified: false },
         { id: 't-pg1-3', fullName: 'Siva Mani', phone: '9876543212', propertyId: 'prop-pg-1', roomNumber: '102', bedLabel: 'Bed 1', rentStatus: 'PAID', active: true, stayStatus: 'ACTIVE', aadhaarVerified: true },
@@ -4261,7 +4261,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickNameScroll}>
                             {(newPropType === 'RENTAL_BUILDING'
                               ? ['Sri Lakshmi Residency', 'Balaji Towers', 'Sai Nilayam', 'Green View Enclave', 'Surya Apartments']
-                              : ['Sri Venkateswara PG', 'Sri Balaji PG', 'Sri Sai Luxury PG', 'StayNest Elite PG', 'Co-Living Hub']
+                              : ['Sri Venkateswara PG', 'Sri Balaji PG', 'Sri Sai Luxury PG', 'StayNests Elite PG', 'Co-Living Hub']
                             ).map((sug) => (
                               <TouchableOpacity
                                 key={sug}

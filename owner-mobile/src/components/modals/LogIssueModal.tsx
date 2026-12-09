@@ -201,7 +201,7 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
             return {
               id: String(r.id),
               propertyId: String(r.propertyId || ''),
-              propertyName: String(r.propertyName || 'StayNest PG'),
+              propertyName: String(r.propertyName || 'StayNests PG'),
               roomNumber: r.roomNumber ? String(r.roomNumber) : 'Common Area',
               issueCategory: (r.issueCategory || 'ELECTRICAL') as IssueCategory,
               selectedOption: String(r.selectedOption || 'Issue'),
@@ -254,7 +254,7 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
     setSubmitting(true);
     try {
       const selectedProp = properties.find((p) => p.id === selectedPropertyId) || properties[0];
-      const propName = selectedProp?.name || 'StayNest PG';
+      const propName = selectedProp?.name || 'StayNests PG';
       const resolvedLocation = customLocation.trim() || locationWhere.trim() || 'Common Area';
 
       const newIssue: MaintenanceIssue = {

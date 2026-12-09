@@ -739,7 +739,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
         aadhaarVerified: isKycVerified,
         kycStatus: isKycVerified ? 'VERIFIED' : 'PENDING',
         propertyId: selectedPropId,
-        propertyName: selectedAddProp?.name || 'StayNest PG',
+        propertyName: selectedAddProp?.name || 'StayNests PG',
         roomId: targetRoomId,
         roomNumber: targetRoomObj?.roomNumber || '',
         bedId: selectedBedId || (targetRoomId ? `unit-${targetRoomId}` : ''),

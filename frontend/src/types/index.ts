@@ -1,5 +1,5 @@
 // ============================================================================
-// StayNest Core TypeScript Domain Types (Mapped to Spring Boot DTOs)
+// StayNests Core TypeScript Domain Types (Mapped to Spring Boot DTOs)
 // ============================================================================
 
 export type UserRole = 'ROLE_CUSTOMER' | 'ROLE_OWNER' | 'ROLE_ADMIN';

@@ -96,7 +96,7 @@ export const MonthlyInvoiceModal: React.FC<MonthlyInvoiceModalProps> = ({
       ? `Flat ${tenant.roomNumber || '101'}`
       : `Room ${tenant.roomNumber || '101'}${tenant.bedLabel ? ` • ${tenant.bedLabel}` : ''}`;
 
-  const propertyTitle = tenant.propertyName || 'StayNest Property';
+  const propertyTitle = tenant.propertyName || 'StayNests Property';
 
   const handlePayNow = async () => {
     setSubmitting(true);
@@ -150,7 +150,7 @@ export const MonthlyInvoiceModal: React.FC<MonthlyInvoiceModalProps> = ({
         ? `⚡ Electricity (${unitsConsumed} units @ ₹${rateNum}/unit, ${prevNum} → ${currNum}): ₹${invoice.electricityCharge.toLocaleString('en-IN')}`
         : `⚡ Electricity: ₹${invoice.electricityCharge.toLocaleString('en-IN')}`;
     const msg = [
-      `*StayNest Monthly Rent & Utility Invoice*`,
+      `*StayNests Monthly Rent & Utility Invoice*`,
       `👤 Tenant: *${tenant.fullName}*`,
       `🏠 Unit: ${unitLabel} (${propertyTitle})`,
       ``,
@@ -184,7 +184,7 @@ export const MonthlyInvoiceModal: React.FC<MonthlyInvoiceModalProps> = ({
             <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
               <Text style={styles.backIcon}>‹</Text>
             </TouchableOpacity>
-            <Text style={styles.brandTitle}>StayNest</Text>
+            <Text style={styles.brandTitle}>StayNests</Text>
             <View style={{ width: 32 }} />
           </View>
 

@@ -61,7 +61,7 @@ export const TenantDashboard: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              📱 {user?.phone || '9876543210'} • ✉️ {user?.email || 'customer@staynest.in'}
+              📱 {user?.phone || '9876543210'} • ✉️ {user?.email || 'customer@staynests.com'}
             </p>
           </div>
         </div>

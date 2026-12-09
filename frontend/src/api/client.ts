@@ -1,17 +1,17 @@
 // ============================================================================
-// StayNest HTTP API Client with JWT Interceptors
+// StayNests HTTP API Client with JWT Interceptors
 // ============================================================================
 
 const configuredUrl = import.meta.env.VITE_API_URL;
 
 export const API_BASE = (typeof window !== 'undefined' && (window.location.origin.includes(':8080') || window.location.origin.includes(':3000') || window.location.origin.includes(':5173')))
   ? '/api/v1'
-  : (configuredUrl && !configuredUrl.includes('staynest.in')
+  : (configuredUrl && !configuredUrl.includes('staynests.com')
       ? configuredUrl
       : 'https://staynest-6ylx.onrender.com/api/v1');
 
 if (typeof window !== 'undefined') {
-  console.log('[StayNest] Connected to Backend API:', API_BASE);
+  console.log('[StayNests] Connected to Backend API:', API_BASE);
 }
 
 export interface ApiRequestOptions extends RequestInit {

@@ -45,10 +45,10 @@ export const RentalAgreementModal: React.FC<RentalAgreementModalProps> = ({
   const rentPaise = tenant.monthlyRentPaise || 850000;
   const depositPaise = tenant.securityDepositPaise || rentPaise * 2;
   const roomLabel = tenant.roomNumber ? `Room ${tenant.roomNumber}` : 'Allocated Unit';
-  const propName = property?.name || tenant.propertyName || 'StayNest Co-living';
+  const propName = property?.name || tenant.propertyName || 'StayNests Co-living';
   const propAddress = property?.addressLine
     ? `${property.addressLine}, ${property.cityName || ''}`
-    : 'StayNest Resident Premises';
+    : 'StayNests Resident Premises';
 
   const agreementData: RentalAgreementData = {
     agreementNumber: generateAgreementNumber(tenant.id),

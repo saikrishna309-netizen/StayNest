@@ -260,7 +260,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const defaultMultiPgs: Property[] = [
     {
       id: 'prop-pg-1',
-      name: 'StayNest Elite Men\'s PG',
+      name: 'StayNests Elite Men\'s PG',
       addressLine: 'Opp. PVP Square, MG Road',
       cityName: 'Vijayawada',
       genderPolicy: 'BOYS',
@@ -360,7 +360,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                         fullName: isRentalProp ? `Flat ${rNum} Resident` : `Room ${rNum} Resident`,
                         phone: '9876543210',
                         propertyId: p.id,
-                        propertyName: p.name || 'StayNest Residence',
+                        propertyName: p.name || 'StayNests Residence',
                         roomId: r.id,
                         roomNumber: rNum,
                         bedId: r.beds?.[0]?.id || `unit-${r.id || rNum}`,
@@ -765,7 +765,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         aadhaarVerified: isKycVerified,
         kycStatus: isKycVerified ? 'VERIFIED' : 'PENDING',
         propertyId: selectedPropId,
-        propertyName: selectedAddProp?.name || 'StayNest PG',
+        propertyName: selectedAddProp?.name || 'StayNests PG',
         roomId: targetRoomId,
         roomNumber: targetRoomObj?.roomNumber || '',
         bedId: selectedBedId || (targetRoomId ? `unit-${targetRoomId}` : ''),
@@ -946,7 +946,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
         tenantName: selectedTenantForAction.fullName,
         tenantPhone: selectedTenantForAction.phone,
-        propertyName: selectedTenantForAction.propertyName || properties.find((p) => p.id === selectedTenantForAction.propertyId)?.name || 'StayNest PG',
+        propertyName: selectedTenantForAction.propertyName || properties.find((p) => p.id === selectedTenantForAction.propertyId)?.name || 'StayNests PG',
         roomNumber: selectedTenantForAction.roomNumber,
         amountPaise: payAmount * 100,
         paymentMethod: manualPayMode,
@@ -1136,7 +1136,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       setWaRemindersUsed(nextCount);
       const message = buildRentReminderMessage({
         tenantName: tenant.fullName,
-        propertyName: tenant.propertyName || propObj?.name || 'StayNest',
+        propertyName: tenant.propertyName || propObj?.name || 'StayNests',
         roomLabel,
         monthYear: selectedMonthOption?.label || 'November 2026',
         roomRent: baseRent,
@@ -1145,7 +1145,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         maintenance: maintenanceAmt,
         totalDue: dueRent,
         ownerUpiId: upiIdToUse,
-        ownerName: payout.accountHolderName || tenant.propertyName || 'StayNest Owner',
+        ownerName: payout.accountHolderName || tenant.propertyName || 'StayNests Owner',
       });
 
       try {
@@ -1221,13 +1221,13 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
     const message = buildRentReminderMessage({
       tenantName: tenant.fullName,
-      propertyName: tenant.propertyName || propObj?.name || 'StayNest',
+      propertyName: tenant.propertyName || propObj?.name || 'StayNests',
       roomLabel,
       monthYear: selectedMonthOption?.label || 'Nov 2026',
       roomRent: totalRent,
       totalDue: dueRent,
       ownerUpiId: payout.upiId,
-      ownerName: payout.accountHolderName || tenant.propertyName || 'StayNest Owner',
+      ownerName: payout.accountHolderName || tenant.propertyName || 'StayNests Owner',
     });
 
     Alert.alert(

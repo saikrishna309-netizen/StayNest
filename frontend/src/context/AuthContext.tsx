@@ -87,7 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: `user-${Date.now()}`,
         fullName: fullName || 'Customer',
         phone,
-        email: `customer_${phone}@staynest.in`,
+        email: `customer_${phone}@staynests.com`,
         role: 'ROLE_CUSTOMER',
         status: 'ACTIVE',
         emailVerified: true,

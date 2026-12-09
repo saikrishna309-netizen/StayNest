@@ -154,7 +154,7 @@ export const EditPropertyModal: React.FC<EditPropertyModalProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 font-bold focus:ring-2 focus:ring-brand-500 outline-none"
-                  placeholder="e.g. StayNest Serene Living PG"
+                  placeholder="e.g. StayNests Serene Living PG"
                 />
               </div>
 

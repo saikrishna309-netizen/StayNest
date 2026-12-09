@@ -1,5 +1,5 @@
 // ============================================================================
-// StayNest PG Owner Mobile App API Client
+// StayNests PG Owner Mobile App API Client
 // Connects to Live Render Backend
 // ============================================================================
 

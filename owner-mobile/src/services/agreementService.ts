@@ -16,7 +16,7 @@ export const buildAgreementWhatsAppSummary = (data: RentalAgreementData): string
   const lines = [
     '━━━━━━━━━━━━━━━━━━━━',
     '📄 *DIGITAL RENTAL AGREEMENT*',
-    '🏠 *StayNest Co-living & PG*',
+    '🏠 *StayNests Co-living & PG*',
     '━━━━━━━━━━━━━━━━━━━━',
     `*Agreement Ref:* ${data.agreementNumber}`,
     `*Date of Issue:* ${data.createdAt}`,
@@ -45,7 +45,7 @@ export const buildAgreementWhatsAppSummary = (data: RentalAgreementData): string
     `*Landlord / Owner:* ${data.ownerName}`,
     `*Contact:* ${data.ownerPhone}`,
     '━━━━━━━━━━━━━━━━━━━━',
-    'This digital agreement is officially acknowledged and recorded via StayNest.',
+    'This digital agreement is officially acknowledged and recorded via StayNests.',
   ];
 
   return lines.join('\n');

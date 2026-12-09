@@ -124,7 +124,7 @@ export const reverseGeocodeCoords = async (
 
   const nomHeaders: Record<string, string> = { 'Accept-Language': 'en' };
   if (Platform.OS !== 'web') {
-    nomHeaders['User-Agent'] = 'StayNest-Owner-App/1.0';
+    nomHeaders['User-Agent'] = 'StayNests-Owner-App/1.0';
   }
 
   // 1. Run Nominatim, Photon, and BigDataCloud concurrently so actual street address is fetched fast
@@ -268,7 +268,7 @@ export const searchAddressPlaces = async (query: string): Promise<GeocodedLocati
         {
           headers: {
             'Accept-Language': 'en',
-            'User-Agent': 'StayNest-Owner-App/1.0',
+            'User-Agent': 'StayNests-Owner-App/1.0',
           },
           signal: ctrl.signal,
         }

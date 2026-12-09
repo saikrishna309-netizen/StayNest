@@ -12,7 +12,7 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'prop-pg-1',
     ownerId: 'owner-default-0',
-    name: 'StayNest Elite Men\'s PG',
+    name: 'StayNests Elite Men\'s PG',
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'vja-1',
@@ -50,7 +50,7 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'staynest-pg-01',
     ownerId: 'owner-default-1',
-    name: 'StayNest Luxury PG (Building 01)',
+    name: 'StayNests Luxury PG (Building 01)',
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'hyd-1',
@@ -69,7 +69,7 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'staynest-pg-02',
     ownerId: 'owner-default-1',
-    name: 'StayNest Prime PG (Building 02)',
+    name: 'StayNests Prime PG (Building 02)',
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'hyd-1',
@@ -107,7 +107,7 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'staynest-ladies-pg-04',
     ownerId: 'owner-default-3',
-    name: 'StayNest Elite Ladies PG',
+    name: 'StayNests Elite Ladies PG',
     propertyType: 'PG',
     genderPolicy: 'GIRLS',
     cityId: 'blr-1',
@@ -145,7 +145,7 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'staynest-koramangala-06',
     ownerId: 'owner-default-4',
-    name: 'StayNest Co-Living Spaces',
+    name: 'StayNests Co-Living Spaces',
     propertyType: 'COLIVING',
     genderPolicy: 'CO_ED',
     cityId: 'blr-1',

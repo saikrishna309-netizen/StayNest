@@ -33,7 +33,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Email + Password Fallback States
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
-  const [email, setEmail] = useState('customer@staynest.in');
+  const [email, setEmail] = useState('customer@staynests.com');
   const [password, setPassword] = useState('Password@123');
 
   const [loading, setLoading] = useState(false);
@@ -87,7 +87,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         params.append('to', `+91${cleanPhone}`);
         params.append(
           'body',
-          `🔐 *StayNest Verification Code*\n\nHello ${fullName.trim() ? fullName.trim() : 'Resident'}!\n\nYour 6-digit WhatsApp OTP is: *${randomOtp}*\n\nValid for 10 minutes. Use this code to verify your mobile number and hold your bed.\n\n— *StayNest PG Living*`
+          `🔐 *StayNests Verification Code*\n\nHello ${fullName.trim() ? fullName.trim() : 'Resident'}!\n\nYour 6-digit WhatsApp OTP is: *${randomOtp}*\n\nValid for 10 minutes. Use this code to verify your mobile number and hold your bed.\n\n— *StayNests PG Living*`
         );
 
         await fetch('https://api.ultramsg.com/instance197383/messages/chat', {
@@ -153,7 +153,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           welcomeParams.append('to', `+91${cleanPhone}`);
           welcomeParams.append(
             'body',
-            `🎉 *Welcome to StayNest, ${fullName.trim() ? fullName.trim() : 'Resident'}!* 🏡\n\nYour account is successfully verified!\nHappily manage your PG bookings and stay seamlessly with StayNest.\n\n— *Team StayNest*`
+            `🎉 *Welcome to StayNests, ${fullName.trim() ? fullName.trim() : 'Resident'}!* 🏡\n\nYour account is successfully verified!\nHappily manage your PG bookings and stay seamlessly with StayNests.\n\n— *Team StayNests*`
           );
 
           fetch('https://api.ultramsg.com/instance197383/messages/chat', {
@@ -218,11 +218,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <i className="fa-solid fa-xmark text-sm"></i>
         </button>
 
-        {/* Modal Header with Mobile App StayNest Logo */}
+        {/* Modal Header with Mobile App StayNests Logo */}
         <div className="text-center mb-5">
           <img
             src="/logo.png"
-            alt="StayNest"
+            alt="StayNests"
             className="h-10 w-auto mx-auto mb-2 object-contain"
           />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold mb-2 shadow-2xs">
@@ -232,7 +232,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <h3 className="text-xl font-black text-slate-900 tracking-tight">
             {authType === 'WHATSAPP_OTP'
               ? otpStep === 'PHONE'
-                ? 'Login to StayNest'
+                ? 'Login to StayNests'
                 : 'Enter Verification Code'
               : mode === 'login'
               ? 'Sign In with Password'
@@ -459,7 +459,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full bg-slate-50/90 border border-slate-200/90 rounded-xl py-3 px-3.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:bg-white focus:border-[#6c5ce7] focus:ring-2 focus:ring-[#6c5ce7]/20 outline-none shadow-sm transition"
-                  placeholder="customer@staynest.in"
+                  placeholder="customer@staynests.com"
                 />
               </div>
 

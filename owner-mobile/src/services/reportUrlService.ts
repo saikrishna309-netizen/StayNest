@@ -45,5 +45,5 @@ export const buildResidentReportUrl = (
   customDomain?: string
 ): string => {
   const base = getResidentReportBaseUrl(customDomain);
-  return `${base}/?report=true&propertyId=${encodeURIComponent(propertyId || 'prop-pg-1')}&propertyName=${encodeURIComponent(propertyName || 'StayNest')}`;
+  return `${base}/?report=true&propertyId=${encodeURIComponent(propertyId || 'prop-pg-1')}&propertyName=${encodeURIComponent(propertyName || 'StayNests')}`;
 };

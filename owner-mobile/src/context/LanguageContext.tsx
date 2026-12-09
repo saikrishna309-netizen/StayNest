@@ -40,7 +40,7 @@ const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'profile.preferencesSub': 'App Preferences & Subscription',
     'profile.logout': 'Log Out',
     'profile.confirmLogoutTitle': 'Confirm Logout',
-    'profile.confirmLogoutMsg': 'Are you sure you want to log out from StayNest?',
+    'profile.confirmLogoutMsg': 'Are you sure you want to log out from StayNests?',
     'profile.cancel': 'Cancel',
 
     'home.addProperty': 'Add Property',
@@ -108,7 +108,7 @@ const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'profile.preferencesSub': 'యాప్ సెట్టింగ్‌లు & సబ్‌స్క్రిప్షన్',
     'profile.logout': 'లాగ్ అవుట్',
     'profile.confirmLogoutTitle': 'లాగ్ అవుట్ నిర్ధారించండి',
-    'profile.confirmLogoutMsg': 'మీరు StayNest నుండి లాగ్ అవుట్ చేయాలనుకుంటున్నారా?',
+    'profile.confirmLogoutMsg': 'మీరు StayNests నుండి లాగ్ అవుట్ చేయాలనుకుంటున్నారా?',
     'profile.cancel': 'రద్దు చేయండి',
 
     'home.addProperty': 'ప్రాపర్టీ జోడించండి',
@@ -176,7 +176,7 @@ const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'profile.preferencesSub': 'ऐप प्राथमिकताएं और सब्सक्रिप्शन',
     'profile.logout': 'लॉग आउट',
     'profile.confirmLogoutTitle': 'लॉग आउट की पुष्टि करें',
-    'profile.confirmLogoutMsg': 'क्या आप वाकई StayNest से लॉग आउट करना चाहते हैं?',
+    'profile.confirmLogoutMsg': 'क्या आप वाकई StayNests से लॉग आउट करना चाहते हैं?',
     'profile.cancel': 'रद्द करें',
 
     'home.addProperty': 'प्रॉपर्टी जोड़ें',
@@ -244,7 +244,7 @@ const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'profile.preferencesSub': 'விருப்பங்கள் & சந்தா',
     'profile.logout': 'வெளியேறு',
     'profile.confirmLogoutTitle': 'வெளியேறுவதை உறுதிப்படுத்தவும்',
-    'profile.confirmLogoutMsg': 'StayNest இலிருந்து வெளியேற விரும்புகிறீர்களா?',
+    'profile.confirmLogoutMsg': 'StayNests இலிருந்து வெளியேற விரும்புகிறீர்களா?',
     'profile.cancel': 'ரத்து செய்',
 
     'home.addProperty': 'சொத்து சேர்க்க',
@@ -312,7 +312,7 @@ const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     'profile.preferencesSub': 'ಆ್ಯಪ್ ಆದ್ಯತೆಗಳು ಮತ್ತು ಚಂದಾದಾರಿಕೆ',
     'profile.logout': 'ಲಾಗ್ ಔಟ್',
     'profile.confirmLogoutTitle': 'ಲಾಗ್ ಔಟ್ ದೃಢೀಕರಿಸಿ',
-    'profile.confirmLogoutMsg': 'ನೀವು StayNest ನಿಂದ ಲಾಗ್ ಔಟ್ ಮಾಡಲು ಖಚಿತವಾಗಿ ಬಯಸುವಿರಾ?',
+    'profile.confirmLogoutMsg': 'ನೀವು StayNests ನಿಂದ ಲಾಗ್ ಔಟ್ ಮಾಡಲು ಖಚಿತವಾಗಿ ಬಯಸುವಿರಾ?',
     'profile.cancel': 'ರದ್ದುಮಾಡಿ',
 
     'home.addProperty': 'ಪ್ರಾಪರ್ಟಿ ಸೇರಿಸಿ',

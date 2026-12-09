@@ -92,7 +92,7 @@ export const ResidentIssueReportModal: React.FC<ResidentIssueReportModalProps> =
   const [submittedIssue, setSubmittedIssue] = useState<MaintenanceIssue | null>(null);
 
   const effectivePropId = property?.id || initialPropertyId || 'prop-pg-1';
-  const propName = property?.name || initialPropertyName || 'StayNest Residence';
+  const propName = property?.name || initialPropertyName || 'StayNests Residence';
 
   const handleSelectCategory = (cat: IssueCategory) => {
     setSelectedCategory(cat);

@@ -390,7 +390,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   <Text style={styles.quickNameLabel}>Quick Suggestions:</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickNameScroll}>
                     {(propertyMode === 'PG'
-                      ? ['Sri Venkateswara PG', 'Sri Balaji PG', 'Sri Sai Luxury PG', 'StayNest Elite PG', 'Co-Living Hub']
+                      ? ['Sri Venkateswara PG', 'Sri Balaji PG', 'Sri Sai Luxury PG', 'StayNests Elite PG', 'Co-Living Hub']
                       : ['Sri Lakshmi Residency', 'Balaji Towers', 'Sai Nilayam', 'Green View Enclave', 'Surya Apartments']
                     ).map((sug) => (
                       <TouchableOpacity

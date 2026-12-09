@@ -119,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       params.append('to', `+91${cleanPhone}`);
       params.append(
         'body',
-        `🔐 *StayNest Verification Code*\n\nHello PG Owner!\n\nYour 6-digit login verification code is: *${randomOtp}*\n\nValid for 10 minutes. Enter this code to sign in to your StayNest Owner account.\n\n— *StayNest Team*`
+        `🔐 *StayNests Verification Code*\n\nHello PG Owner!\n\nYour 6-digit login verification code is: *${randomOtp}*\n\nValid for 10 minutes. Enter this code to sign in to your StayNests Owner account.\n\n— *StayNests Team*`
       );
 
       fetch('https://api.ultramsg.com/instance197383/messages/chat', {
@@ -224,7 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             welcomeParams.append('to', `+91${cleanPhone}`);
             welcomeParams.append(
               'body',
-              `🎉 *Welcome to StayNest!* 🏡\n\nHappily manage your PG seamlessly with StayNest Owner App!\n\n• Manage PG rooms, beds & monthly rents\n• Track month-wise collections & profits\n• Send 1-click WhatsApp rent reminders\n\n— *Team StayNest*`
+              `🎉 *Welcome to StayNests!* 🏡\n\nHappily manage your PG seamlessly with StayNests Owner App!\n\n• Manage PG rooms, beds & monthly rents\n• Track month-wise collections & profits\n• Send 1-click WhatsApp rent reminders\n\n— *Team StayNests*`
             );
             fetch('https://api.ultramsg.com/instance197383/messages/chat', {
               method: 'POST',

@@ -52,7 +52,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
 
   if (!property) return null;
 
-  const propName = property.name || 'StayNest PG & Co-Living';
+  const propName = property.name || 'StayNests PG & Co-Living';
   const propAddress = property.addressLine
     ? `${property.addressLine}, ${property.cityName || ''}`
     : 'Building Premises';
@@ -98,7 +98,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
         'Our facility staff will attend to your request promptly.',
         `📞 Emergency Support: ${ownerPhone}`,
         '━━━━━━━━━━━━━━━━━━━━',
-        'Managed digitally via StayNest',
+        'Managed digitally via StayNests',
       ].join('\n');
 
       const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -275,7 +275,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
 
     <div class="footer">
       Emergency Assistance: <span class="helpline">${ownerPhone}</span><br />
-      <span style="font-size: 11px; color: #94a3b8;">Printed via StayNest Property OS</span>
+      <span style="font-size: 11px; color: #94a3b8;">Printed via StayNests Property OS</span>
     </div>
   </div>
 </body>
@@ -290,7 +290,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
     } else {
       Alert.alert(
         'Print Poster',
-        'Open StayNest on your computer or mobile browser to print this high-resolution A4 wall poster.'
+        'Open StayNests on your computer or mobile browser to print this high-resolution A4 wall poster.'
       );
     }
   };
@@ -384,14 +384,14 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
             {showDomainInput && (
               <View style={styles.domainInputWrap}>
                 <Text style={styles.domainHelpText}>
-                  Enter your public domain or IP (e.g. https://staynest.in or https://staynest.vercel.app):
+                  Enter your public domain or IP (e.g. https://staynests.com or https://staynest.vercel.app):
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                   <TextInput
                     style={styles.domainTextInput}
                     value={domainInput}
                     onChangeText={setDomainInput}
-                    placeholder="https://staynest.in"
+                    placeholder="https://staynests.com"
                     placeholderTextColor="#94a3b8"
                     autoCapitalize="none"
                   />

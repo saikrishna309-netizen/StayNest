@@ -13,7 +13,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, openAut
   const { showToast } = useToast();
 
   const handleLogoutConfirm = () => {
-    if (window.confirm('Are you sure you want to sign out from StayNest?')) {
+    if (window.confirm('Are you sure you want to sign out from StayNests?')) {
       logout();
       showToast('Signed out successfully. See you soon!', 'info');
       setActiveTab('explore');
@@ -30,7 +30,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, openAut
         >
           <img
             src="/logo.png"
-            alt="StayNest"
+            alt="StayNests"
             className="h-10 w-auto object-contain"
           />
           <span className="hidden sm:inline-block ml-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -118,7 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, openAut
               <button
                 onClick={handleLogoutConfirm}
                 className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white text-xs font-bold transition flex items-center gap-1.5"
-                title="Sign out of StayNest"
+                title="Sign out of StayNests"
               >
                 <i className="fa-solid fa-arrow-right-from-bracket text-xs"></i>
                 <span className="hidden sm:inline">Sign Out</span>

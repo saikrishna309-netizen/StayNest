@@ -231,8 +231,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
       // Deep link directly to selected internal payment application
       const upiId = 'staynest.subscription@okaxis';
-      const payeeName = encodeURIComponent('StayNest Technologies');
-      const note = encodeURIComponent(`StayNest AutoPay ${planName}`);
+      const payeeName = encodeURIComponent('StayNests Technologies');
+      const note = encodeURIComponent(`StayNests AutoPay ${planName}`);
       let targetUrl = `upi://pay?pa=${upiId}&pn=${payeeName}&am=0&cu=INR&tn=${note}`;
 
       if (autoPayMethod === 'PHONEPE') {
@@ -263,7 +263,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       const appLabel = autoPayMethod === 'PHONEPE' ? 'PhonePe' : autoPayMethod === 'GPAY' ? 'Google Pay' : autoPayMethod === 'PAYTM' ? 'Paytm' : 'Payment App';
       Alert.alert(
         'Redirecting to ' + appLabel + ' 💳',
-        `Opening ${appLabel} to authorize ₹0 Auto-Pay for ${planName}!\n\nYour StayNest Unlimited Plan will activate instantly upon authorization.`
+        `Opening ${appLabel} to authorize ₹0 Auto-Pay for ${planName}!\n\nYour StayNests Unlimited Plan will activate instantly upon authorization.`
       );
     } finally {
       setSubscribing(false);
@@ -287,9 +287,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     const ownerUpi = '9876543210@upi';
     const ownerName = user?.fullName || 'Ramesh Kumar';
 
-    const webPayUrl = `https://staynest.in/pay?t=${tenant.id}&amt=${dueRent}&pa=${ownerUpi}`;
+    const webPayUrl = `https://staynests.com/pay?t=${tenant.id}&amt=${dueRent}&pa=${ownerUpi}`;
 
-    const message = `📢 *StayNest Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${tenant.propertyName || 'Ramesh PG'} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (StayNest)`;
+    const message = `📢 *StayNests Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${tenant.propertyName || 'Ramesh PG'} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (StayNests)`;
 
     try {
       const params = new URLSearchParams();
@@ -381,7 +381,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         params.append('to', `+91${cleanPhone}`);
         params.append(
           'body',
-          `🎉 *StayNest Rent Payment Successful!* 🧾\n\nHello ${t.fullName}!\nYour rent payment of *₹${dueRent.toLocaleString('en-IN')}* for Room ${t.roomNumber || '101'} has been successfully credited directly to the Owner's account.\n\n• Transaction Mode: ${selectedGatewayApp}\n• Balance Due: *₹0 (Fully Paid)*\n• Date: ${new Date().toLocaleDateString('en-GB')}\n\nThank you for paying on time!\n— *Ramesh PG (StayNest)*`
+          `🎉 *StayNests Rent Payment Successful!* 🧾\n\nHello ${t.fullName}!\nYour rent payment of *₹${dueRent.toLocaleString('en-IN')}* for Room ${t.roomNumber || '101'} has been successfully credited directly to the Owner's account.\n\n• Transaction Mode: ${selectedGatewayApp}\n• Balance Due: *₹0 (Fully Paid)*\n• Date: ${new Date().toLocaleDateString('en-GB')}\n\nThank you for paying on time!\n— *Ramesh PG (StayNests)*`
         );
         fetch('https://api.ultramsg.com/instance197383/messages/chat', {
           method: 'POST',
@@ -485,7 +485,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   // Owner Name Display (Requirement 2: Give name of owner instead of PG Owner)
   const [ownerDisplayName, setOwnerDisplayName] = useState<string>(() => {
-    if (user?.fullName && user.fullName !== 'StayNest PG Owner' && user.fullName !== 'PG Owner') {
+    if (user?.fullName && user.fullName !== 'StayNests PG Owner' && user.fullName !== 'PG Owner') {
       return user.fullName;
     }
     return 'Ramesh Kumar';
@@ -497,12 +497,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         const saved = await safeStorage.getItem('@staynest_owner_custom_profile');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed.fullName && parsed.fullName !== 'StayNest PG Owner' && parsed.fullName !== 'PG Owner') {
+          if (parsed.fullName && parsed.fullName !== 'StayNests PG Owner' && parsed.fullName !== 'PG Owner') {
             setOwnerDisplayName(parsed.fullName);
             return;
           }
         }
-        if (user?.fullName && user.fullName !== 'StayNest PG Owner' && user.fullName !== 'PG Owner') {
+        if (user?.fullName && user.fullName !== 'StayNests PG Owner' && user.fullName !== 'PG Owner') {
           setOwnerDisplayName(user.fullName);
         }
       } catch {}
@@ -1001,7 +1001,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             customerPhone: '9876543210',
             customerEmail: 'karthik.reddy@gmail.com',
             propertyId: 'staynest-pg-01',
-            propertyName: 'StayNest Luxury PG',
+            propertyName: 'StayNests Luxury PG',
             roomId: 'room-101',
             roomNumber: '101',
             bedId: 'bed-101-2',
@@ -1163,7 +1163,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         fullName: isRentalProp ? `Flat ${rNum} Resident` : `Room ${rNum} Resident`,
                         phone: '9876543210',
                         propertyId: p.id,
-                        propertyName: p.name || 'StayNest Residence',
+                        propertyName: p.name || 'StayNests Residence',
                         roomId: r.id,
                         roomNumber: rNum,
                         bedId: r.beds?.[0]?.id || `unit-${r.id || rNum}`,
@@ -1846,7 +1846,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
         tenantName: selectedTenantForAction.fullName,
         tenantPhone: selectedTenantForAction.phone,
-        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNest PG',
+        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNests PG',
         roomNumber: selectedTenantForAction.roomNumber,
         amountPaise: payAmount * 100,
         paymentMethod: manualPayMode,
@@ -1880,7 +1880,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
         tenantName: selectedTenantForAction.fullName,
         tenantPhone: selectedTenantForAction.phone,
-        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNest PG',
+        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNests PG',
         roomNumber: selectedTenantForAction.roomNumber,
         amountPaise: payAmount * 100,
         paymentMethod: manualPayMode,
@@ -1914,13 +1914,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     const payout = await getOwnerPayoutDetails();
     const message = buildRentReminderMessage({
       tenantName: tenant.fullName,
-      propertyName: tenant.propertyName || activePropertyName || 'StayNest',
+      propertyName: tenant.propertyName || activePropertyName || 'StayNests',
       roomLabel: `Room ${tenant.roomNumber || '101'}`,
       monthYear: selectedMonthOption?.label || 'Nov 2026',
       roomRent: totalRent,
       totalDue: dueRent,
       ownerUpiId: payout.upiId,
-      ownerName: payout.accountHolderName || user?.fullName || 'StayNest Owner',
+      ownerName: payout.accountHolderName || user?.fullName || 'StayNests Owner',
     });
 
     Alert.alert(
@@ -1963,13 +1963,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     const cleanPhone = tenant.phone.replace(/[^0-9]/g, '');
     const message = buildRentReminderMessage({
       tenantName: tenant.fullName,
-      propertyName: tenant.propertyName || activePropertyName || 'StayNest',
+      propertyName: tenant.propertyName || activePropertyName || 'StayNests',
       roomLabel: `Room ${tenant.roomNumber || '101'}`,
       monthYear: selectedMonthOption?.label || 'Nov 2026',
       roomRent: totalRent,
       totalDue: dueRent,
       ownerUpiId: payout.upiId,
-      ownerName: payout.accountHolderName || user?.fullName || 'StayNest Owner',
+      ownerName: payout.accountHolderName || user?.fullName || 'StayNests Owner',
     });
 
     try {
@@ -2258,7 +2258,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         const fullNewTenant: Tenant = {
           ...newTenant,
           propertyId: selectedPropId,
-          propertyName: properties.find((p) => p.id === selectedPropId)?.name || 'StayNest PG',
+          propertyName: properties.find((p) => p.id === selectedPropId)?.name || 'StayNests PG',
           roomNumber: selectedRoomId ? (propertyRoomsMap[selectedPropId] || []).find((r) => r.id === selectedRoomId)?.roomNumber || '101' : '101',
           bedId: selectedBedId,
           bedLabel: (propertyRoomsMap[selectedPropId] || []).flatMap((r) => r.beds || []).find((b) => b.id === selectedBedId)?.bedLabel || 'Bed 1',
@@ -2738,7 +2738,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }}>
-                  {subscriptionActive ? 'StayNest Pro (Active)' : 'Free Trial Active'}
+                  {subscriptionActive ? 'StayNests Pro (Active)' : 'Free Trial Active'}
                 </Text>
                 <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
                   {subscriptionActive ? 'Unlimited WhatsApp rent reminders & auto-pay active.' : 'Free tier up to 10 tenants. Setup Auto-Pay to unlock unlimited.'}
@@ -3523,7 +3523,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {/* ─── 4C. RESIDENT COMPLAINT QR STANDEE BANNER (POST-ACTIVITIES) ─── */}
         {(() => {
           const currentProp = properties.find((p) => p.id === selectedPropId) || properties[0];
-          const qrLink = buildResidentReportUrl(currentProp?.id || 'prop-pg-1', currentProp?.name || 'StayNest');
+          const qrLink = buildResidentReportUrl(currentProp?.id || 'prop-pg-1', currentProp?.name || 'StayNests');
           const qrThumbUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(qrLink)}&margin=8`;
 
           return (
@@ -3603,7 +3603,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={{ fontSize: 20 }}>👑</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.subCardTitle}>StayNest PG Subscription</Text>
+                <Text style={styles.subCardTitle}>StayNests PG Subscription</Text>
                 <Text style={styles.subCardSubtitle} numberOfLines={2}>
                   {subscriptionActive
                     ? '⭐ Unlimited Plan Active • Auto-Pay Enabled'
@@ -3741,7 +3741,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={styles.modalSub}>
                   {selectedTenantForAction?.active !== false && selectedTenantForAction?.stayStatus !== 'TERMINATED'
                     ? `Room ${selectedTenantForAction?.roomNumber || '101'} • ${selectedTenantForAction?.bedLabel || 'Bed 1'} • ${selectedTenantForAction?.propertyName || 'Ramesh PG'}`
-                    : `Vacated (No bed assigned) • ${selectedTenantForAction?.propertyName || 'StayNest PG'}`}
+                    : `Vacated (No bed assigned) • ${selectedTenantForAction?.propertyName || 'StayNests PG'}`}
                 </Text>
               </View>
               <TouchableOpacity
@@ -4164,7 +4164,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text style={{ fontSize: 18 }}>🛡️</Text>
-                  <Text style={styles.modalTitle}>StayNest Payment Gateway</Text>
+                  <Text style={styles.modalTitle}>StayNests Payment Gateway</Text>
                 </View>
                 <Text style={styles.modalSub}>
                   Direct 0% fee credit into Owner bank account via UPI
@@ -4440,7 +4440,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           receiptNumber: generateReceiptNumber(t.id),
                           tenantName: t.fullName,
                           tenantPhone: t.phone,
-                          propertyName: t.propertyName || activePropertyName || 'StayNest PG',
+                          propertyName: t.propertyName || activePropertyName || 'StayNests PG',
                           roomNumber: t.roomNumber ? `${t.roomNumber}${t.bedLabel ? ` (${t.bedLabel})` : ''}` : undefined,
                           amountPaise: (paidAmt > 0 ? paidAmt : totalRent) * 100,
                           paymentMethod: 'UPI',
@@ -5077,7 +5077,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
             <View style={{ backgroundColor: '#f0fdf4', padding: 12, borderRadius: 10, marginBottom: 12, borderWidth: 1, borderColor: '#bbf7d0' }}>
               <Text style={{ fontSize: 11, color: '#166534', fontWeight: '600' }}>
-                📸 Scan or paste the QR code string from the tenant's Aadhaar card. StayNest will automatically extract and auto-fill Name, 12-digit UID, and Government address directly!
+                📸 Scan or paste the QR code string from the tenant's Aadhaar card. StayNests will automatically extract and auto-fill Name, 12-digit UID, and Government address directly!
               </Text>
             </View>
 
@@ -5463,7 +5463,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     ]}
                     onFocus={() => setFocusedAddPropField('pgName')}
                     onBlur={() => setFocusedAddPropField(null)}
-                    placeholder={propertyMode === 'PG' ? 'e.g. StayNest Elite Men\'s PG' : 'e.g. Sri Lakshmi Residency'}
+                    placeholder={propertyMode === 'PG' ? 'e.g. StayNests Elite Men\'s PG' : 'e.g. Sri Lakshmi Residency'}
                     placeholderTextColor="#9ca3af"
                     value={newPgName}
                     onChangeText={setNewPgName}
@@ -5474,7 +5474,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     <Text style={styles.quickNameLabel}>Quick Suggestions:</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickNameScroll}>
                       {(propertyMode === 'PG'
-                        ? ['Sri Venkateswara PG', 'Sri Balaji PG', 'Sri Sai Luxury PG', 'StayNest Elite PG', 'Co-Living Hub']
+                        ? ['Sri Venkateswara PG', 'Sri Balaji PG', 'Sri Sai Luxury PG', 'StayNests Elite PG', 'Co-Living Hub']
                         : ['Sri Lakshmi Residency', 'Balaji Towers', 'Sai Nilayam', 'Green View Enclave', 'Surya Apartments']
                       ).map((sug) => (
                         <TouchableOpacity

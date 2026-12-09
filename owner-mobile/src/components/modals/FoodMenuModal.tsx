@@ -208,7 +208,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
   const handleShareMenuWhatsApp = () => {
     try {
       const dayMenu = weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay];
-      const propName = currentPropObj?.name || 'StayNest PG';
+      const propName = currentPropObj?.name || 'StayNests PG';
       const text = [
         '━━━━━━━━━━━━━━━━━━━━',
         `🍽️ *${propName.toUpperCase()} - DAILY FOOD MENU*`,
@@ -226,7 +226,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
         '🌙 *Night Dinner (7:30 PM - 10:00 PM):*',
         `${dayMenu.dinner || 'Not scheduled'}`,
         '━━━━━━━━━━━━━━━━━━━━',
-        'Enjoy your meals! ✨ Managed via StayNest',
+        'Enjoy your meals! ✨ Managed via StayNests',
       ].join('\n');
 
       const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -273,7 +273,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={{ fontSize: 18 }}>🏢</Text>
-              <Text style={styles.propNameText}>{currentPropObj?.name || 'StayNest PG'}</Text>
+              <Text style={styles.propNameText}>{currentPropObj?.name || 'StayNests PG'}</Text>
             </View>
             <Text style={{ fontSize: 11, color: '#64748b' }}>
               {showPropertyDropdown ? '▲' : '▼ Switch PG'}
@@ -317,7 +317,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                 <View style={styles.coverIconCircle}>
                   <Text style={{ fontSize: 44 }}>📖</Text>
                 </View>
-                <Text style={styles.coverTitle}>StayNest Dining Book</Text>
+                <Text style={styles.coverTitle}>StayNests Dining Book</Text>
                 <View style={styles.coverDivider}>
                   <Text style={styles.coverDividerStar}>✦ ✦ ✦</Text>
                 </View>

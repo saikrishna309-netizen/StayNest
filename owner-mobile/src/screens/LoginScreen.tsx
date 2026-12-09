@@ -41,7 +41,7 @@ export const LoginScreen: React.FC = () => {
   const [legalModalType, setLegalModalType] = useState<'TERMS' | 'PRIVACY' | null>(null);
 
   // Email + Password Fallback State
-  const [email, setEmail] = useState('owner@staynest.in');
+  const [email, setEmail] = useState('owner@staynests.com');
   const [password, setPassword] = useState('Owner@123456');
 
   const [loading, setLoading] = useState(false);
@@ -96,12 +96,12 @@ export const LoginScreen: React.FC = () => {
           setStep('PHONE');
         };
         if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
-          window.alert('This account has been disabled by StayNest Admin. Press OK to use a different mobile number.');
+          window.alert('This account has been disabled by StayNests Admin. Press OK to use a different mobile number.');
           resetPhone();
         } else {
           Alert.alert(
             'Account Disabled',
-            'This account has been disabled by StayNest Admin. Press OK to use a different mobile number.',
+            'This account has been disabled by StayNests Admin. Press OK to use a different mobile number.',
             [{ text: 'OK', onPress: resetPhone }]
           );
         }
@@ -132,7 +132,7 @@ export const LoginScreen: React.FC = () => {
         };
         Alert.alert(
           'Account Disabled',
-          'This account has been disabled by StayNest Admin. Press OK to use a different mobile number.',
+          'This account has been disabled by StayNests Admin. Press OK to use a different mobile number.',
           [{ text: 'OK', onPress: resetPhone }]
         );
       } else {
@@ -238,7 +238,7 @@ export const LoginScreen: React.FC = () => {
                           {acceptedTerms && <Text style={styles.checkboxTick}>✓</Text>}
                         </View>
                         <Text style={styles.termsText}>
-                          I agree to StayNest's{' '}
+                          I agree to StayNests's{' '}
                           <Text
                             style={styles.termsLink}
                             onPress={(e: any) => {
@@ -369,13 +369,13 @@ export const LoginScreen: React.FC = () => {
         <View style={styles.legalBackdrop}>
           <View style={styles.legalCard}>
             <Text style={styles.legalTitle}>
-              {legalModalType === 'TERMS' ? 'StayNest Terms & Conditions' : 'StayNest Privacy Policy'}
+              {legalModalType === 'TERMS' ? 'StayNests Terms & Conditions' : 'StayNests Privacy Policy'}
             </Text>
             <ScrollView style={{ maxHeight: 300 }}>
               <Text style={styles.legalBody}>
                 {legalModalType === 'TERMS'
-                  ? 'By using the StayNest PG & Rental Property Owner App, you agree to maintain accurate property, room, and tenant KYC records in accordance with local housing regulations. Subscriptions renew monthly at ₹99/month after the 1-month free trial unless cancelled in Profile before the billing date.'
-                  : 'StayNest stores your property, tenant, and billing records securely. Phone numbers and Aadhaar details are used solely for owner authentication, KYC verification, and tenant rent reminders.'}
+                  ? 'By using the StayNests PG & Rental Property Owner App, you agree to maintain accurate property, room, and tenant KYC records in accordance with local housing regulations. Subscriptions renew monthly at ₹99/month after the 1-month free trial unless cancelled in Profile before the billing date.'
+                  : 'StayNests stores your property, tenant, and billing records securely. Phone numbers and Aadhaar details are used solely for owner authentication, KYC verification, and tenant rent reminders.'}
               </Text>
             </ScrollView>
             <TouchableOpacity

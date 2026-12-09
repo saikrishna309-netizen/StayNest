@@ -205,7 +205,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     } catch {}
     showGlassSuccess({
       title: 'Building Photo Updated',
-      message: 'This photo will now appear in StayNest User PG Search.',
+      message: 'This photo will now appear in StayNests User PG Search.',
     });
   };
 
@@ -437,8 +437,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       // Deep link to direct internal payment application if available
       const upiId = 'staynest.subscription@okaxis';
-      const payeeName = encodeURIComponent('StayNest Technologies');
-      const note = encodeURIComponent(`StayNest AutoPay ${planName}`);
+      const payeeName = encodeURIComponent('StayNests Technologies');
+      const note = encodeURIComponent(`StayNests AutoPay ${planName}`);
       let targetUrl = `upi://pay?pa=${upiId}&pn=${payeeName}&am=0&cu=INR&tn=${note}`;
 
       if (autoPayMethod === 'PHONEPE') {
@@ -469,7 +469,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       const appLabel = autoPayMethod === 'PHONEPE' ? 'PhonePe' : autoPayMethod === 'GPAY' ? 'Google Pay' : autoPayMethod === 'PAYTM' ? 'Paytm' : 'Payment Gateway';
       Alert.alert(
         'Redirecting to ' + appLabel + ' 💳',
-        `Opening ${appLabel} to authorize ₹0 Auto-Pay for ${planName}!\n\nYour StayNest Unlimited Plan will activate instantly upon authorization.`
+        `Opening ${appLabel} to authorize ₹0 Auto-Pay for ${planName}!\n\nYour StayNests Unlimited Plan will activate instantly upon authorization.`
       );
     } finally {
       setSubscribing(false);
@@ -479,11 +479,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   // Logout confirmation
   const handleLogout = () => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-      if (window.confirm('Are you sure you want to log out from StayNest?')) {
+      if (window.confirm('Are you sure you want to log out from StayNests?')) {
         logout();
       }
     } else {
-      Alert.alert('Confirm Logout', 'Are you sure you want to log out from StayNest?', [
+      Alert.alert('Confirm Logout', 'Are you sure you want to log out from StayNests?', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Logout', style: 'destructive', onPress: logout },
       ]);
@@ -1032,7 +1032,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
-                  👑 StayNest Plan
+                  👑 StayNests Plan
                 </Text>
                 <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
                   <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>FREE PLAN</Text>
@@ -1110,7 +1110,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </Svg>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.settingsRowText}>About StayNest</Text>
+              <Text style={styles.settingsRowText}>About StayNests</Text>
               <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>Business details, services &amp; grievance contact</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
@@ -1135,7 +1135,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
           <TouchableOpacity
             style={[styles.settingsRow, { borderBottomWidth: 0 }]}
-            onPress={() => Linking.openURL('mailto:n.saikrishna@gmail.com').catch(() => {})}
+            onPress={() => Linking.openURL('mailto:support@staynests.com').catch(() => {})}
             activeOpacity={0.7}
           >
             <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#F3E8FF', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
@@ -1146,7 +1146,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.settingsRowText}>{t('profile.emailSupport')}</Text>
-              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>n.saikrishna@gmail.com</Text>
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>support@staynests.com</Text>
             </View>
             <Text style={styles.settingsChevron}>›</Text>
           </TouchableOpacity>
@@ -1264,13 +1264,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               };
 
               if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-                if (window.confirm('Delete your StayNest account and personal data permanently? This cannot be undone.')) {
+                if (window.confirm('Delete your StayNests account and personal data permanently? This cannot be undone.')) {
                   void performDelete();
                 }
               } else {
                 Alert.alert(
                   'Delete Account Permanently?',
-                  'This will deactivate your StayNest Owner account and remove your personal profile details (name, email, phone). This action cannot be undone.',
+                  'This will deactivate your StayNests Owner account and remove your personal profile details (name, email, phone). This action cannot be undone.',
                   [
                     { text: 'Cancel', style: 'cancel' },
                     { text: deletingAccount ? 'Deleting...' : 'Delete Account', style: 'destructive', onPress: () => { void performDelete(); } },
@@ -1697,7 +1697,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       </Text>
                       {isKycApproved ? (
                         <Text style={{ fontSize: 11, color: '#047857', marginTop: 4 }}>
-                          ✓ Your KYC is approved by StayNest Admin. Details are locked and cannot be edited.
+                          ✓ Your KYC is approved by StayNests Admin. Details are locked and cannot be edited.
                         </Text>
                       ) : kycStatus === 'PENDING' && kycAadhaarMasked ? (
                         <Text style={{ fontSize: 11, color: '#92400e', marginTop: 4 }}>
@@ -1845,7 +1845,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 ? 'Refund & Cancellation'
                 : policyModalType === 'PRICING'
                 ? 'Pricing & Billing'
-                : 'About StayNest'}
+                : 'About StayNests'}
             </Text>
             <View style={{ width: 36 }} />
           </View>
@@ -1870,7 +1870,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             >
               <Image source={require('../../assets/logo.png')} style={{ width: 36, height: 36, borderRadius: 10 }} resizeMode="contain" />
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>StayNest India</Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>StayNests India</Text>
                 <Text style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>
                   Effective Date: December 2026 • Last Updated: December 2026
                 </Text>
@@ -1888,14 +1888,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             >
               <Text style={{ fontSize: 14, color: '#334155', lineHeight: 22 }}>
                 {policyModalType === 'PRIVACY'
-                  ? 'StayNest India – Privacy Policy\nApplication: StayNest – Property Management & PG Discovery Platform\n\n1. Introduction\nStayNest (“StayNest”, “we”, “our” or “us”) respects your privacy and is committed to protecting personal information collected through our mobile applications, websites and related services. StayNest is a SaaS property-management platform. We do not accept accommodation bookings or collect accommodation rent or security deposits from guests; accommodation payments are handled directly between the property owner and resident.\n\n2. Information We Collect\n• Account & Contact: Full name, mobile number, email address, login credentials, business details, and support communications.\n• Property Information: Property name, address, map coordinates, property type, rooms/beds, property photos, amenities, and owner-approved contact info.\n• Tenant & Resident Records (entered by owners): Resident name, contact details, emergency contact, move-in/move-out dates, room/bed allocation, rent/deposit records, maintenance tickets, and verification records where applicable.\n• Identity & KYC Information: PAN-related or Aadhaar-related information processed only where legally permitted and necessary, plus verification status. We do not collect biometric data.\n• Subscription & Payment Info: Plan, duration, amount, gateway transaction ID, invoice details, and GST details via Razorpay. StayNest never stores full card numbers, CVV, or UPI PINs.\n• Device & Technical Info: Device type, OS, app version, IP address, login timestamps, crash diagnostics, and security logs.\n\n3. How We Use Your Information\nWe use information to manage accounts, operate property/room/rent/expense tools, publish owner-approved listings, process StayNest subscriptions via Razorpay, send OTPs and requested reminders, support KYC review where applicable, prevent fraud, maintain backups, and meet legal obligations. We never use tenant data to advertise unrelated products.\n\n4. Permissions Used by the App\n• Camera & Photo Library: Used only when you upload property photos, verification documents, issue photos, or your profile picture.\n• Location (Approximate or Precise): Used only when you pin a property location or address on the map (no continuous background tracking).\n• Notifications: Used for OTPs, account updates, subscription notices, and reminders.\n\n5. Property Listings & Public Information\nOwners may publish property name, general address, photos, amenities, and approved contact info. Private tenant records, identity documents, rent invoices, and credentials are never displayed publicly.\n\n6. Data Sharing & Third-Party Services\nWe never sell or rent personal information to advertisers. We share necessary data only with Razorpay (subscription payments), SMS/OTP and WhatsApp messaging providers (where enabled), and cloud hosting/security providers under contractual safeguards, or when required by law.\n\n7. Payment Security\nSubscription fees are processed via Razorpay under PCI-DSS standards. StayNest staff never ask for your UPI PIN, card PIN, OTP, or CVV.\n\n8. Data Security\nWe use HTTPS/TLS encryption in transit, role-based access controls, authentication safeguards, audit logs, and backup procedures.\n\n9. Data Retention\nWe retain personal information only as long as reasonably necessary for service delivery, account management, tax/accounting compliance, security, and dispute resolution, after which data is deleted or anonymised.\n\n10. Account Deletion & Personal Data Requests\nRequest deletion anytime via:\n• In-app: Profile → Account & Security → Delete Account & Personal Data\n• Email: n.saikrishna@gmail.com\nDeletion deactivates your account, unpublishes public listings, revokes sessions, and removes or anonymises eligible personal data (subject to statutory tax/legal retention).\n\n11. Your Privacy Rights\nSubject to applicable law, you may request access, correction, contact updates, deletion, consent withdrawal, or raise a privacy grievance via Section 17.\n\n12. WhatsApp, SMS, Email & Notifications\nUsed for login OTPs, security alerts, subscription invoices/renewals, and owner-requested reminders.\n\n13. Children’s Privacy\nStayNest owner services are intended strictly for adults aged 18+. Owners must not upload children’s personal information without lawful authority.\n\n14. Cookies & Similar Technologies\nOur web apps use essential cookies/local storage for login sessions, security, and preferences.\n\n15. Third-Party Websites & Services\nExternal links (maps, payment pages, WhatsApp) operate under their own privacy policies.\n\n16. Changes to This Policy\nUpdates will be published in-app and on our website with a revised Last Updated date.\n\n17. Grievance Officer & Privacy Contact\nGrievance Officer: Saikrishna Naraharisetti\nEmail: n.saikrishna@gmail.com\nPhone: +91 9515614331\n\n18. Governing Law\nThis Privacy Policy is governed by the laws of India.'
+                  ? 'StayNests India – Privacy Policy\nApplication: StayNests – Property Management & PG Discovery Platform\n\n1. Introduction\nStayNest (“StayNests”, “we”, “our” or “us”) respects your privacy and is committed to protecting personal information collected through our mobile applications, websites and related services. StayNests is a SaaS property-management platform. We do not accept accommodation bookings or collect accommodation rent or security deposits from guests; accommodation payments are handled directly between the property owner and resident.\n\n2. Information We Collect\n• Account & Contact: Full name, mobile number, email address, login credentials, business details, and support communications.\n• Property Information: Property name, address, map coordinates, property type, rooms/beds, property photos, amenities, and owner-approved contact info.\n• Tenant & Resident Records (entered by owners): Resident name, contact details, emergency contact, move-in/move-out dates, room/bed allocation, rent/deposit records, maintenance tickets, and verification records where applicable.\n• Identity & KYC Information: PAN-related or Aadhaar-related information processed only where legally permitted and necessary, plus verification status. We do not collect biometric data.\n• Subscription & Payment Info: Plan, duration, amount, gateway transaction ID, invoice details, and GST details via Razorpay. StayNests never stores full card numbers, CVV, or UPI PINs.\n• Device & Technical Info: Device type, OS, app version, IP address, login timestamps, crash diagnostics, and security logs.\n\n3. How We Use Your Information\nWe use information to manage accounts, operate property/room/rent/expense tools, publish owner-approved listings, process StayNests subscriptions via Razorpay, send OTPs and requested reminders, support KYC review where applicable, prevent fraud, maintain backups, and meet legal obligations. We never use tenant data to advertise unrelated products.\n\n4. Permissions Used by the App\n• Camera & Photo Library: Used only when you upload property photos, verification documents, issue photos, or your profile picture.\n• Location (Approximate or Precise): Used only when you pin a property location or address on the map (no continuous background tracking).\n• Notifications: Used for OTPs, account updates, subscription notices, and reminders.\n\n5. Property Listings & Public Information\nOwners may publish property name, general address, photos, amenities, and approved contact info. Private tenant records, identity documents, rent invoices, and credentials are never displayed publicly.\n\n6. Data Sharing & Third-Party Services\nWe never sell or rent personal information to advertisers. We share necessary data only with Razorpay (subscription payments), SMS/OTP and WhatsApp messaging providers (where enabled), and cloud hosting/security providers under contractual safeguards, or when required by law.\n\n7. Payment Security\nSubscription fees are processed via Razorpay under PCI-DSS standards. StayNests staff never ask for your UPI PIN, card PIN, OTP, or CVV.\n\n8. Data Security\nWe use HTTPS/TLS encryption in transit, role-based access controls, authentication safeguards, audit logs, and backup procedures.\n\n9. Data Retention\nWe retain personal information only as long as reasonably necessary for service delivery, account management, tax/accounting compliance, security, and dispute resolution, after which data is deleted or anonymised.\n\n10. Account Deletion & Personal Data Requests\nRequest deletion anytime via:\n• In-app: Profile → Account & Security → Delete Account & Personal Data\n• Email: support@staynests.com\nDeletion deactivates your account, unpublishes public listings, revokes sessions, and removes or anonymises eligible personal data (subject to statutory tax/legal retention).\n\n11. Your Privacy Rights\nSubject to applicable law, you may request access, correction, contact updates, deletion, consent withdrawal, or raise a privacy grievance via Section 17.\n\n12. WhatsApp, SMS, Email & Notifications\nUsed for login OTPs, security alerts, subscription invoices/renewals, and owner-requested reminders.\n\n13. Children’s Privacy\nStayNest owner services are intended strictly for adults aged 18+. Owners must not upload children’s personal information without lawful authority.\n\n14. Cookies & Similar Technologies\nOur web apps use essential cookies/local storage for login sessions, security, and preferences.\n\n15. Third-Party Websites & Services\nExternal links (maps, payment pages, WhatsApp) operate under their own privacy policies.\n\n16. Changes to This Policy\nUpdates will be published in-app and on our website with a revised Last Updated date.\n\n17. Grievance Officer & Privacy Contact\nGrievance Officer: Saikrishna Naraharisetti\nEmail: support@staynests.com\nPhone: +91 9515614331\n\n18. Governing Law\nThis Privacy Policy is governed by the laws of India.'
                   : policyModalType === 'TERMS'
-                  ? '1. Acceptance of Terms\nBy accessing or using StayNest, you agree to be bound by these Terms & Conditions and our Privacy Policy.\n\n2. Eligibility & Account Accuracy\nYou must be 18 years or older to register as a property owner. You agree to provide accurate identity (Aadhaar KYC) and property details.\n\n3. Owner Responsibilities\nProperty owners are solely responsible for obtaining tenant consent before recording tenant details, maintaining accurate rent receipts, and complying with local police/rental verification laws.\n\n4. Subscriptions & AutoPay\nNew owners receive a 30-day free trial (₹0 initial charge). Paid Pro (₹149/mo) and Pro Plus (₹399/mo) plans renew automatically via Razorpay UPI AutoPay unless cancelled before the renewal date.\n\n5. Termination\nWe may suspend or terminate accounts that violate these terms, submit fraudulent KYC documents, or misuse platform services. You may delete your account anytime from Profile settings.\n\n6. Governing Law & Jurisdiction\nThese terms are governed by the laws of India, with exclusive jurisdiction of the courts in India.'
+                  ? '1. Acceptance of Terms\nBy accessing or using StayNests, you agree to be bound by these Terms & Conditions and our Privacy Policy.\n\n2. Eligibility & Account Accuracy\nYou must be 18 years or older to register as a property owner. You agree to provide accurate identity (Aadhaar KYC) and property details.\n\n3. Owner Responsibilities\nProperty owners are solely responsible for obtaining tenant consent before recording tenant details, maintaining accurate rent receipts, and complying with local police/rental verification laws.\n\n4. Subscriptions & AutoPay\nNew owners receive a 30-day free trial (₹0 initial charge). Paid Pro (₹149/mo) and Pro Plus (₹399/mo) plans renew automatically via Razorpay UPI AutoPay unless cancelled before the renewal date.\n\n5. Termination\nWe may suspend or terminate accounts that violate these terms, submit fraudulent KYC documents, or misuse platform services. You may delete your account anytime from Profile settings.\n\n6. Governing Law & Jurisdiction\nThese terms are governed by the laws of India, with exclusive jurisdiction of the courts in India.'
                   : policyModalType === 'REFUND'
-                  ? '1. 30-Day Free Trial & 1-Tap Cancellation\nAll new StayNest owners start with a 30-day free trial at ₹0. You may cancel UPI AutoPay anytime before your billing date under Profile → StayNest Plan with zero cancellation fee.\n\n2. Subscription Refund Policy\nIf you are charged after a verified cancellation or experience a duplicate payment, a 100% refund is initiated within 5–7 business days to your original UPI/bank account.\n\n3. Tenant Rent & Deposit Refunds\nTenant rent and security deposit refunds are governed directly by the property owner’s rental agreement displayed prior to onboarding.\n\n4. Refund Support\nFor billing or refund queries, contact n.saikrishna@gmail.com or +91 9515614331 with your transaction ID.'
+                  ? '1. 30-Day Free Trial & 1-Tap Cancellation\nAll new StayNests owners start with a 30-day free trial at ₹0. You may cancel UPI AutoPay anytime before your billing date under Profile → StayNests Plan with zero cancellation fee.\n\n2. Subscription Refund Policy\nIf you are charged after a verified cancellation or experience a duplicate payment, a 100% refund is initiated within 5–7 business days to your original UPI/bank account.\n\n3. Tenant Rent & Deposit Refunds\nTenant rent and security deposit refunds are governed directly by the property owner’s rental agreement displayed prior to onboarding.\n\n4. Refund Support\nFor billing or refund queries, contact support@staynests.com or +91 9515614331 with your transaction ID.'
                   : policyModalType === 'PRICING'
-                  ? '1. StayNest Pro (Up to 2 Properties)\n• Monthly: ₹149/month\n• Yearly (10% Off): ₹1,609/year\nIncludes full WhatsApp reminders, automated rent invoices, Aadhaar verification, and financial reports for up to 2 properties.\n\n2. StayNest Pro Plus (Unlimited Properties)\n• Monthly: ₹399/month\n• Yearly (10% Off): ₹4,309/year\nIncludes unlimited properties (>2 buildings), rooms, beds, and staff management.\n\n3. Transparent Billing\nNo hidden fees. First 30 days free for new owners.'
-                  : 'StayNest Smart PG & Rental Management\n\nStayNest empowers PG, hostel, and rental building owners to digitize property inventory, Aadhaar KYC, rent invoicing, electricity billing, and maintenance tracking.\n\n• Grievance & Support Officer: Saikrishna Naraharisetti\n• Support Phone: +91 9515614331\n• Support Email: n.saikrishna@gmail.com\n• Support Hours: Mon–Sat, 9:00 AM – 7:00 PM IST'}
+                  ? '1. StayNests Pro (Up to 2 Properties)\n• Monthly: ₹149/month\n• Yearly (10% Off): ₹1,609/year\nIncludes full WhatsApp reminders, automated rent invoices, Aadhaar verification, and financial reports for up to 2 properties.\n\n2. StayNests Pro Plus (Unlimited Properties)\n• Monthly: ₹399/month\n• Yearly (10% Off): ₹4,309/year\nIncludes unlimited properties (>2 buildings), rooms, beds, and staff management.\n\n3. Transparent Billing\nNo hidden fees. First 30 days free for new owners.'
+                  : 'StayNests Smart PG & Rental Management\n\nStayNest empowers PG, hostel, and rental building owners to digitize property inventory, Aadhaar KYC, rent invoicing, electricity billing, and maintenance tracking.\n\n• Grievance & Support Officer: Saikrishna Naraharisetti\n• Support Phone: +91 9515614331\n• Support Email: support@staynests.com\n• Support Hours: Mon–Sat, 9:00 AM – 7:00 PM IST'}
               </Text>
             </View>
           </ScrollView>

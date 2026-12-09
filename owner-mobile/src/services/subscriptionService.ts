@@ -89,7 +89,7 @@ export const fetchActiveSubscriptionPlans = async (): Promise<BackendSubscriptio
     {
       id: 'e1490000-0000-0000-0000-000000000149',
       planCode: 'PRO_149',
-      name: 'StayNest Pro (Up to 2 Properties)',
+      name: 'StayNests Pro (Up to 2 Properties)',
       priceMonthlyPaise: 14900,
       priceAnnualPaise: 160900,
       maxProperties: 2,
@@ -101,7 +101,7 @@ export const fetchActiveSubscriptionPlans = async (): Promise<BackendSubscriptio
     {
       id: 'e3990000-0000-0000-0000-000000000399',
       planCode: 'PRO_399',
-      name: 'StayNest Pro Plus (Unlimited Properties)',
+      name: 'StayNests Pro Plus (Unlimited Properties)',
       priceMonthlyPaise: 39900,
       priceAnnualPaise: 430900,
       maxProperties: 999,

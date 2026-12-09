@@ -16,7 +16,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'prop-pg-1',
     ownerId: 'owner-default-0',
-    name: "StayNest Elite Men's PG",
+    name: "StayNests Elite Men's PG",
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'vja-1',
@@ -52,7 +52,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'staynest-pg-01',
     ownerId: 'owner-default-1',
-    name: 'StayNest Luxury PG (Building 01)',
+    name: 'StayNests Luxury PG (Building 01)',
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'hyd-1',
@@ -70,7 +70,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'staynest-pg-02',
     ownerId: 'owner-default-1',
-    name: 'StayNest Prime PG (Building 02)',
+    name: 'StayNests Prime PG (Building 02)',
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'hyd-1',
@@ -153,7 +153,7 @@ const toDefaultRooms = (rentPaise: number, idPrefix: string) => [
 
 const summaryToDetail = (summary: PropertySummary): PropertyDetail => ({
   ...summary,
-  description: `${summary.name} located at ${summary.addressLine || `${summary.localityName || ''}, ${summary.cityName || ''}`}. Verified StayNest PG with modern amenities and transparent pricing.`,
+  description: `${summary.name} located at ${summary.addressLine || `${summary.localityName || ''}, ${summary.cityName || ''}`}. Verified StayNests PG with modern amenities and transparent pricing.`,
   pincode: '500081',
   noticePeriodDays: 30,
   depositMonths: 1,
@@ -362,11 +362,11 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             propertyBase = summaryToDetail(matchedFromPool);
             rawRooms = propertyBase.rooms || [];
           } else {
-            // Default: StayNest Elite Men's PG (prop-pg-1 / ramesh-pg-default)
+            // Default: StayNests Elite Men's PG (prop-pg-1 / ramesh-pg-default)
             propertyBase = {
             id: 'prop-pg-1',
             ownerId: 'owner-default-0',
-            name: 'StayNest Elite Men\'s PG',
+            name: 'StayNests Elite Men\'s PG',
             propertyType: 'PG',
             genderPolicy: 'BOYS',
             cityId: 'vja-1',
@@ -718,7 +718,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
         holdParams.append('to', `+91${cleanPhone}`);
         holdParams.append(
           'body',
-          `🛏️ *StayNest Bed Hold Confirmed!* 🔒\n\nHello ${customerName}!\n\nYour reservation for *${holdingBed.bedLabel}* in *Room ${holdingBed.roomNumber}* at *${property.name}* is locked for *15 minutes*!\n\nThe PG Owner has received your request and will contact you directly on this number.\n\n— *StayNest Smart PG Living*`
+          `🛏️ *StayNests Bed Hold Confirmed!* 🔒\n\nHello ${customerName}!\n\nYour reservation for *${holdingBed.bedLabel}* in *Room ${holdingBed.roomNumber}* at *${property.name}* is locked for *15 minutes*!\n\nThe PG Owner has received your request and will contact you directly on this number.\n\n— *StayNests Smart PG Living*`
         );
 
         fetch('https://api.ultramsg.com/instance197383/messages/chat', {

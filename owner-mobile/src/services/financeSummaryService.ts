@@ -1,5 +1,5 @@
 // ============================================================================
-// StayNest Single Source of Truth Financial & Occupancy Service
+// StayNests Single Source of Truth Financial & Occupancy Service
 // Eliminates hardcoded values and guarantees 100% mathematical consistency
 // across Dashboard, Tenant Management, Room Management, and Financials.
 // ============================================================================

@@ -1,5 +1,5 @@
 // ============================================================================
-// StayNest Image & Camera Picker Adapter
+// StayNests Image & Camera Picker Adapter
 // Opens Live Camera & Photo Gallery on Android/iOS, and File Input on Web
 // ============================================================================
 

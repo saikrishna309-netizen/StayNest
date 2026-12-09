@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "StayNest-PG Owner",
+    "name": "StayNests - PG Owner",
     "slug": "staynest-pg-owner",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -16,10 +16,10 @@
       "bundleIdentifier": "in.staynest.owner",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "StayNest needs camera access to capture room, property, and profile photos.",
-        "NSPhotoLibraryUsageDescription": "StayNest needs photo library access to upload cover banners, profile photos, and room images.",
-        "NSPhotoLibraryAddUsageDescription": "StayNest needs permission to save rent receipts and invoices to your photo library.",
-        "NSLocationWhenInUseUsageDescription": "StayNest uses your location to auto-fill your PG or rental property address.",
+        "NSCameraUsageDescription": "StayNests needs camera access to capture room, property, and profile photos.",
+        "NSPhotoLibraryUsageDescription": "StayNests needs photo library access to upload cover banners, profile photos, and room images.",
+        "NSPhotoLibraryAddUsageDescription": "StayNests needs permission to save rent receipts and invoices to your photo library.",
+        "NSLocationWhenInUseUsageDescription": "StayNests uses your location to auto-fill your PG or rental property address.",
         "LSApplicationQueriesSchemes": [
           "phonepe",
           "tez",

@@ -1,5 +1,5 @@
 // ============================================================================
-// StayNest Shared Property & Bed Data Service
+// StayNests Shared Property & Bed Data Service
 // Modular, reusable definitions for properties, floors, rooms, and beds
 // ============================================================================
 
@@ -45,7 +45,7 @@ export const isValidUuid = (str?: string): boolean => {
 /**
  * Returns deterministic floor, room, and bed structures for a property.
  * Supports both multi-PG setups:
- * - prop-pg-1: StayNest Elite Men's PG (18 beds total across 3 floors)
+ * - prop-pg-1: StayNests Elite Men's PG (18 beds total across 3 floors)
  * - prop-pg-2: Sai Durga Executive Ladies PG (12 beds total across 2 floors)
  */
 export const getInitialFloorsForProperty = (propId: string): FloorItem[] => {
@@ -116,7 +116,7 @@ export const getInitialFloorsForProperty = (propId: string): FloorItem[] => {
     ];
   }
 
-  // Default: prop-pg-1 (StayNest Elite Men's PG)
+  // Default: prop-pg-1 (StayNests Elite Men's PG)
   return [
     {
       floorNumber: 1,

@@ -148,7 +148,7 @@ export const AddPropertyModal: React.FC<AddPropertyModalProps> = ({
           </div>
           <div>
             <h3 className="text-base font-extrabold text-slate-900">Onboard New PG Property</h3>
-            <p className="text-xs text-slate-500">List your property on StayNest</p>
+            <p className="text-xs text-slate-500">List your property on StayNests</p>
           </div>
         </div>
 

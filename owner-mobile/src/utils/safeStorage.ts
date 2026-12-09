@@ -1,5 +1,5 @@
 // ============================================================================
-// StayNest Safe Storage Adapter
+// StayNests Safe Storage Adapter
 // Universal storage for Android, iOS, and Web (prevents null native module errors)
 // ============================================================================
 

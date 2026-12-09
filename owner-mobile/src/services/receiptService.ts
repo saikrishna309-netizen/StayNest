@@ -23,7 +23,7 @@ export const buildReceiptWhatsAppMessage = (data: PaymentReceiptData): string =>
   const lines = [
     '━━━━━━━━━━━━━━━━━━━━',
     '🧾 *RENT PAYMENT RECEIPT*',
-    '🏠 *StayNest Property Management*',
+    '🏠 *StayNests Property Management*',
     '━━━━━━━━━━━━━━━━━━━━',
     `*Receipt No:* ${data.receiptNumber}`,
     `*Date:* ${data.paymentDate}`,
@@ -138,7 +138,7 @@ export const buildReceiptHtml = (data: PaymentReceiptData): string => {
       <div class="val">${amountStr}</div>
     </div>
     <div class="footer">
-      <div>Generated digitally via StayNest Property OS.<br/>Valid without physical stamp.</div>
+      <div>Generated digitally via StayNests Property OS.<br/>Valid without physical stamp.</div>
       <div class="sig">
         <div class="sig-line">${data.ownerName || 'Property Manager'}</div>
         ${data.ownerPhone ? `Ph: ${data.ownerPhone}` : ''}

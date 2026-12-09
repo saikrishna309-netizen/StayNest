@@ -78,7 +78,7 @@ export const buildUpiPaymentLink = ({
   const cleanUpi = upiId.trim();
   const amt = Math.max(1, Math.round(amountRupees));
   const tn = note || `Rent ${monthYear}`;
-  return `upi://pay?pa=${cleanUpi}&pn=${encodeURIComponent(ownerName || 'StayNest Owner')}&am=${amt}&cu=INR&tn=${encodeURIComponent(tn)}`;
+  return `upi://pay?pa=${cleanUpi}&pn=${encodeURIComponent(ownerName || 'StayNests Owner')}&am=${amt}&cu=INR&tn=${encodeURIComponent(tn)}`;
 };
 
 export const buildRentReminderMessage = ({
