@@ -112,28 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const randomOtp = String(Math.floor(100000 + Math.random() * 900000));
     activeOtps[cleanPhone] = randomOtp;
 
-    // 2. Direct Automated WhatsApp Message via UltraMsg API (Sent only ONCE)
-    try {
-      const params = new URLSearchParams();
-      params.append('token', '4kcul3wmcwdoh5d0');
-      params.append('to', `+91${cleanPhone}`);
-      params.append(
-        'body',
-        `🔐 *StayNests Verification Code*\n\nHello PG Owner!\n\nYour 6-digit login verification code is: *${randomOtp}*\n\nValid for 10 minutes. Enter this code to sign in to your StayNests Owner account.\n\n— *StayNests Team*`
-      );
-
-      fetch('https://api.ultramsg.com/instance197383/messages/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: params.toString(),
-      }).catch((e) => console.log('UltraMsg mobile note:', e));
-    } catch (waErr) {
-      console.log('WhatsApp send error:', waErr);
-    }
-
-    // 3. Notify backend API with the exact same synchronized OTP (with 8s cap to prevent blocking UI on cold starts)
+    // 2. Notify backend API with the exact same synchronized OTP (backend dispatches via Meta WhatsApp Cloud API)
     try {
       const res = await Promise.race([
         apiClient<{ message: string; demoOtp?: string }>('/auth/otp/send', {

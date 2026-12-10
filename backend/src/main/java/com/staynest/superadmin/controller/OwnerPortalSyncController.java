@@ -388,12 +388,12 @@ public class OwnerPortalSyncController {
             return ResponseEntity.ok(resp);
         }
 
-        // 3. Dispatch via Fast2SMS company account
-        SmsService.SmsResult smsResult = smsService.sendCustomSms(phone, message);
-        if (!smsResult.success()) {
+        // 3. Dispatch via Meta WhatsApp Cloud API (Fast2SMS removed to avoid ₹7/SMS charges)
+        WhatsAppService.WhatsAppResult waResult = whatsAppService.sendCustomMessage(phone, message);
+        if (!waResult.success()) {
             return ResponseEntity.ok(Map.of(
                     "sent", false,
-                    "message", smsResult.message() != null ? smsResult.message() : "SMS gateway failed to deliver."
+                    "message", waResult.message() != null ? waResult.message() : "WhatsApp gateway failed to deliver."
             ));
         }
 

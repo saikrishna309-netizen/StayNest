@@ -210,7 +210,7 @@ public class AuthService {
             } catch (Exception ignored) {}
         }
 
-        // Dispatch Fast2SMS immediately and WhatsApp in parallel (debounced 10s per phone to prevent duplicate charges)
+        // Dispatch OTP via Meta WhatsApp Cloud API only (Fast2SMS removed)
         if (!"9876543210".equals(phone)) {
             long nowMs = System.currentTimeMillis();
             Long lastSentMs = recentOtpDispatches.get(phone);
@@ -219,17 +219,9 @@ public class AuthService {
                 final String finalOtp = otp;
                 java.util.concurrent.CompletableFuture.runAsync(() -> {
                     try {
-                        smsService.sendOtpSms(phone, finalOtp);
+                        whatsAppService.sendOtp(phone, finalOtp);
                     } catch (Exception ignored) {}
                 });
-                boolean clientPreDispatched = request.getOtp() != null && !request.getOtp().trim().isEmpty();
-                if (!clientPreDispatched) {
-                    java.util.concurrent.CompletableFuture.runAsync(() -> {
-                        try {
-                            whatsAppService.sendOtp(phone, finalOtp);
-                        } catch (Exception ignored) {}
-                    });
-                }
             }
         }
 

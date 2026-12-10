@@ -77,8 +77,10 @@ public class WhatsAppService {
 
         // 1. Meta WhatsApp Cloud API (Official Direct, ~₹0.115/msg)
         if (isMetaConfigured()) {
-            WhatsAppResult tplRes = sendViaMetaOtpTemplate(cleanPhone, otp);
+            WhatsAppResult tplRes = sendViaMetaOtpTemplate(cleanPhone, otp, true);
             if (tplRes.success()) return tplRes;
+            WhatsAppResult bodyOnlyRes = sendViaMetaOtpTemplate(cleanPhone, otp, false);
+            if (bodyOnlyRes.success()) return bodyOnlyRes;
             return sendViaMetaText(cleanPhone, message);
         }
 
@@ -193,14 +195,17 @@ public class WhatsAppService {
                 && metaAccessToken != null && !metaAccessToken.isBlank();
     }
 
-    private WhatsAppResult sendViaMetaOtpTemplate(String phoneWithCountry, String otp) {
+    private WhatsAppResult sendViaMetaOtpTemplate(String phoneWithCountry, String otp, boolean includeButton) {
         try {
             String url = String.format("https://graph.facebook.com/v21.0/%s/messages", metaPhoneNumberId.trim());
+            String components = includeButton
+                    ? String.format("[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]},{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]}]", otp, otp)
+                    : String.format("[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]}]", otp);
             String payload = String.format(
-                    "{\"messaging_product\":\"whatsapp\",\"to\":\"%s\",\"type\":\"template\",\"template\":{\"name\":\"%s\",\"language\":{\"code\":\"%s\"},\"components\":[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]},{\"type\":\"button\",\"sub_type\":\"url\",\"index\":\"0\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"}]}]}}",
-                    phoneWithCountry, metaOtpTemplate.trim(), metaLanguage.trim(), otp, otp
+                    "{\"messaging_product\":\"whatsapp\",\"to\":\"%s\",\"type\":\"template\",\"template\":{\"name\":\"%s\",\"language\":{\"code\":\"%s\"},\"components\":%s}}",
+                    phoneWithCountry, metaOtpTemplate.trim(), metaLanguage.trim(), components
             );
-            return postMetaGraph(url, payload, "otp-template");
+            return postMetaGraph(url, payload, includeButton ? "otp-template" : "otp-template-body");
         } catch (Exception e) {
             return new WhatsAppResult(false, "Meta OTP template error: " + e.getMessage());
         }
