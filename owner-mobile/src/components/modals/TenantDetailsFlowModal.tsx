@@ -69,6 +69,8 @@ interface TenantDetailsFlowModalProps {
   setShiftSelectedBedId: (id: string) => void;
   shiftNewRent: string;
   setShiftNewRent: (val: string) => void;
+  shiftDate?: string;
+  setShiftDate?: (val: string) => void;
   shiftingBed: boolean;
   onConfirmShift: () => Promise<void> | void;
   // Edit profile
@@ -234,6 +236,8 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   setShiftSelectedBedId,
   shiftNewRent,
   setShiftNewRent,
+  shiftDate,
+  setShiftDate,
   shiftingBed,
   onConfirmShift,
   editTenantName,
@@ -1254,6 +1258,38 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                 keyboardType="numeric"
                 placeholder="8500"
               />
+
+              {setShiftDate && (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={styles.fieldLabel}>RENT EFFECTIVE FROM DATE (YYYY-MM-DD)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={shiftDate || ''}
+                    onChangeText={setShiftDate}
+                    placeholder="YYYY-MM-DD"
+                  />
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                    <TouchableOpacity
+                      onPress={() => setShiftDate(new Date().toISOString().split('T')[0])}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa' }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c' }}>Today</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => {
+                        const d = new Date();
+                        const nextMonthFirst = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+                        const yyyy = nextMonthFirst.getFullYear();
+                        const mm = String(nextMonthFirst.getMonth() + 1).padStart(2, '0');
+                        setShiftDate(`${yyyy}-${mm}-01`);
+                      }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>1st Next Month</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               <TouchableOpacity
                 style={[styles.solidOrangeBtn, { marginTop: 14, flex: 0 }, (!shiftSelectedBedId || shiftingBed) && { opacity: 0.5 }]}

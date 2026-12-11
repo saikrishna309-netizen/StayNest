@@ -24,6 +24,7 @@ import { GlassCard } from '../components/GlassCard';
 import { safeStorage } from '../utils/safeStorage';
 import { Tenant, Property, Room, Bed } from '../types';
 import { getInitialFloorsForProperty, isValidUuid } from '../services/propertyDataService';
+import { fastDataCache } from '../services/dataCache';
 import { computeCollectionMetrics } from '../services/financeSummaryService';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { logActivity } from '../services/activityLogService';
@@ -231,6 +232,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const [isShiftingBed, setIsShiftingBed] = useState(false);
   const [shiftSelectedBedId, setShiftSelectedBedId] = useState('');
   const [shiftNewRent, setShiftNewRent] = useState('8500');
+  const [shiftDate, setShiftDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [shiftingBed, setShiftingBed] = useState(false);
 
   // Digital Agreement & Payment Receipt States
@@ -1398,17 +1400,79 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       Alert.alert('Select Bed', 'Please select a vacant bed to shift to.');
       return;
     }
+    const effectiveDateStr = /^\d{4}-\d{2}-\d{2}$/.test(shiftDate.trim())
+      ? shiftDate.trim()
+      : new Date().toISOString().split('T')[0];
+    const oldBedId = selectedTenantForAction.bedId;
+    const newRentPaise = shiftNewRent ? Number(shiftNewRent) * 100 : selectedTenantForAction.monthlyRentPaise;
+
+    // Find target room & bed metadata for immediate UI sync
+    let targetRoomObj: Room | undefined;
+    let targetBedObj: Bed | undefined;
+    for (const rm of propRooms) {
+      const foundBed = (rm.beds || []).find((b) => b.id === shiftSelectedBedId);
+      if (foundBed) {
+        targetRoomObj = rm;
+        targetBedObj = foundBed;
+        break;
+      }
+    }
+
     setShiftingBed(true);
     try {
-      await apiClient(`/owner/tenants/${selectedTenantForAction.id}/transfer`, {
-        method: 'POST',
-        body: JSON.stringify({
-          newBedId: shiftSelectedBedId,
-          monthlyRentPaise: shiftNewRent ? Number(shiftNewRent) * 100 : undefined,
-        }),
-      });
-      Alert.alert('✓ Bed Shifted!', `${selectedTenantForAction.fullName} has been shifted to the new room & bed. Previous bed is now available.`);
+      let updatedFromApi: Tenant | null = null;
+      if (isValidUuid(selectedTenantForAction.id) && isValidUuid(shiftSelectedBedId)) {
+        updatedFromApi = await apiClient<Tenant>(`/owner/tenants/${selectedTenantForAction.id}/transfer`, {
+          method: 'POST',
+          body: JSON.stringify({
+            newBedId: shiftSelectedBedId,
+            monthlyRentPaise: newRentPaise,
+            effectiveDate: effectiveDateStr,
+          }),
+        });
+      }
+
+      // 1. Immediately update tenant's room, bed, rent, and effective rent date in state
+      setTenants((prev) =>
+        prev.map((t) => {
+          if (t.id !== selectedTenantForAction.id) return t;
+          return {
+            ...t,
+            ...(updatedFromApi || {}),
+            roomId: updatedFromApi?.roomId || targetRoomObj?.id || t.roomId,
+            roomNumber: updatedFromApi?.roomNumber || targetRoomObj?.roomNumber || t.roomNumber,
+            bedId: updatedFromApi?.bedId || shiftSelectedBedId,
+            bedLabel: updatedFromApi?.bedLabel || targetBedObj?.bedLabel || t.bedLabel,
+            monthlyRentPaise: updatedFromApi?.monthlyRentPaise || newRentPaise || t.monthlyRentPaise,
+            checkIn: updatedFromApi?.checkIn || effectiveDateStr,
+          };
+        })
+      );
+
+      // 2. Immediately mark old bed AVAILABLE (empty) and new bed OCCUPIED in room inventory
+      setPropRooms((prevRooms) =>
+        prevRooms.map((rm) => ({
+          ...rm,
+          beds: (rm.beds || []).map((b) => {
+            if (oldBedId && b.id === oldBedId) return { ...b, status: 'AVAILABLE' as const };
+            if (b.id === shiftSelectedBedId) return { ...b, status: 'OCCUPIED' as const };
+            return b;
+          }),
+        }))
+      );
+
+      fastDataCache.invalidateAll();
+      emitDataChanged();
+
+      const destLabel = targetRoomObj
+        ? `Room ${targetRoomObj.roomNumber} • ${targetBedObj?.bedLabel || 'New Bed'}`
+        : 'the new room & bed';
+      Alert.alert(
+        '✓ Room Shifted!',
+        `${selectedTenantForAction.fullName} shifted to ${destLabel} (rent effective from ${effectiveDateStr}). Previous room/bed is now empty.`
+      );
       setIsShiftingBed(false);
+      setShiftSelectedBedId('');
       setSelectedTenantForAction(null);
       loadData();
     } catch (err: any) {
@@ -2300,6 +2364,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         setShiftSelectedBedId={setShiftSelectedBedId}
         shiftNewRent={shiftNewRent}
         setShiftNewRent={setShiftNewRent}
+        shiftDate={shiftDate}
+        setShiftDate={setShiftDate}
         shiftingBed={shiftingBed}
         onConfirmShift={handleConfirmShift}
         editTenantName={editTenantName}

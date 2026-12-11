@@ -187,6 +187,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [isShiftingBed, setIsShiftingBed] = useState(false);
   const [shiftSelectedBedId, setShiftSelectedBedId] = useState('');
   const [shiftNewRent, setShiftNewRent] = useState('8500');
+  const [shiftDate, setShiftDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [shiftingBed, setShiftingBed] = useState(false);
 
   // ─── SUBSCRIPTION & AUTO-PAY STATE (REQUIREMENTS 6, 7, 8) ───
@@ -2068,17 +2069,67 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       Alert.alert('Select Bed', 'Please select a vacant bed to shift to.');
       return;
     }
+    const effectiveDateStr = /^\d{4}-\d{2}-\d{2}$/.test(shiftDate.trim())
+      ? shiftDate.trim()
+      : new Date().toISOString().split('T')[0];
+    const oldBedId = selectedTenantForAction.bedId;
+    const newRentPaise = shiftNewRent ? Number(shiftNewRent) * 100 : selectedTenantForAction.monthlyRentPaise;
+    const targetEntry = allAvailableBeds.find((b) => b.bed.id === shiftSelectedBedId);
+
     setShiftingBed(true);
     try {
-      await apiClient(`/owner/tenants/${selectedTenantForAction.id}/transfer`, {
-        method: 'POST',
-        body: JSON.stringify({
-          newBedId: shiftSelectedBedId,
-          monthlyRentPaise: shiftNewRent ? Number(shiftNewRent) * 100 : undefined,
-        }),
+      let updatedFromApi: Tenant | null = null;
+      if (isValidUuid(selectedTenantForAction.id) && isValidUuid(shiftSelectedBedId)) {
+        updatedFromApi = await apiClient<Tenant>(`/owner/tenants/${selectedTenantForAction.id}/transfer`, {
+          method: 'POST',
+          body: JSON.stringify({
+            newBedId: shiftSelectedBedId,
+            monthlyRentPaise: newRentPaise,
+            effectiveDate: effectiveDateStr,
+          }),
+        });
+      }
+
+      setTenants((prev) =>
+        prev.map((t) => {
+          if (t.id !== selectedTenantForAction.id) return t;
+          return {
+            ...t,
+            ...(updatedFromApi || {}),
+            roomId: updatedFromApi?.roomId || targetEntry?.roomId || t.roomId,
+            roomNumber: updatedFromApi?.roomNumber || targetEntry?.roomNumber || t.roomNumber,
+            bedId: updatedFromApi?.bedId || shiftSelectedBedId,
+            bedLabel: updatedFromApi?.bedLabel || targetEntry?.bed?.bedLabel || t.bedLabel,
+            monthlyRentPaise: updatedFromApi?.monthlyRentPaise || newRentPaise || t.monthlyRentPaise,
+            checkIn: updatedFromApi?.checkIn || effectiveDateStr,
+          };
+        })
+      );
+
+      setPropertyRoomsMap((prevMap) => {
+        const nextMap: Record<string, Room[]> = {};
+        Object.entries(prevMap).forEach(([pid, rmList]) => {
+          nextMap[pid] = (rmList || []).map((rm) => ({
+            ...rm,
+            beds: (rm.beds || []).map((b) => {
+              if (oldBedId && b.id === oldBedId) return { ...b, status: 'AVAILABLE' as const };
+              if (b.id === shiftSelectedBedId) return { ...b, status: 'OCCUPIED' as const };
+              return b;
+            }),
+          }));
+        });
+        return nextMap;
       });
-      Alert.alert('✓ Bed Shifted!', `${selectedTenantForAction.fullName} has been shifted to the new room & bed. Previous bed is now available.`);
+
+      fastDataCache.invalidateAll();
+      emitDataChanged();
+
+      Alert.alert(
+        '✓ Room Shifted!',
+        `${selectedTenantForAction.fullName} shifted to ${targetEntry ? `Room ${targetEntry.roomNumber} • ${targetEntry.bed.bedLabel}` : 'new room'} (rent effective from ${effectiveDateStr}). Previous room/bed is now empty.`
+      );
       setIsShiftingBed(false);
+      setShiftSelectedBedId('');
       setSelectedTenantForAction(null);
       loadData();
     } catch (err: any) {
@@ -3921,6 +3972,34 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         keyboardType="numeric"
                         placeholder="8500"
                       />
+
+                      <Text style={[styles.inputLabel, { marginTop: 10 }]}>RENT EFFECTIVE FROM DATE (YYYY-MM-DD)</Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={shiftDate}
+                        onChangeText={setShiftDate}
+                        placeholder="YYYY-MM-DD"
+                      />
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, marginBottom: 10 }}>
+                        <TouchableOpacity
+                          onPress={() => setShiftDate(new Date().toISOString().split('T')[0])}
+                          style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa' }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c' }}>Today</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const d = new Date();
+                            const nextMonthFirst = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+                            const yyyy = nextMonthFirst.getFullYear();
+                            const mm = String(nextMonthFirst.getMonth() + 1).padStart(2, '0');
+                            setShiftDate(`${yyyy}-${mm}-01`);
+                          }}
+                          style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>1st Next Month</Text>
+                        </TouchableOpacity>
+                      </View>
 
                       <TouchableOpacity
                         style={[styles.saveEditBtn, (!shiftSelectedBedId || shiftingBed) && { opacity: 0.5 }]}

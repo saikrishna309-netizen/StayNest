@@ -561,6 +561,7 @@ public class TenantFinanceService {
         }
 
         // 1. Free any current active bed(s) assigned to this tenant
+        LocalDate shiftDate = request.getEffectiveDate() != null ? request.getEffectiveDate() : LocalDate.now();
         List<TenantStay> existingStays = tenantStayRepository.findByTenantId(tenant.getId());
         Long prevRent = 850000L;
         Long prevDeposit = 850000L;
@@ -575,7 +576,7 @@ public class TenantFinanceService {
                     });
                 }
                 stay.setStatus("TRANSFERRED");
-                stay.setCheckOut(LocalDate.now());
+                stay.setCheckOut(shiftDate);
                 tenantStayRepository.save(stay);
             }
         }
@@ -597,7 +598,7 @@ public class TenantFinanceService {
         newStay.setPropertyId(newProperty.getId());
         newStay.setRoomId(newRoom.getId());
         newStay.setBedId(newBed.getId());
-        newStay.setCheckIn(LocalDate.now());
+        newStay.setCheckIn(shiftDate);
         newStay.setMonthlyRentPaise(effectiveRent);
         newStay.setSecurityDepositPaise(effectiveDeposit);
         newStay.setStatus("ACTIVE");

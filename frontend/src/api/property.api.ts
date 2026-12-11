@@ -41,16 +41,16 @@ export interface CreateRoomPayload {
 export const propertyApi = {
   // Public Discovery
   getCities: () => 
-    apiClient<City[]>('/cities'),
+    apiClient<City[]>('/cities', { timeoutMs: 30000 }),
 
   getLocalities: (cityId: string) => 
-    apiClient<Locality[]>('/localities', { params: { cityId } }),
+    apiClient<Locality[]>('/localities', { params: { cityId }, timeoutMs: 25000 }),
 
   searchProperties: (params: PropertySearchParams = {}) => 
-    apiClient<PageResponse<PropertySummary>>('/properties', { params }),
+    apiClient<PageResponse<PropertySummary>>('/properties', { params, timeoutMs: 35000 }),
 
   getPropertyDetail: (id: string) => 
-    apiClient<PropertyDetail>(`/properties/${id}`),
+    apiClient<PropertyDetail>(`/properties/${id}`, { timeoutMs: 25000 }),
 
   // Owner Inventory Management
   getOwnerProperties: () => 

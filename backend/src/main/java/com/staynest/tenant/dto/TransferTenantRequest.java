@@ -1,6 +1,7 @@
 package com.staynest.tenant.dto;
 
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public class TransferTenantRequest {
@@ -11,6 +12,7 @@ public class TransferTenantRequest {
     private UUID newBedId;
 
     private Long monthlyRentPaise;
+    private LocalDate effectiveDate;
 
     public TransferTenantRequest() {
     }
@@ -45,5 +47,13 @@ public class TransferTenantRequest {
 
     public void setMonthlyRentPaise(Long monthlyRentPaise) {
         this.monthlyRentPaise = monthlyRentPaise;
+    }
+
+    public LocalDate getEffectiveDate() {
+        return effectiveDate;
+    }
+
+    public void setEffectiveDate(LocalDate effectiveDate) {
+        this.effectiveDate = effectiveDate;
     }
 }
