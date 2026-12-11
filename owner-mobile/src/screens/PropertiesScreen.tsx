@@ -132,6 +132,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   onActivePropertyChange,
   onBackToDashboard,
 }) => {
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('properties', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const { user } = useAuth();
   const { t } = useLanguage();
   const { width: windowWidth } = useWindowDimensions();
@@ -3067,9 +3069,6 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   if (false) {
     return null;
   }
-
-  const mainScrollRef = useRef<any>(null);
-  useEffect(() => onScrollToTop('properties', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
 
   return (
     <View style={styles.container}>

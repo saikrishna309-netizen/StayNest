@@ -104,6 +104,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   onActivePropertyChange,
   onNavigateToProfile,
 }) => {
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('tenants', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -1697,9 +1699,6 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   };
 
   // ─── SEPARATE PAGE: ONBOARD NEW RESIDENT (UNIFIED MODAL) ───
-
-  const mainScrollRef = useRef<any>(null);
-  useEffect(() => onScrollToTop('tenants', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
 
   return (
     <View style={styles.container}>

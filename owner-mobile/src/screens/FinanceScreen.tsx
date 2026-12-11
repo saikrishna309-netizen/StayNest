@@ -43,6 +43,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   selectedPropertyId: propSelectedPropertyId,
   onActivePropertyChange,
 }) => {
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('management', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -639,9 +641,6 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   const inspectedMonthData = displayPnlRecords.length > 0
     ? (displayPnlRecords.find((d) => d.month === selectedBarMonth) || displayPnlRecords[displayPnlRecords.length - 1])
     : null;
-
-  const mainScrollRef = useRef<any>(null);
-  useEffect(() => onScrollToTop('management', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
 
   return (
     <View style={styles.container}>

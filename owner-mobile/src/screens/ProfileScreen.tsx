@@ -57,6 +57,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   selectedPropertyId,
   onActivePropertyChange,
 }) => {
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('profile', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const { user, updateProfile, logout } = useAuth();
   const { language, setLanguage, t, languageOptions } = useLanguage();
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState(false);
@@ -495,9 +497,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const propLocation =
     activeProperty?.cityName || activeProperty?.addressLine || location;
   const propPhotoUrl = activeProperty?.primaryPhotoUrl || defaultPgPhoto;
-
-  const mainScrollRef = useRef<any>(null);
-  useEffect(() => onScrollToTop('profile', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
 
   return (
     <View style={styles.container}>

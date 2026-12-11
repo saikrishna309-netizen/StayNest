@@ -114,6 +114,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   selectedPropertyId,
   resetTrigger,
 }) => {
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('dashboard', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const [loading, setLoading] = useState(true);
@@ -2742,9 +2744,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       </View>
     );
   }
-
-  const mainScrollRef = useRef<any>(null);
-  useEffect(() => onScrollToTop('dashboard', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
 
   return (
     <View style={styles.container}>
