@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, AppState } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, AppState, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -169,6 +169,33 @@ const MainNavigator: React.FC = () => {
   }, [isAuthenticated]);
 
   const isTrialExpired = Boolean(subState && subState.trialExpired === true && !isProActive(subState));
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id || !isTrialExpired) return;
+    let cancelled = false;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const storageKey = `@staynest_trial_expired_notified_v1_${user.id}_${todayKey}`;
+    void safeStorage.getItem(storageKey).then((alreadyNotified) => {
+      if (cancelled || alreadyNotified) return;
+      void safeStorage.setItem(storageKey, '1');
+      const title = 'Free Trial Ended';
+      const msg =
+        'Your 30-day StayNests free trial has ended. Please renew your plan (₹149/mo or ₹399/mo) under Profile → StayNests Plan to continue uninterrupted access.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        if (window.confirm(`${title}\n\n${msg}\n\nOpen Profile → StayNests Plan to renew?`)) {
+          setCurrentTab('profile');
+        }
+      } else {
+        Alert.alert(title, msg, [
+          { text: 'Later', style: 'cancel' },
+          { text: 'Renew in Profile', onPress: () => setCurrentTab('profile') },
+        ]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, user?.id, isTrialExpired]);
 
   if (isAuthenticated && appConfig?.maintenanceMode) {
     return (

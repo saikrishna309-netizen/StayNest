@@ -2821,11 +2821,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={{ fontSize: 20 }}>👑</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }}>
-                  {subscriptionActive ? 'StayNests Pro (Active)' : 'Free Trial Active'}
+                <Text style={{ fontSize: 13, fontWeight: '800', color: subState?.trialExpired && !subscriptionActive ? '#dc2626' : '#0f172a' }}>
+                  {subscriptionActive
+                    ? 'StayNests Pro (Active)'
+                    : subState?.trialExpired
+                    ? 'Free Trial Ended — Renewal Required'
+                    : 'Free Trial Active'}
                 </Text>
                 <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
-                  {subscriptionActive ? 'Unlimited WhatsApp rent reminders & auto-pay active.' : 'Free tier up to 10 tenants. Setup Auto-Pay to unlock unlimited.'}
+                  {subscriptionActive
+                    ? 'Plan active • Manage or cancel anytime under Profile → StayNests Plan.'
+                    : subState?.trialExpired
+                    ? 'Your 30-day free trial has ended. Open Profile → StayNests Plan to renew.'
+                    : '30-day trial active. Manage plans anytime under Profile → StayNests Plan.'}
                 </Text>
               </View>
             </View>
@@ -2902,7 +2910,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </View>
           </View>
 
-          {/* Title Row: Unique Indian Welcome Greeting + Pro / Pro Plus Activated Pill */}
+          {/* Title Row: Unique Indian Welcome Greeting */}
           <View style={styles.heroTitleRow}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <View style={styles.heroGreetingTimeRow}>
@@ -2912,53 +2920,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 Namaste, {(ownerDisplayName || 'Owner').trim().split(/\s+/)[0]}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => setShowPropertyPaywallModal(true)}
-              activeOpacity={0.85}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 5,
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-                borderRadius: 999,
-                backgroundColor:
-                  subState?.planCode === 'PRO_399'
-                    ? '#fef3c7'
-                    : subState && isProActive(subState)
-                    ? '#ecfdf5'
-                    : '#f1f5f9',
-                borderWidth: 1,
-                borderColor:
-                  subState?.planCode === 'PRO_399'
-                    ? '#f59e0b'
-                    : subState && isProActive(subState)
-                    ? '#10b981'
-                    : '#cbd5e1',
-              }}
-            >
-              <Text style={{ fontSize: 12 }}>
-                {subState?.planCode === 'PRO_399' ? '👑' : subState && isProActive(subState) ? '✨' : '🔒'}
-              </Text>
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '800',
-                  color:
-                    subState?.planCode === 'PRO_399'
-                      ? '#92400e'
-                      : subState && isProActive(subState)
-                      ? '#065f46'
-                      : '#475569',
-                }}
-              >
-                {subState?.planCode === 'PRO_399'
-                  ? 'Pro Plus Activated'
-                  : subState && isProActive(subState)
-                  ? 'Pro Activated'
-                  : 'Free Plan'}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -3682,136 +3643,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </View>
           );
         })()}
-
-        {/* ─── SUBSCRIPTION & UNLIMITED SERVICES CARD (REQUIREMENTS 6, 7, 8) ─── */}
-        <View style={styles.subCardContainer}>
-          <View style={styles.subCardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, marginRight: 8 }}>
-              <View style={styles.crownCircle}>
-                <Text style={{ fontSize: 20 }}>👑</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.subCardTitle}>StayNests PG Subscription</Text>
-                <Text style={styles.subCardSubtitle} numberOfLines={2}>
-                  {subscriptionActive
-                    ? '⭐ Unlimited Plan Active • Auto-Pay Enabled'
-                    : 'Free Tier • Free WhatsApp limit up to 10 tenants'}
-                </Text>
-              </View>
-            </View>
-            <View style={[styles.subActiveBadge, subscriptionActive ? styles.subBadgePaid : styles.subBadgeTrial]}>
-              <Text style={[styles.subActiveBadgeText, subscriptionActive ? styles.subBadgePaidText : styles.subBadgeTrialText]}>
-                {subscriptionActive ? 'PRO ACTIVE' : '1 MO FREE'}
-              </Text>
-            </View>
-          </View>
-
-          {/* Tenant Limit Usage Progress Indicator */}
-          {!subscriptionActive && (
-            <View style={styles.subTenantProgressBox}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                <Text style={styles.subProgressLabel}>Free Tier WhatsApp Usage</Text>
-                <Text style={styles.subProgressCount}>
-                  {Math.min(activeTenants.length, 10)} / 10 Tenants
-                </Text>
-              </View>
-              <View style={styles.subProgressBarBg}>
-                <View
-                  style={[
-                    styles.subProgressBarFill,
-                    { width: `${Math.min((activeTenants.length / 10) * 100, 100)}%` },
-                  ]}
-                />
-              </View>
-              <Text style={styles.subProgressNotice}>
-                ⚡ First month is 100% free! Setup ₹0 Auto-Pay to unlock unlimited WhatsApp reminders & direct calls.
-              </Text>
-            </View>
-          )}
-
-          {/* Subscription Offer Box */}
-          <View style={styles.subOfferBox}>
-            <View style={styles.subPriceRow}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={styles.subPriceAmount}>
-                  {selectedPlanPeriod === 'MONTHLY' ? '₹149 / ₹399' : '₹1,609 / ₹4,309'}
-                  <Text style={styles.subPricePeriod}>
-                    {selectedPlanPeriod === 'MONTHLY' ? ' / month' : ' / year (Save 10%)'}
-                  </Text>
-                </Text>
-                <Text style={styles.subFreeTrialNote} numberOfLines={2}>
-                  🎉 ₹149 (≤2 props) • ₹399 (&gt;2 props) • First 30 Days Free
-                </Text>
-              </View>
-
-              {/* Plan Switcher */}
-              <View style={styles.planSwitchPill}>
-                <TouchableOpacity
-                  style={[styles.planSwitchBtn, selectedPlanPeriod === 'MONTHLY' && styles.planSwitchBtnActive]}
-                  onPress={() => setSelectedPlanPeriod('MONTHLY')}
-                >
-                  <Text style={[styles.planSwitchBtnText, selectedPlanPeriod === 'MONTHLY' && styles.planSwitchBtnTextActive]}>
-                    Monthly
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.planSwitchBtn, selectedPlanPeriod === 'YEARLY' && styles.planSwitchBtnActive]}
-                  onPress={() => setSelectedPlanPeriod('YEARLY')}
-                >
-                  <Text style={[styles.planSwitchBtnText, selectedPlanPeriod === 'YEARLY' && styles.planSwitchBtnTextActive]}>
-                    Yearly
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* All Facilities Included */}
-            <View style={styles.subFacilitiesList}>
-              <View style={styles.subFacilityItem}>
-                <Text style={styles.subCheckIcon}>✓</Text>
-                <Text style={styles.subFacilityText}>
-                  <Text style={{ fontWeight: '800' }}>Unlimited Automated WhatsApp Messages:</Text> Send rent reminders & receipts directly in 1 click (no 10 tenant cap)
-                </Text>
-              </View>
-              <View style={styles.subFacilityItem}>
-                <Text style={styles.subCheckIcon}>✓</Text>
-                <Text style={styles.subFacilityText}>
-                  <Text style={{ fontWeight: '800' }}>1-Click Direct Calls & Alerts:</Text> Direct resident phone dialer & instant push updates
-                </Text>
-              </View>
-              <View style={styles.subFacilityItem}>
-                <Text style={styles.subCheckIcon}>✓</Text>
-                <Text style={styles.subFacilityText}>
-                  <Text style={{ fontWeight: '800' }}>Month-wise Profit Analytics & Reports:</Text> Download filtered collections, dues & tenant excel spreadsheets
-                </Text>
-              </View>
-              <View style={styles.subFacilityItem}>
-                <Text style={styles.subCheckIcon}>✓</Text>
-                <Text style={styles.subFacilityText}>
-                  <Text style={{ fontWeight: '800' }}>Room & Bed Auto-Allocation:</Text> Automatic tenant room assignments with vacant bed tracking
-                </Text>
-              </View>
-              <View style={styles.subFacilityItem}>
-                <Text style={styles.subCheckIcon}>✓</Text>
-                <Text style={styles.subFacilityText}>
-                  <Text style={{ fontWeight: '800' }}>24/7 Dedicated Priority Support:</Text> Direct assistance for billing, maintenance & onboarding
-                </Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.subPrimaryBtn}
-              onPress={() => setShowSubscriptionModal(true)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.subPrimaryBtnText}>
-                {subscriptionActive
-                  ? 'Manage Auto-Pay & Plan Details ⚙️'
-                  : 'Start 30-Day Free Trial (₹0 Today, Auto-Pay ₹149/mo) →'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
       </ScrollView>
 
       {/* ─── MODAL 1: TENANT DETAILS, RECORD PAYMENT & SEND REMINDER (REQUIREMENT 1) ─── */}

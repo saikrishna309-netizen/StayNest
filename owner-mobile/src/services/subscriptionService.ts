@@ -305,7 +305,7 @@ export const getReminderMonthlyLimit = (state: SubscriptionState): number => {
   if (code === 'PRO_399' || (state.maxProperties && state.maxProperties >= 999)) {
     return Infinity;
   }
-  return 200; // ₹149 Pro plan = 200 SMS reminders/month
+  return 50; // ₹149 Pro plan = 50 WhatsApp reminders/month
 };
 
 export const canSendWhatsAppReminder = async (

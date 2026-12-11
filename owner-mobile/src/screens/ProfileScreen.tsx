@@ -1037,19 +1037,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
                   👑 StayNests Plan
                 </Text>
-                <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>FREE PLAN</Text>
+                <View style={{ backgroundColor: subState?.trialExpired ? '#fef2f2' : '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: subState?.trialExpired ? '#dc2626' : '#475569' }}>
+                    {subState?.trialExpired ? 'TRIAL ENDED' : 'FREE PLAN'}
+                  </Text>
                 </View>
               </View>
-              <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-                Includes 1 Property & 5 WhatsApp reminders/month. Start your 1-Month Free Trial (₹0 today, ₹149/mo after).
+              <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 10, lineHeight: 17 }}>
+                {subState?.trialExpired
+                  ? 'Your 30-day free trial has ended. Renew with Pro (₹149/mo: up to 2 properties, 50 WhatsApp reminders/mo, Unlimited 1-Tap Calls) or Pro Plus (₹399/mo: Unlimited properties & WhatsApp).'
+                  : 'Pro (₹149/mo): up to 2 properties, 50 WhatsApp reminders/mo & Unlimited 1-Tap Calls • Pro Plus (₹399/mo): Unlimited properties & WhatsApp. First 30 days free.'}
+              </Text>
+              <Text style={{ fontSize: 11, color: '#94a3b8', marginBottom: 12 }}>
+                By subscribing, you agree to StayNests{' '}
+                <Text style={{ color: '#ea580c', fontWeight: '700', textDecorationLine: 'underline' }} onPress={() => setPolicyModalType('TERMS')}>
+                  Terms
+                </Text>
+                ,{' '}
+                <Text style={{ color: '#ea580c', fontWeight: '700', textDecorationLine: 'underline' }} onPress={() => setPolicyModalType('PRIVACY')}>
+                  Privacy
+                </Text>
+                {' '}and{' '}
+                <Text style={{ color: '#ea580c', fontWeight: '700', textDecorationLine: 'underline' }} onPress={() => setPolicyModalType('REFUND')}>
+                  Refund Conditions
+                </Text>
+                .
               </Text>
               <TouchableOpacity
                 style={styles.managePropertyBtn}
                 onPress={() => setShowProPaywall(true)}
                 activeOpacity={0.85}
               >
-                <Text style={styles.managePropertyBtnText}>Start 1-Month Free Trial (₹0 Today)</Text>
+                <Text style={styles.managePropertyBtnText}>
+                  {subState?.trialExpired ? 'Renew StayNests Plan →' : 'Start 1-Month Free Trial (₹0 Today)'}
+                </Text>
               </TouchableOpacity>
             </>
           )}
@@ -1611,8 +1632,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <Text style={styles.mandateVal}>15 Dec 2026</Text>
                 </View>
                 <View style={styles.mandateRow}>
-                  <Text style={styles.mandateKey}>Unlimited Services:</Text>
-                  <Text style={styles.mandateVal}>WhatsApp + Calls + Reports</Text>
+                  <Text style={styles.mandateKey}>Included Services:</Text>
+                  <Text style={styles.mandateVal}>
+                    {selectedPlanTier === 'PRO_149'
+                      ? '50 WhatsApp/mo + Unlimited Calls + Reports'
+                      : 'Unlimited WhatsApp + Calls + Reports'}
+                  </Text>
                 </View>
               </View>
 
@@ -1897,7 +1922,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   : policyModalType === 'REFUND'
                   ? '1. 30-Day Free Trial & 1-Tap Cancellation\nAll new StayNests owners start with a 30-day free trial at ₹0. You may cancel UPI AutoPay anytime before your billing date under Profile → StayNests Plan with zero cancellation fee.\n\n2. Subscription Refund Policy\nIf you are charged after a verified cancellation or experience a duplicate payment, a 100% refund is initiated within 5–7 business days to your original UPI/bank account.\n\n3. Tenant Rent & Deposit Refunds\nTenant rent and security deposit refunds are governed directly by the property owner’s rental agreement displayed prior to onboarding.\n\n4. Refund Support\nFor billing or refund queries, contact support@staynests.com or +91 9515614331 with your transaction ID.'
                   : policyModalType === 'PRICING'
-                  ? '1. StayNests Pro (Up to 2 Properties)\n• Monthly: ₹149/month\n• Yearly (10% Off): ₹1,609/year\nIncludes 200 Due SMS reminders/month, automated rent invoices, Aadhaar verification, and financial reports for up to 2 properties.\n\n2. StayNests Pro Plus (Unlimited Properties)\n• Monthly: ₹399/month\n• Yearly (10% Off): ₹4,309/year\nIncludes unlimited properties (>2 buildings), unlimited Due SMS reminders, rooms, beds, and staff management.\n\n3. Transparent Billing\nNo hidden fees. First 30 days free for new owners.'
+                  ? '1. StayNests Pro (Up to 2 Properties)\n• Monthly: ₹149/month\n• Yearly (10% Off): ₹1,609/year\nIncludes 50 WhatsApp Due Reminders/month, Unlimited 1-Tap Resident Calls, automated rent invoices, Aadhaar verification, and financial reports for up to 2 properties.\n\n2. StayNests Pro Plus (Unlimited Properties)\n• Monthly: ₹399/month\n• Yearly (10% Off): ₹4,309/year\nIncludes unlimited properties (>2 buildings), unlimited WhatsApp Due Reminders, Unlimited 1-Tap Resident Calls, rooms, beds, and staff management.\n\n3. Transparent Billing\nNo hidden fees. First 30 days free for new owners.'
                   : 'StayNests Smart PG & Rental Management\n\nStayNest empowers PG, hostel, and rental building owners to digitize property inventory, Aadhaar KYC, rent invoicing, electricity billing, and maintenance tracking.\n\n• Grievance & Support Officer: Saikrishna Naraharisetti\n• Support Phone: +91 9515614331\n• Support Email: support@staynests.com\n• Support Hours: Mon–Sat, 9:00 AM – 7:00 PM IST'}
               </Text>
             </View>

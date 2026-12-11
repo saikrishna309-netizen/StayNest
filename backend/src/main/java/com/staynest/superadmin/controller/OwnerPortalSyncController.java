@@ -272,7 +272,7 @@ public class OwnerPortalSyncController {
             return -1; // Unlimited
         }
         if (sub.isHasFullAccess() || "PRO_149".equals(planCode) || "PRO_TRIAL".equals(sub.getPlanTier()) || "PRO_ACTIVE".equals(sub.getPlanTier())) {
-            return 200; // ₹149 plan = 200 messages/month
+            return 50; // ₹149 plan = 50 WhatsApp messages/month
         }
         return 5;
     }
