@@ -1461,6 +1461,53 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         }))
       );
 
+      // 3. Persist updated tenant & floor/bed state in safeStorage so loadData() never reverts to old room
+      try {
+        const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+        if (storedCustomStr) {
+          const customList: Tenant[] = JSON.parse(storedCustomStr);
+          if (Array.isArray(customList) && customList.some((ct) => ct.id === selectedTenantForAction.id)) {
+            const updatedCustom = customList.map((ct) =>
+              ct.id === selectedTenantForAction.id
+                ? {
+                    ...ct,
+                    ...(updatedFromApi || {}),
+                    roomId: updatedFromApi?.roomId || targetRoomObj?.id || ct.roomId,
+                    roomNumber: updatedFromApi?.roomNumber || targetRoomObj?.roomNumber || ct.roomNumber,
+                    bedId: updatedFromApi?.bedId || shiftSelectedBedId,
+                    bedLabel: updatedFromApi?.bedLabel || targetBedObj?.bedLabel || ct.bedLabel,
+                    monthlyRentPaise: updatedFromApi?.monthlyRentPaise || newRentPaise || ct.monthlyRentPaise,
+                    checkIn: updatedFromApi?.checkIn || effectiveDateStr,
+                  }
+                : ct
+            );
+            await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(updatedCustom));
+          }
+        }
+        const propIdForFloors = selectedTenantForAction.propertyId || activeScopedPropId;
+        if (propIdForFloors) {
+          const floorsKey = `@staynest_floors_${propIdForFloors}`;
+          const floorsRaw = await safeStorage.getItem(floorsKey);
+          if (floorsRaw) {
+            const floorsParsed = JSON.parse(floorsRaw);
+            if (Array.isArray(floorsParsed)) {
+              const updatedFloors = floorsParsed.map((fl: any) => ({
+                ...fl,
+                rooms: (fl.rooms || []).map((rm: any) => ({
+                  ...rm,
+                  beds: (rm.beds || []).map((b: any) => {
+                    if (oldBedId && b.id === oldBedId) return { ...b, status: 'AVAILABLE' };
+                    if (b.id === shiftSelectedBedId) return { ...b, status: 'OCCUPIED' };
+                    return b;
+                  }),
+                })),
+              }));
+              await safeStorage.setItem(floorsKey, JSON.stringify(updatedFloors));
+            }
+          }
+        }
+      } catch {}
+
       fastDataCache.invalidateAll();
       emitDataChanged();
 

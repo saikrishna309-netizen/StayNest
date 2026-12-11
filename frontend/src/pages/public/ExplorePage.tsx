@@ -393,24 +393,35 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
 
   return (
     <div className="flex-grow">
-      {/* ─── HERO SEARCH & FILTERS BANNER (Mobile App Theme: Lavender #6c5ce7) ─── */}
-      <div className="bg-gradient-to-b from-[#6c5ce7] via-[#5e4ee3] to-[#7c3aed] text-white pt-12 pb-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden rounded-b-[40px] shadow-lg">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:20px_20px]"></div>
+      {/* ─── HERO SEARCH & FILTERS BANNER (StayNests White & Logo Branded) ─── */}
+      <div className="bg-gradient-to-b from-white via-orange-50/60 to-amber-50/40 text-slate-900 pt-10 pb-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden rounded-b-[40px] border-b border-orange-100 shadow-sm">
+        {/* Subtle StayNests Logo Watermark Background */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.06]">
+          <img src="/logo.png" alt="" className="w-[420px] sm:w-[540px] object-contain select-none" />
+        </div>
 
         <div className="max-w-5xl mx-auto text-center relative z-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold bg-white/20 text-white border border-white/30 mb-4 backdrop-blur-md shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div className="mb-4 flex justify-center">
+            <img
+              src="/logo.png"
+              alt="StayNests"
+              className="h-16 sm:h-20 w-auto object-contain"
+            />
+          </div>
+
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold bg-orange-50 text-orange-700 border border-orange-200 mb-4 shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
             Verified PG Accommodations • Free 15-Min Bed Hold
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-3 text-white">
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-3 text-slate-900">
             Find Your Ideal PG. <br />
-            <span className="text-[#fed7aa]">
+            <span className="text-orange-600">
               Hold Your Bed in Seconds.
             </span>
           </h1>
 
-          <p className="text-xs sm:text-sm text-purple-100/90 max-w-2xl mx-auto mb-8 font-medium">
+          <p className="text-xs sm:text-sm text-slate-600 max-w-2xl mx-auto mb-8 font-medium">
             Transparent room inventories across Hyderabad, Bengaluru, Pune, and Delhi NCR. Browse real photos, check live bed availability, and lock your spot with zero advance fees.
           </p>
 

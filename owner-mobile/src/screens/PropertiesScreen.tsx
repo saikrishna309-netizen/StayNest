@@ -378,6 +378,19 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         setBuildingPhoto(picked);
         const updatedProp = { ...activeProperty, primaryPhotoUrl: picked };
         setActiveProperty(updatedProp);
+
+        // Sync building photo to backend DB so it immediately appears on staynests.com Web Search
+        if (isValidUuid(activeProperty.id)) {
+          apiClient(`/owner/properties/${activeProperty.id}/photos`, {
+            method: 'POST',
+            body: JSON.stringify({
+              photoUrl: picked,
+              caption: 'Building Exterior',
+              primary: true,
+            }),
+          }).catch((e) => console.log('Backend photo sync note:', e?.message));
+        }
+
         if (typeof window !== 'undefined' && window.localStorage) {
           window.localStorage.setItem(`staynest_building_photo_${activeProperty.id}`, picked);
           window.localStorage.setItem('staynest_building_photo_default', picked);
