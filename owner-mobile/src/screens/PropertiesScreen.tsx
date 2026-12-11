@@ -359,17 +359,35 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   const [buildingPhoto, setBuildingPhoto] = useState<string>('');
 
   useEffect(() => {
-    if (activeProperty?.id) {
+    let mounted = true;
+    const loadSavedBuildingPhoto = async () => {
+      if (!activeProperty?.id) return;
+      if (activeProperty.primaryPhotoUrl) {
+        if (mounted) setBuildingPhoto(activeProperty.primaryPhotoUrl);
+      }
+      try {
+        const fromSafe = await safeStorage.getItem(`@staynest_building_photo_${activeProperty.id}`);
+        if (fromSafe && mounted) {
+          setBuildingPhoto(fromSafe);
+          return;
+        }
+      } catch {}
       if (typeof window !== 'undefined' && window.localStorage) {
         const saved = window.localStorage.getItem(`staynest_building_photo_${activeProperty.id}`);
-        if (saved) {
+        if (saved && mounted) {
           setBuildingPhoto(saved);
-        } else {
-          setBuildingPhoto(activeProperty.primaryPhotoUrl || '');
+          return;
         }
       }
-    }
-  }, [activeProperty?.id]);
+      if (mounted) {
+        setBuildingPhoto(activeProperty.primaryPhotoUrl || '');
+      }
+    };
+    loadSavedBuildingPhoto();
+    return () => {
+      mounted = false;
+    };
+  }, [activeProperty?.id, activeProperty?.primaryPhotoUrl]);
 
   const handleUpdateBuildingPhoto = async () => {
     try {
@@ -378,17 +396,27 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         setBuildingPhoto(picked);
         const updatedProp = { ...activeProperty, primaryPhotoUrl: picked };
         setActiveProperty(updatedProp);
+        setPropertiesList((prev) => prev.map((p) => (p.id === activeProperty.id ? updatedProp : p)));
 
-        // Sync building photo to backend DB so it immediately appears on staynests.com Web Search
+        // Persist in cross-platform safeStorage so it survives app refresh/relaunch
+        await safeStorage.setItem(`@staynest_building_photo_${activeProperty.id}`, picked).catch(() => {});
+
+        // Sync building photo to backend DB so it persists across refresh & appears on staynests.com
+        let savedToDb = false;
         if (isValidUuid(activeProperty.id)) {
-          apiClient(`/owner/properties/${activeProperty.id}/photos`, {
-            method: 'POST',
-            body: JSON.stringify({
-              photoUrl: picked,
-              caption: 'Building Exterior',
-              primary: true,
-            }),
-          }).catch((e) => console.log('Backend photo sync note:', e?.message));
+          try {
+            await apiClient(`/owner/properties/${activeProperty.id}/photos`, {
+              method: 'POST',
+              body: JSON.stringify({
+                photoUrl: picked,
+                caption: 'Building Exterior',
+                primary: true,
+              }),
+            });
+            savedToDb = true;
+          } catch (e: any) {
+            console.log('Backend photo sync note:', e?.message);
+          }
         }
 
         if (typeof window !== 'undefined' && window.localStorage) {
@@ -402,7 +430,14 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
 
           safeDispatchStorageEvent();
         }
-        notifyUser('Building Photo Updated! 🏢', 'Exterior photo has been updated and synced locally for the StayNests website.');
+        fastDataCache.invalidateAll();
+        emitDataChanged();
+        notifyUser(
+          'Building Photo Updated!',
+          savedToDb
+            ? 'Exterior photo saved to database and synced to staynests.com.'
+            : 'Exterior photo updated and saved locally.'
+        );
       }
     } catch (e) {
       console.log('Error updating building photo:', e);

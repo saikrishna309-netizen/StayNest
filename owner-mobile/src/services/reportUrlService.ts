@@ -26,17 +26,7 @@ export const getResidentReportBaseUrl = (customDomain?: string): string => {
     return customDomain.trim().replace(/\/+$/, '');
   }
 
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
-    const protocol = window.location.protocol;
-    const host = window.location.host;
-    // When running locally on localhost, replace with local LAN IP so mobile phones on the same Wi-Fi can reach it!
-    const effectiveHost = host
-      .replace(/^localhost\b/, '192.168.31.49')
-      .replace(/^127\.0\.0\.1\b/, '192.168.31.49');
-    return `${protocol}//${effectiveHost}`;
-  }
-
-  return 'http://192.168.31.49:8081';
+  return 'https://staynests.com';
 };
 
 export const buildResidentReportUrl = (

@@ -71,6 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/cities/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/localities/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/properties/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/issues").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/subscription-plans").permitAll()
                         .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
                         .requestMatchers("/api/v1/subscriptions/webhooks/**").permitAll()

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/layout/Navbar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { ExplorePage } from './pages/public/ExplorePage';
+import { PublicIssueReportPage } from './pages/public/PublicIssueReportPage';
 import { OwnerDashboard } from './pages/owner/OwnerDashboard';
 import { TenantDashboard } from './pages/tenant/TenantDashboard';
 import {
@@ -44,6 +45,17 @@ export const App: React.FC = () => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
     return params.get('pg');
+  });
+  const [qrReportParams, setQrReportParams] = useState<{ propertyId: string; propertyName: string } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('report') === 'true') {
+      return {
+        propertyId: params.get('propertyId') || '',
+        propertyName: params.get('propertyName') || 'StayNests PG',
+      };
+    }
+    return null;
   });
 
   useEffect(() => {
@@ -106,7 +118,16 @@ export const App: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="flex-grow flex flex-col">
-        {complianceSlug ? (
+        {qrReportParams ? (
+          <PublicIssueReportPage
+            propertyId={qrReportParams.propertyId}
+            propertyName={qrReportParams.propertyName}
+            onBackHome={() => {
+              setQrReportParams(null);
+              if (typeof window !== 'undefined') window.history.pushState({}, '', '/');
+            }}
+          />
+        ) : complianceSlug ? (
           <CompliancePage
             slug={complianceSlug}
             onNavigate={(slug) => navigateCompliance(slug)}

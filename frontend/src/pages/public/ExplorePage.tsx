@@ -568,7 +568,7 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
               const customBuildingPhoto = (typeof window !== 'undefined' && window.localStorage)
                 ? window.localStorage.getItem(`staynest_building_photo_${p.id}`)
                 : null;
-              const coverPhoto = customBuildingPhoto || p.primaryPhotoUrl || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=700&q=80';
+              const coverPhoto = customBuildingPhoto || p.primaryPhotoUrl || '';
 
               return (
                 <div
@@ -579,14 +579,21 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
                     {/* Image Banner - Clicking photo opens all PG details (Requirement 1) */}
                     <div
                       onClick={() => onSelectProperty(p.id)}
-                      className="relative h-52 bg-slate-100 overflow-hidden cursor-pointer group"
+                      className="relative h-52 bg-slate-50 overflow-hidden cursor-pointer group"
                       title={`Click to view all ${p.name} details & available rooms`}
                     >
-                      <img
-                        src={coverPhoto}
-                        alt={p.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
+                      {coverPhoto ? (
+                        <img
+                          src={coverPhoto}
+                          alt={p.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-slate-200 bg-slate-50 text-slate-400">
+                          <i className="fa-regular fa-image text-3xl mb-1.5 text-slate-300"></i>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">No Photo Added</span>
+                        </div>
+                      )}
                       <div className="absolute inset-0 bg-black/15 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
                         <span className="px-3.5 py-1.5 rounded-full bg-white/95 text-slate-900 text-xs font-black shadow-lg flex items-center gap-1.5">
                           <i className="fa-solid fa-magnifying-glass text-orange-600 text-[11px]"></i>

@@ -762,12 +762,19 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
             {/* Left: Image Container */}
             <div className="md:col-span-5 w-full">
-              <div className="w-full h-52 md:h-60 rounded-2xl overflow-hidden shadow-sm bg-slate-100 relative group">
-                <img
-                  src={property.primaryPhotoUrl || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=700&q=80'}
-                  alt={property.name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
+              <div className="w-full h-52 md:h-60 rounded-2xl overflow-hidden shadow-sm bg-slate-50 relative group">
+                {property.primaryPhotoUrl ? (
+                  <img
+                    src={property.primaryPhotoUrl}
+                    alt={property.name}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50 text-slate-400">
+                    <i className="fa-regular fa-image text-4xl mb-2 text-slate-300"></i>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">No Photo Added</span>
+                  </div>
+                )}
                 <div className="absolute top-2.5 left-2.5 flex gap-1.5">
                   <span className="text-[10px] uppercase font-extrabold px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md text-brand-700 shadow-sm flex items-center gap-1.5">
                     {property.genderPolicy === 'BOYS' ? (
@@ -1274,9 +1281,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
               const relRent = rel.startingPricePaise
                 ? Math.round(rel.startingPricePaise / 100).toLocaleString('en-IN')
                 : '7,500';
-              const relPhoto =
-                rel.primaryPhotoUrl ||
-                'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=700&q=80';
+              const relPhoto = rel.primaryPhotoUrl || '';
               return (
                 <div
                   key={rel.id}
@@ -1288,8 +1293,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition cursor-pointer flex flex-col justify-between"
                 >
                   <div>
-                    <div className="relative h-44 bg-slate-100 overflow-hidden">
-                      <img src={relPhoto} alt={rel.name} className="w-full h-full object-cover" />
+                    <div className="relative h-44 bg-slate-50 overflow-hidden">
+                      {relPhoto ? (
+                        <img src={relPhoto} alt={rel.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-slate-200 bg-slate-50 text-slate-400">
+                          <i className="fa-regular fa-image text-2xl mb-1 text-slate-300"></i>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">No Photo Added</span>
+                        </div>
+                      )}
                       <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-white/95 text-slate-800 shadow-xs inline-flex items-center gap-1">
                         <i className={`fa-solid ${rel.genderPolicy === 'BOYS' ? 'fa-person text-blue-600' : rel.genderPolicy === 'GIRLS' ? 'fa-person-dress text-pink-600' : 'fa-people-group text-orange-600'}`}></i>
                         <span>{rel.genderPolicy === 'BOYS' ? 'Gents PG' : rel.genderPolicy === 'GIRLS' ? 'Ladies PG' : 'Co-Ed'}</span>
