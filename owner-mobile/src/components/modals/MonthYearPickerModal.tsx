@@ -63,9 +63,21 @@ export const MonthYearPickerModal: React.FC<MonthYearPickerModalProps> = ({
               <Text style={styles.title}>Select Month & Year</Text>
               <Text style={styles.subtitle}>View past, current, or future months</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeText}>✕</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  const nowKey = new Date().toISOString().slice(0, 7);
+                  onSelect(nowKey);
+                  onClose();
+                }}
+                style={styles.todayPill}
+              >
+                <Text style={styles.todayPillText}>Today</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+                <Text style={styles.closeText}>✕</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Year Selector */}
@@ -137,7 +149,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 22,
     padding: 20,
-    shadowColor: '#000',
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
+    shadowColor: '#0f172a',
     shadowOpacity: 0.15,
     shadowRadius: 16,
     elevation: 6,
@@ -149,9 +163,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1e293b',
   },
   subtitle: {
     fontSize: 12,
@@ -162,9 +176,24 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  todayPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  todayPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#ea580c',
   },
   closeText: {
     fontSize: 14,

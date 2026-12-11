@@ -222,9 +222,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 19,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#1e293b',
     letterSpacing: -0.2,
   },
   countBadge: {

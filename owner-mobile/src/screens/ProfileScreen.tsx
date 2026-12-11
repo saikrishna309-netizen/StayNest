@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { apiClient } from '../api/client';
+import { onScrollToTop } from '../utils/appEvents';
 import { Property } from '../types';
 import { getInitialFloorsForProperty } from '../services/propertyDataService';
 import { GooglePayLogo, PhonePeLogo, PaytmLogo, CardPaymentLogo } from '../components/PaymentLogos';
@@ -495,9 +496,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     activeProperty?.cityName || activeProperty?.addressLine || location;
   const propPhotoUrl = activeProperty?.primaryPhotoUrl || defaultPgPhoto;
 
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('profile', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
+
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={mainScrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* ─── 1. TOP APP BAR ─── */}
         <View style={styles.topBar}>
           <Image

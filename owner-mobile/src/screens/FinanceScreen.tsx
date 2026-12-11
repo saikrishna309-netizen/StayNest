@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { apiClient } from '../api/client';
 import { safeStorage } from '../utils/safeStorage';
 import { logActivity } from '../services/activityLogService';
+import { onScrollToTop } from '../utils/appEvents';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentInvoice, Expense, Property, Tenant } from '../types';
@@ -119,7 +120,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
       const handleExpenseAdded = () => loadFinanceData(true);
       window.addEventListener('staynest_expense_added', handleExpenseAdded);
       window.addEventListener('storage', handleExpenseAdded);
-      return () => {
+
+  return () => {
         window.removeEventListener('staynest_expense_added', handleExpenseAdded);
         window.removeEventListener('storage', handleExpenseAdded);
       };
@@ -638,6 +640,9 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
     ? (displayPnlRecords.find((d) => d.month === selectedBarMonth) || displayPnlRecords[displayPnlRecords.length - 1])
     : null;
 
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('management', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
+
   return (
     <View style={styles.container}>
       {/* ─── 1. TOP HEADER ─── */}
@@ -685,7 +690,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
           >
             {properties.map((p) => {
               const isSelected = selectedPropertyId === p.id;
-              return (
+
+  return (
                 <TouchableOpacity
                   key={p.id}
                   onPress={() => {
@@ -747,7 +753,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
             { value: '2026-09', label: 'Sep 2026' },
           ].map((m) => {
             const active = selectedMonth === m.value;
-            return (
+
+  return (
               <TouchableOpacity
                 key={m.value}
                 onPress={() => setSelectedMonth(m.value)}
@@ -798,6 +805,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
       </View>
 
       <ScrollView
+        ref={mainScrollRef}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -889,7 +897,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
                   const expH = item.expense > 0 ? Math.max(12, Math.min(96, Math.round((item.expense / maxVal) * 92))) : 6;
                   const isSelected = inspectedMonthData?.month === item.month;
 
-                  return (
+  return (
                     <TouchableOpacity
                       key={item.id || idx}
                       style={[styles.barGroup, isSelected && styles.barGroupSelected]}
@@ -1075,7 +1083,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
               {fixedBills.map((bill) => {
                 const displayAmount = timeframeMode === 'MONTHLY' ? bill.monthlyAmount : bill.monthlyAmount * 12;
 
-                return (
+  return (
                   <View key={bill.id} style={styles.billRow}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, paddingRight: 8 }}>
                       <View style={[styles.billIconCircle, { flexShrink: 0 }]}>
@@ -1233,7 +1241,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
             const expTitle = e.title || e.notes || e.category;
             const expDate = e.transactionDate || e.date || 'Recent';
 
-            return (
+  return (
               <View key={e.id} style={styles.expCard}>
                 <View style={{ flex: 1, marginRight: 8 }}>
                   <Text style={styles.expTitle}>{expTitle}</Text>

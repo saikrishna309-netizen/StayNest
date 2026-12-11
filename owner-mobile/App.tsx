@@ -27,6 +27,7 @@ import {
 } from './src/services/subscriptionService';
 import { Property } from './src/types';
 import { safeStorage } from './src/utils/safeStorage';
+import { emitScrollToTop } from './src/utils/appEvents';
 
 // ─── TRENDY MODERN SVG ICONS (MATCHING SCREENSHOT) ───
 const NavHomeIcon = ({ color, filled = false }: { color: string; filled?: boolean }) => (
@@ -478,6 +479,7 @@ const MainNavigator: React.FC = () => {
                 onPress={() => {
                   setCurrentTab('dashboard');
                   setDashboardResetTrigger((prev) => prev + 1);
+                  emitScrollToTop('dashboard');
                 }}
                 activeOpacity={0.8}
               >
@@ -494,7 +496,10 @@ const MainNavigator: React.FC = () => {
               {/* Tab 2: Properties */}
               <TouchableOpacity
                 style={styles.bottomNavItem}
-                onPress={() => setCurrentTab('properties')}
+                onPress={() => {
+                  setCurrentTab('properties');
+                  emitScrollToTop('properties');
+                }}
                 activeOpacity={0.8}
               >
                 {currentTab === 'properties' && <View style={styles.navActiveTopLine} />}
@@ -507,7 +512,10 @@ const MainNavigator: React.FC = () => {
               {/* Tab 3: Tenants */}
               <TouchableOpacity
                 style={styles.bottomNavItem}
-                onPress={() => setCurrentTab('tenants')}
+                onPress={() => {
+                  setCurrentTab('tenants');
+                  emitScrollToTop('tenants');
+                }}
                 activeOpacity={0.8}
               >
                 {currentTab === 'tenants' && <View style={styles.navActiveTopLine} />}
@@ -520,7 +528,10 @@ const MainNavigator: React.FC = () => {
               {/* Tab 4: Finance */}
               <TouchableOpacity
                 style={styles.bottomNavItem}
-                onPress={() => setCurrentTab('management')}
+                onPress={() => {
+                  setCurrentTab('management');
+                  emitScrollToTop('management');
+                }}
                 activeOpacity={0.8}
               >
                 {currentTab === 'management' && <View style={styles.navActiveTopLine} />}
@@ -533,7 +544,10 @@ const MainNavigator: React.FC = () => {
               {/* Tab 5: User Profile */}
               <TouchableOpacity
                 style={styles.bottomNavItem}
-                onPress={() => setCurrentTab('profile')}
+                onPress={() => {
+                  setCurrentTab('profile');
+                  emitScrollToTop('profile');
+                }}
                 activeOpacity={0.8}
               >
                 {currentTab === 'profile' && <View style={styles.navActiveTopLine} />}

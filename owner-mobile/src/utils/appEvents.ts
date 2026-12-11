@@ -27,3 +27,25 @@ export const emitDataChanged = () => {
     }
   }
 };
+
+export type AppTabKey = 'dashboard' | 'properties' | 'tenants' | 'management' | 'profile';
+type ScrollTopListener = (tab: AppTabKey) => void;
+const scrollTopListeners = new Set<ScrollTopListener>();
+
+export const onScrollToTop = (tab: AppTabKey, cb: () => void): (() => void) => {
+  const listener: ScrollTopListener = (targetTab) => {
+    if (targetTab === tab) cb();
+  };
+  scrollTopListeners.add(listener);
+  return () => {
+    scrollTopListeners.delete(listener);
+  };
+};
+
+export const emitScrollToTop = (tab: AppTabKey) => {
+  scrollTopListeners.forEach((fn) => {
+    try {
+      fn(tab);
+    } catch {}
+  });
+};

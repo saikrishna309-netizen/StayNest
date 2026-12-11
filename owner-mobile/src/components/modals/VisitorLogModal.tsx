@@ -12,6 +12,7 @@ import {
   SafeAreaView,
   Linking,
 } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { Property, Tenant, VisitorEntry } from '../../types';
 import { safeStorage } from '../../utils/safeStorage';
 import { normalizeIndianPhone } from '../../services/upiPaymentService';
@@ -205,15 +206,15 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
         {/* Header Bar */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
-            <Text style={styles.backBtnText}>← Back</Text>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+              <Path d="M15 18l-6-6 6-6" stroke="#1e293b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
           </TouchableOpacity>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Text style={styles.headerTitle}>🚪 Gate Pass & Visitor Log</Text>
-            <Text style={styles.headerSub}>Resident Security & In/Out Register</Text>
+          <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: 8 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>Gate Pass & Visitor Log</Text>
+            <Text style={styles.headerSub} numberOfLines={1}>Resident Security & In/Out Register</Text>
           </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
-            <Text style={styles.closeBtnText}>✕</Text>
-          </TouchableOpacity>
+          <View style={{ width: 36 }} />
         </View>
 
         {/* Property Selector */}
@@ -223,7 +224,12 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
             onPress={() => setShowPropertyDropdown(!showPropertyDropdown)}
             activeOpacity={0.8}
           >
-            <Text style={styles.propName}>🏢 {currentPropObj?.name || 'Select Property'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                <Path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4" stroke="#ea580c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+              <Text style={styles.propName} numberOfLines={1}>{currentPropObj?.name || 'Select Property'}</Text>
+            </View>
             <Text style={styles.dropdownArrow}>{showPropertyDropdown ? '▲' : '▼'}</Text>
           </TouchableOpacity>
 
@@ -238,8 +244,8 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
                     setShowPropertyDropdown(false);
                   }}
                 >
-                  <Text style={[styles.dropdownItemText, p.id === selectedPropertyId && { color: '#0284c7', fontWeight: '800' }]}>
-                    🏢 {p.name}
+                  <Text style={[styles.dropdownItemText, p.id === selectedPropertyId && { color: '#ea580c', fontWeight: '700' }]}>
+                    {p.name}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -567,7 +573,7 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
   },
   header: {
     flexDirection: 'row',
@@ -577,13 +583,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: '#fed7aa',
   },
   backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backBtnText: {
     fontSize: 14,
@@ -592,11 +602,13 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontWeight: '700',
+    color: '#1e293b',
+    letterSpacing: -0.2,
   },
   headerSub: {
     fontSize: 11,
+    fontWeight: '500',
     color: '#64748b',
     marginTop: 1,
   },
@@ -625,17 +637,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#fed7aa',
   },
   propName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#1e293b',
   },
   dropdownArrow: {
     fontSize: 11,

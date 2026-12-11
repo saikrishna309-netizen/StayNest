@@ -63,7 +63,7 @@ import { fastDataCache } from '../services/dataCache';
 import { safeStorage } from '../utils/safeStorage';
 import { pickMultipleImagesFromDevice } from '../utils/imagePicker';
 import { fetchCurrentPropertyLocation } from '../utils/locationHelper';
-import { emitDataChanged, onDataChanged } from '../utils/appEvents';
+import { emitDataChanged, onDataChanged, onScrollToTop } from '../utils/appEvents';
 import { isValidUuid } from '../services/propertyDataService';
 import { buildRentReminderMessage, getOwnerPayoutDetails } from '../services/upiPaymentService';
 import {
@@ -2743,9 +2743,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     );
   }
 
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('dashboard', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
+
   return (
     <View style={styles.container}>
       <ScrollView
+        ref={mainScrollRef}
         contentContainerStyle={styles.mainScrollContent}
         refreshControl={
           <RefreshControl
@@ -2808,7 +2812,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={styles.heroGreetingTimeText}>{getGreetingTime()}</Text>
               </View>
               <Text style={styles.heroDashboardTitle} numberOfLines={1}>
-                Namaste, {ownerDisplayName} 🙏
+                Namaste, {(ownerDisplayName || 'Owner').trim().split(/\s+/)[0]}
               </Text>
             </View>
             <TouchableOpacity
@@ -2870,7 +2874,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               onPress={() => setShowMonthPicker(true)}
               activeOpacity={0.8}
             >
-              <Text style={{ fontSize: 13 }}>📅</Text>
+              <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+                <Rect x="3" y="4" width="18" height="17" rx="3" stroke="#ffffff" strokeWidth="2" />
+                <Path d="M16 2v4M8 2v4M3 10h18" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+              </Svg>
               <Text style={styles.heroMonthDropdownText}>{selectedMonthOption.label}</Text>
               <Text style={styles.heroMonthDropdownArrow}>▾</Text>
             </TouchableOpacity>
@@ -4792,7 +4799,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             >
               <Text style={{ fontSize: 22, color: '#111827', fontWeight: '600', lineHeight: 24 }}>‹</Text>
             </TouchableOpacity>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827' }}>Aadhaar Verification</Text>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: '#1e293b', letterSpacing: -0.2 }}>Aadhaar Verification</Text>
             <View style={{ width: 36 }} />
           </View>
 
@@ -4811,9 +4818,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             >
               <Text
                 style={{
-                  fontSize: 13,
-                  fontWeight: '800',
-                  color: kycFilterTab === 'NON_VERIFIED' ? '#FFFFFF' : '#374151',
+                  fontSize: 12.5,
+                  fontWeight: '600',
+                  color: kycFilterTab === 'NON_VERIFIED' ? '#FFFFFF' : '#475569',
                 }}
               >
                 Non-Verified ({pendingKycTenants.length})
@@ -4833,9 +4840,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             >
               <Text
                 style={{
-                  fontSize: 13,
-                  fontWeight: '800',
-                  color: kycFilterTab === 'VERIFIED' ? '#FFFFFF' : '#374151',
+                  fontSize: 12.5,
+                  fontWeight: '600',
+                  color: kycFilterTab === 'VERIFIED' ? '#FFFFFF' : '#475569',
                 }}
               >
                 Verified ({verifiedKycTenants.length})
@@ -4899,19 +4906,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         justifyContent: 'center',
                       }}
                     >
-                      <Text style={{ fontSize: 14, fontWeight: '800', color: isVerified ? '#15803D' : '#FF6B00' }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: isVerified ? '#15803D' : '#ea580c' }}>
                         {(t.fullName || 'TN').slice(0, 2).toUpperCase()}
                       </Text>
                     </View>
 
                     <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }} numberOfLines={1}>
+                      <Text style={{ fontSize: 14, fontWeight: '600', color: '#1e293b' }} numberOfLines={1}>
                         {t.fullName}
                       </Text>
-                      <Text style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>
+                      <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
                         Room {t.roomNumber || '101'} • {t.phone}
                       </Text>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: isVerified ? '#15803D' : '#DC2626', marginTop: 2 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: isVerified ? '#15803D' : '#DC2626', marginTop: 2 }}>
                         {isVerified ? `✓ Verified • ${maskedDoc}` : `Pending • ${maskedDoc}`}
                       </Text>
                     </View>
@@ -4919,9 +4926,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     {!isVerified ? (
                       <TouchableOpacity
                         style={{
-                          backgroundColor: '#FF6B00',
+                          backgroundColor: '#ea580c',
                           paddingHorizontal: 12,
-                          paddingVertical: 8,
+                          paddingVertical: 7,
                           borderRadius: 10,
                         }}
                         onPress={() => {
@@ -4931,7 +4938,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                         }}
                         activeOpacity={0.85}
                       >
-                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#FFFFFF' }}>Verify</Text>
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#FFFFFF' }}>Verify</Text>
                       </TouchableOpacity>
                     ) : (
                       <View
@@ -6881,10 +6888,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   heroDashboardTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.3,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#1e293b',
+    letterSpacing: -0.2,
   },
   heroMonthBar: {
     flexDirection: 'row',
@@ -8092,9 +8099,9 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    fontWeight: '900',
-    color: '#475569',
-    letterSpacing: 0.5,
+    fontWeight: '600',
+    color: '#64748b',
+    letterSpacing: 0.4,
   },
   subtext: {
     fontSize: 11,

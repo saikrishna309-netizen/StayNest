@@ -27,7 +27,7 @@ import { getInitialFloorsForProperty, isValidUuid } from '../services/propertyDa
 import { computeCollectionMetrics } from '../services/financeSummaryService';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { logActivity } from '../services/activityLogService';
-import { emitDataChanged, onDataChanged } from '../utils/appEvents';
+import { emitDataChanged, onDataChanged, onScrollToTop } from '../utils/appEvents';
 import {
   buildRentReminderMessage,
   getOwnerPayoutDetails,
@@ -1577,7 +1577,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     if (t.roomNumber && propRoomNumbers.has(t.roomNumber.trim().toLowerCase())) {
       return true;
     }
-    if (properties.length <= 1 || activeScopedPropId === properties[0]?.id) {
+    if (properties.length <= 1) {
       return true;
     }
 
@@ -1697,6 +1697,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   };
 
   // ─── SEPARATE PAGE: ONBOARD NEW RESIDENT (UNIFIED MODAL) ───
+
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('tenants', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
+
   return (
     <View style={styles.container}>
       {/* Header */}
@@ -1716,6 +1720,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       </View>
 
       <ScrollView
+        ref={mainScrollRef}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -1814,7 +1819,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                 const isAct = t.active !== false && t.stayStatus !== 'TERMINATED';
                 return matchProp && isAct;
               }).length;
-              return (
+
+  return (
                 <TouchableOpacity
                   key={p.id}
                   onPress={() => {
@@ -1886,7 +1892,15 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
               tab === 'ALL'
                 ? propertyScopedTenants.length
                 : tab === 'DUE'
-                  ? collectionSummary.rentDueCount
+                  ? propertyScopedTenants.filter((t) => {
+                      const hasAssignedUnit = Boolean(
+                        (t.roomNumber && propRoomNumbers.has(t.roomNumber.trim().toLowerCase())) ||
+                        (t.roomId && propRoomIds.has(t.roomId)) ||
+                        (t.bedId && propBedIds.has(t.bedId))
+                      );
+                      const isAct = hasAssignedUnit || (t.active !== false && t.stayStatus !== 'TERMINATED');
+                      return isAct && getTenantMonthSummary(t).dueRent > 0;
+                    }).length
                   : tab === 'ACTIVE'
                     ? propertyScopedTenants.filter((t) => t.active !== false && t.stayStatus !== 'TERMINATED').length
                     : propertyScopedTenants.filter((t) => t.active === false || t.stayStatus === 'TERMINATED').length;
@@ -1902,7 +1916,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
             const isActiveTab = statusFilter === tab;
 
-            return (
+  return (
               <TouchableOpacity
                 key={tab}
                 style={[
@@ -1976,7 +1990,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
               ? t.fullName.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
               : 'TN';
 
-            return (
+  return (
               <TouchableOpacity
                 key={t.id}
                 style={styles.tenantCard}
@@ -2039,7 +2053,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                     {(() => {
                       const tProp = properties.find((p) => p.id === t.propertyId);
                       const isRentalTenant = tProp?.propertyType === 'RENTAL_BUILDING' || t.bedLabel === 'Unit';
-                      return (
+
+  return (
                         <>
                           <View style={styles.metaLabelRow}>
                             <Text style={styles.metaLabel}>{isRentalTenant ? 'FLAT / UNIT' : 'ROOM & BED'}</Text>
@@ -2453,7 +2468,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                 const elecPaid = Math.max(0, Number(billElecPaid || 0));
                 const elecDue = Math.max(0, elecAmt - elecPaid);
                 const totalPayable = billBaseRent + elecAmt + billMaintenance;
-                return (
+
+  return (
                   <View style={styles.lockedRentCard}>
                     <View style={styles.lockedRentRow}>
                       <Text style={styles.lockedRentTitle}>Base Rent (Locked):</Text>

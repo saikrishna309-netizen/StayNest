@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -28,6 +28,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { apiClient } from '../api/client';
+import { onScrollToTop } from '../utils/appEvents';
 import { safeStorage } from '../utils/safeStorage';
 import { Property, Room, Bed, Tenant } from '../types';
 import { pickImageFromDevice, pickMultipleImagesFromDevice } from '../utils/imagePicker';
@@ -1151,7 +1152,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       window.addEventListener('staynest_tenant_updated', handleTenantSync);
       window.addEventListener('staynest_property_created', handleTenantSync);
       window.addEventListener('staynest_expense_added', handleTenantSync);
-      return () => {
+
+  return () => {
         unsubNative();
         window.removeEventListener('staynest_tenant_updated', handleTenantSync);
         window.removeEventListener('staynest_property_created', handleTenantSync);
@@ -1709,7 +1711,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           const occupiedFlatsCount = isRentalProp
             ? uniqueRooms.filter((r: any) => {
                 const rNum = String(r.roomNumber || '').trim().toLowerCase();
-                return (
+
+  return (
                   r.status === 'OCCUPIED' ||
                   (r.beds || []).some((b: any) => b.status === 'OCCUPIED') ||
                   pTenants.some(
@@ -2167,7 +2170,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               return true;
             }
             const tNum = (t.bedLabel || '').replace(/[^0-9]/g, '');
-            return (
+
+  return (
               t.bedLabel === b.bedLabel ||
               (tNum && tNum === bNum)
             );
@@ -3064,6 +3068,9 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     return null;
   }
 
+  const mainScrollRef = useRef<any>(null);
+  useEffect(() => onScrollToTop('properties', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
+
   return (
     <View style={styles.container}>
       {showPortfolioList ? (
@@ -3120,7 +3127,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                 const propOccupied = cachedStats?.occupied ?? 0;
                 const propAvailable = cachedStats?.available ?? 0;
 
-                return (
+  return (
                   <TouchableOpacity
                     key={`big-prop-${prop.id}`}
                     activeOpacity={0.88}
@@ -3332,7 +3339,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
 
           {displayFloors.map((fl) => {
             const isActive = selectedFloorFilter === fl.floorNumber;
-            return (
+
+  return (
               <TouchableOpacity
                 key={`fl-filter-${fl.floorNumber}`}
                 style={[
@@ -3368,6 +3376,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
 
       {/* ─── MAIN CONTENT SCROLLVIEW ─── */}
       <ScrollView
+        ref={mainScrollRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -3451,7 +3460,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                         if (!isRentalMode) {
                           const roomSharingLabel = formatSharingBadge(room.beds.length);
 
-                          return (
+  return (
                             <View key={room.id} style={styles.roomWiseCard}>
                               {/* Room Top Bar */}
                               <View style={styles.roomWiseTopBar}>
@@ -3507,7 +3516,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                                     const styleIdx = bedIdx % BED_STYLES.length;
                                     const styleObj = BED_STYLES[styleIdx];
 
-                                    return (
+  return (
                                       <TouchableOpacity
                                         key={bed.id}
                                         style={[
@@ -3585,7 +3594,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                                       </TouchableOpacity>
                                     );
                                   } else {
-                                    return (
+
+  return (
                                       <TouchableOpacity
                                         key={bed.id}
                                         style={[
@@ -3745,7 +3755,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                           ? cleanRoomNum
                           : `Flat ${cleanRoomNum || '101'}`;
 
-                        return (
+  return (
                           <TouchableOpacity
                             key={room.id}
                             style={[
@@ -3992,7 +4002,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                       ]
                   ).map((opt) => {
                     const isSelected = (editingRoomDetails.room.sharingType || '').toUpperCase() === opt.key;
-                    return (
+
+  return (
                       <TouchableOpacity
                         key={opt.key}
                         style={[
@@ -4737,7 +4748,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                   const label = isOcc ? occupant.fullName : '+ Add (Vacant Bed)';
                   const hasPhoto = Boolean(b.photo);
 
-                  return (
+  return (
                     <TouchableOpacity
                       key={b.id}
                       style={[
@@ -4928,7 +4939,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               ).length;
               const availCount = total - occCount;
 
-              return (
+  return (
                 <View style={styles.bedManageSummaryCard}>
                   <View style={styles.bedManageStatBox}>
                     <Text style={styles.bedManageStatNum}>{total}</Text>
@@ -4973,7 +4984,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                 const residentName = occupant?.fullName || 'Vacant';
                 const residentPhone = occupant?.phone || '';
 
-                return (
+  return (
                   <View key={bed.id} style={styles.bedManageRowCard}>
                     <View style={styles.bedManageRowLeft}>
                       <View style={styles.bedManageRowHeader}>
@@ -5292,7 +5303,8 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               const isOcc = occupants.length > 0;
               const photos = room.photos || [];
               const maint = room.maintenanceRupees || 0;
-              return (
+
+  return (
                 <>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>

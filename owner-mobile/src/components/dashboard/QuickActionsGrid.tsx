@@ -216,9 +216,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   topHeaderTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#1e293b',
+    letterSpacing: -0.2,
   },
   seeAllText: {
     fontSize: 13,
