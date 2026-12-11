@@ -32,6 +32,19 @@ const resolveComplianceFromLocation = (): ComplianceSlug | null => {
   return COMPLIANCE_SLUGS.includes(candidate) ? candidate : null;
 };
 
+const resolveQrReportFromLocation = (): { propertyId: string; propertyName: string } | null => {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (path === 'report' || params.get('report') === 'true' || params.get('report_issue') === '1') {
+    return {
+      propertyId: params.get('propertyId') || '',
+      propertyName: params.get('propertyName') || 'StayNests PG',
+    };
+  }
+  return null;
+};
+
 export const App: React.FC = () => {
   const { user, isOwner } = useAuth();
 
@@ -46,21 +59,14 @@ export const App: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     return params.get('pg');
   });
-  const [qrReportParams, setQrReportParams] = useState<{ propertyId: string; propertyName: string } | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('report') === 'true') {
-      return {
-        propertyId: params.get('propertyId') || '',
-        propertyName: params.get('propertyName') || 'StayNests PG',
-      };
-    }
-    return null;
-  });
+  const [qrReportParams, setQrReportParams] = useState<{ propertyId: string; propertyName: string } | null>(() =>
+    resolveQrReportFromLocation()
+  );
 
   useEffect(() => {
     const syncFromUrl = () => {
       setComplianceSlug(resolveComplianceFromLocation());
+      setQrReportParams(resolveQrReportFromLocation());
       const params = new URLSearchParams(window.location.search);
       setSelectedPropertyId(params.get('pg'));
     };

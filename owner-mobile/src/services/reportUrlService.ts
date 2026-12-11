@@ -22,7 +22,13 @@ export const saveReportDomain = async (domain: string): Promise<void> => {
 };
 
 export const getResidentReportBaseUrl = (customDomain?: string): string => {
-  if (customDomain && customDomain.trim()) {
+  if (
+    customDomain &&
+    customDomain.trim() &&
+    !customDomain.includes('192.168.') &&
+    !customDomain.includes('localhost') &&
+    !customDomain.includes('127.0.0.1')
+  ) {
     return customDomain.trim().replace(/\/+$/, '');
   }
 
@@ -35,5 +41,5 @@ export const buildResidentReportUrl = (
   customDomain?: string
 ): string => {
   const base = getResidentReportBaseUrl(customDomain);
-  return `${base}/?report=true&propertyId=${encodeURIComponent(propertyId || 'prop-pg-1')}&propertyName=${encodeURIComponent(propertyName || 'StayNests')}`;
+  return `${base}/report?report=true&propertyId=${encodeURIComponent(propertyId || 'prop-pg-1')}&propertyName=${encodeURIComponent(propertyName || 'StayNests')}`;
 };
