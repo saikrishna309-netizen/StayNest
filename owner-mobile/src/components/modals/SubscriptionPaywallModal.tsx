@@ -74,19 +74,27 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
     if (!targetId) return;
     setVerifying(true);
     try {
-      const { verified, state } = await verifyAndSyncSubscription(targetId);
+      const { verified, cancelled, paymentReceived, state } = await verifyAndSyncSubscription(targetId);
       if (verified) {
         setPendingSubscriptionId(null);
         onActivated?.(state);
         onClose();
         Alert.alert(
-          '👑 Pro Trial Activated!',
-          `UPI AutoPay confirmed! Your 1-Month Free Trial is active (₹0 today, ₹149/mo starting ${formatDisplayDate(state.nextBillingDate)}).`
+          paymentReceived ? '👑 Payment Received & Activated!' : '👑 Pro Trial Activated!',
+          paymentReceived
+            ? `Razorpay payment verified! Your StayNests plan is now active until ${formatDisplayDate(state.nextBillingDate)}.`
+            : `UPI AutoPay confirmed! Your 1-Month Free Trial is active (₹0 today, ₹${selectedPriceRupees}/mo starting ${formatDisplayDate(state.nextBillingDate)}).`
+        );
+      } else if (cancelled) {
+        setPendingSubscriptionId(null);
+        Alert.alert(
+          'Payment Not Done',
+          'Your Razorpay payment was cancelled or not completed. No charges were made and your plan was not activated.'
         );
       } else if (!silent) {
         Alert.alert(
-          'Awaiting Confirmation',
-          'We have not received Razorpay/UPI AutoPay confirmation yet. Please complete the mandate approval in your payment app, then tap "Verify & Activate Pro".'
+          'Payment Not Completed Yet',
+          'We have not received payment confirmation from Razorpay yet. Complete the payment in Razorpay, then tap "Verify Payment & Activate".'
         );
       }
     } finally {
@@ -118,28 +126,22 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const handleStartTrial = async () => {
     setSubmitting(true);
     try {
-      if (selectedPlan && (billingCycle === 'YEARLY' || selectedPlan.planCode !== 'PRO_149')) {
-        const nextState = await activatePlanById(selectedPlan.id, billingCycle);
-        onActivated?.(nextState);
-        onClose();
-        Alert.alert(
-          '👑 Plan Activated!',
-          `${selectedPlan.name} (${billingCycle === 'YEARLY' ? `₹${selectedAnnualRupees}/yr • 10% Off` : `₹${selectedMonthlyRupees}/mo`}) is now active and synced!`
-        );
-        return;
-      }
-      const { state, launchedUpiApp, shortUrl } = await startProTrialWithAutoPay(selectedApp);
+      const { state, launchedUpiApp, shortUrl } = await startProTrialWithAutoPay(
+        selectedApp,
+        selectedPlan?.id,
+        billingCycle
+      );
       setPendingSubscriptionId(state.subscriptionId || null);
       if (!launchedUpiApp && !shortUrl) {
         Alert.alert(
-          'Complete UPI AutoPay',
-          'Could not open the payment app automatically. Please complete your Razorpay mandate and tap "Verify & Activate Pro".'
+          'Complete Razorpay Payment',
+          'Could not open the payment app automatically. Please complete your Razorpay checkout and tap "Verify Payment & Activate".'
         );
       }
     } catch (err: any) {
       Alert.alert(
-        'Could Not Start AutoPay',
-        err?.message || 'Unable to create Razorpay AutoPay mandate. Please try again.'
+        'Could Not Start Razorpay',
+        err?.message || 'Unable to create Razorpay payment mandate. Please try again.'
       );
     } finally {
       setSubmitting(false);
@@ -315,7 +317,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             {pendingSubscriptionId ? (
               <View style={styles.reasonBox}>
                 <Text style={styles.reasonText}>
-                  ⏳ Waiting for Razorpay / UPI AutoPay confirmation for mandate {pendingSubscriptionId}. Once you approve in your UPI app, tap below to verify and unlock Pro.
+                  ⏳ Waiting for Razorpay payment confirmation ({pendingSubscriptionId}). Complete payment in Razorpay, then tap Verify below.
                 </Text>
                 <TouchableOpacity
                   style={[styles.ctaBtn, { marginTop: 10 }, verifying && { opacity: 0.65 }]}
@@ -326,8 +328,22 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                   {verifying ? (
                     <ActivityIndicator color="#ffffff" />
                   ) : (
-                    <Text style={styles.ctaBtnText}>Verify & Activate Pro</Text>
+                    <Text style={styles.ctaBtnText}>Verify Payment & Activate</Text>
                   )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ marginTop: 10, paddingVertical: 8, alignItems: 'center' }}
+                  onPress={() => {
+                    setPendingSubscriptionId(null);
+                    Alert.alert(
+                      'Payment Not Done',
+                      'Payment was cancelled or not completed. Your plan has not been activated.'
+                    );
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#dc2626' }}>
+                    Cancel / Payment Not Done
+                  </Text>
                 </TouchableOpacity>
               </View>
             ) : (

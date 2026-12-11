@@ -56,12 +56,20 @@ public class SubscriptionController {
     @PostMapping("/subscriptions/create-mandate")
     @SecurityRequirement(name = "bearerAuth")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    @Operation(summary = "Create a PENDING Razorpay UPI AutoPay mandate (1-Month Free Trial, ₹149/mo after)")
+    @Operation(summary = "Create a PENDING Razorpay UPI AutoPay mandate / subscription checkout")
     public ResponseEntity<Map<String, Object>> createAutoPayMandate(
             @AuthenticationPrincipal UserPrincipal user,
             @RequestBody(required = false) Map<String, String> body) {
         String preferredApp = body != null ? body.get("preferredApp") : "GPAY";
-        return ResponseEntity.ok(subscriptionService.createAutoPayMandate(user.getId(), preferredApp));
+        String planIdRaw = body != null ? body.get("planId") : null;
+        String billingCycle = body != null ? body.get("billingCycle") : "MONTHLY";
+        java.util.UUID planId = null;
+        if (planIdRaw != null && !planIdRaw.isBlank()) {
+            try {
+                planId = java.util.UUID.fromString(planIdRaw.trim());
+            } catch (IllegalArgumentException ignored) {}
+        }
+        return ResponseEntity.ok(subscriptionService.createAutoPayMandate(user.getId(), preferredApp, planId, billingCycle));
     }
 
     @PostMapping("/subscriptions/verify-mandate")

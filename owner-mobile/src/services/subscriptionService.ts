@@ -329,7 +329,9 @@ export const canSendWhatsAppReminder = async (
  * or UPI app intent, and keeps the subscription in PENDING state until verified by Razorpay.
  */
 export const startProTrialWithAutoPay = async (
-  preferredApp: AutoPayApp
+  preferredApp: AutoPayApp,
+  planId?: string,
+  billingCycle: 'MONTHLY' | 'YEARLY' = 'MONTHLY'
 ): Promise<{
   state: SubscriptionState;
   launchedUpiApp: boolean;
@@ -350,7 +352,11 @@ export const startProTrialWithAutoPay = async (
     gatewayMode?: string;
   }>('/subscriptions/create-mandate', {
     method: 'POST',
-    body: JSON.stringify({ preferredApp }),
+    body: JSON.stringify({
+      preferredApp,
+      ...(planId ? { planId } : {}),
+      billingCycle,
+    }),
   });
 
   if (res?.subscriptionId) subscriptionId = res.subscriptionId;
@@ -417,13 +423,22 @@ export const verifyAndSyncSubscription = async (
   subscriptionId?: string,
   razorpayPaymentId?: string,
   razorpaySignature?: string
-): Promise<{ verified: boolean; state: SubscriptionState }> => {
+): Promise<{
+  verified: boolean;
+  cancelled?: boolean;
+  paymentReceived?: boolean;
+  paymentStatus?: string;
+  state: SubscriptionState;
+}> => {
   const current = await getSubscriptionState();
   const targetSubId = subscriptionId || current.subscriptionId;
 
   try {
     const verifyRes = await apiClient<{
       verified?: boolean;
+      cancelled?: boolean;
+      paymentReceived?: boolean;
+      paymentStatus?: string;
       plan?: PlanTier;
       status?: string;
       autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
@@ -448,7 +463,29 @@ export const verifyAndSyncSubscription = async (
         updatedAt: new Date().toISOString(),
       };
       await saveSubscriptionState(activeState);
-      return { verified: true, state: activeState };
+      return {
+        verified: true,
+        paymentReceived: verifyRes.paymentReceived,
+        paymentStatus: verifyRes.paymentStatus,
+        state: activeState,
+      };
+    }
+
+    if (verifyRes?.cancelled || verifyRes?.paymentStatus === 'PAYMENT_NOT_DONE') {
+      const cancelledState: SubscriptionState = {
+        ...current,
+        plan: 'FREE',
+        autopayStatus: 'CANCELLED',
+        updatedAt: new Date().toISOString(),
+      };
+      await saveSubscriptionState(cancelledState);
+      return {
+        verified: false,
+        cancelled: true,
+        paymentReceived: false,
+        paymentStatus: verifyRes.paymentStatus || 'PAYMENT_NOT_DONE',
+        state: cancelledState,
+      };
     }
   } catch {
     // Fall through to /owner/subscription check in case webhook already activated it
