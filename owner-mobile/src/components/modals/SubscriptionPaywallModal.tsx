@@ -9,9 +9,9 @@ import {
   Alert,
   ScrollView,
   AppState,
+  Linking,
 } from 'react-native';
 import {
-  activatePlanById,
   AutoPayApp,
   BackendSubscriptionPlan,
   fetchActiveSubscriptionPlans,
@@ -43,6 +43,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
+  const [pendingShortUrl, setPendingShortUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -77,6 +78,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
       const { verified, cancelled, paymentReceived, state } = await verifyAndSyncSubscription(targetId);
       if (verified) {
         setPendingSubscriptionId(null);
+        setPendingShortUrl(null);
         onActivated?.(state);
         onClose();
         Alert.alert(
@@ -87,6 +89,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
         );
       } else if (cancelled) {
         setPendingSubscriptionId(null);
+        setPendingShortUrl(null);
         Alert.alert(
           'Payment Not Done',
           'Your Razorpay payment was cancelled or not completed. No charges were made and your plan was not activated.'
@@ -132,6 +135,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
         billingCycle
       );
       setPendingSubscriptionId(state.subscriptionId || null);
+      setPendingShortUrl(shortUrl || null);
       if (!launchedUpiApp && !shortUrl) {
         Alert.alert(
           'Complete Razorpay Payment',
@@ -319,6 +323,17 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                 <Text style={styles.reasonText}>
                   ⏳ Waiting for Razorpay payment confirmation ({pendingSubscriptionId}). Complete payment in Razorpay, then tap Verify below.
                 </Text>
+                {pendingShortUrl ? (
+                  <TouchableOpacity
+                    style={[styles.ctaBtn, { marginTop: 10, backgroundColor: '#0f172a' }]}
+                    onPress={() => {
+                      void Linking.openURL(pendingShortUrl);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.ctaBtnText}>Open Razorpay Payment Page →</Text>
+                  </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity
                   style={[styles.ctaBtn, { marginTop: 10 }, verifying && { opacity: 0.65 }]}
                   onPress={() => handleVerifyNow(pendingSubscriptionId, false)}
@@ -335,6 +350,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                   style={{ marginTop: 10, paddingVertical: 8, alignItems: 'center' }}
                   onPress={() => {
                     setPendingSubscriptionId(null);
+                    setPendingShortUrl(null);
                     Alert.alert(
                       'Payment Not Done',
                       'Payment was cancelled or not completed. Your plan has not been activated.'

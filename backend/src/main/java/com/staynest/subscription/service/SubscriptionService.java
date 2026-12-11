@@ -525,11 +525,47 @@ public class SubscriptionService {
     @Transactional
     public Map<String, Object> cancelAutoPay(UUID ownerId) {
         OwnerSubscription sub = ownerSubscriptionRepository.findTopByOwnerIdOrderByCreatedAtDesc(ownerId)
-                .orElseThrow(() -> new ResourceNotFoundException("No active subscription found for owner: " + ownerId));
+                .orElse(null);
+
+        if (sub == null) {
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("subscriptionId", null);
+            resp.put("plan", "PRO_TRIAL");
+            resp.put("autopayStatus", "CANCELLED");
+            resp.put("status", "TRIAL_ACTIVE");
+            resp.put("nextBillingDate", resolveAccountCreatedDate(ownerId).plusDays(30).toString());
+            return resp;
+        }
+
+        // Also cancel in Razorpay if this is a live/test Razorpay subscription ID
+        if (isRazorpayConfigured() && sub.getGatewaySubscriptionId() != null
+                && sub.getGatewaySubscriptionId().startsWith("sub_")) {
+            try {
+                String cancelBody = objectMapper.writeValueAsString(Map.of("cancel_at_cycle_end", 1));
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(RAZORPAY_API_BASE + "/subscriptions/" + sub.getGatewaySubscriptionId() + "/cancel"))
+                        .header("Authorization", razorpayAuthHeader())
+                        .header("Content-Type", "application/json")
+                        .timeout(Duration.ofSeconds(15))
+                        .POST(HttpRequest.BodyPublishers.ofString(cancelBody))
+                        .build();
+                HttpResponse<String> rzpResp = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                if (rzpResp.statusCode() >= 400) {
+                    log.warn("Razorpay cancel returned HTTP {} for {}: {}", rzpResp.statusCode(), sub.getGatewaySubscriptionId(), rzpResp.body());
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to call Razorpay cancel for {}: {}", sub.getGatewaySubscriptionId(), ex.getMessage());
+            }
+        }
 
         sub.setAutoRenew(false);
         sub.setAutopayStatus("CANCELLED");
-        sub.setStatus("CANCEL_AT_PERIOD_END");
+        if ("PENDING".equalsIgnoreCase(sub.getStatus())) {
+            sub.setStatus("CANCELLED");
+            sub.setPlanTier("FREE");
+        } else {
+            sub.setStatus("CANCEL_AT_PERIOD_END");
+        }
         ownerSubscriptionRepository.save(sub);
 
         Map<String, Object> resp = new LinkedHashMap<>();
