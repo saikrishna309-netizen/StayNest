@@ -43,7 +43,7 @@ public class UserController {
     public ResponseEntity<java.util.Map<String, String>> deleteCurrentAccount(
             @AuthenticationPrincipal UserPrincipal currentUser) {
         userService.deleteAccount(currentUser.getId());
-        return ResponseEntity.ok(java.util.Map.of("status", "deleted", "message", "Your StayNest account and personal data have been deleted."));
+        return ResponseEntity.ok(java.util.Map.of("status", "deleted", "message", "Your StayNests account and personal data have been deleted."));
     }
 }
 

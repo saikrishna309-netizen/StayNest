@@ -36,7 +36,7 @@ public class OwnerPortalSyncController {
 
         // 1. Maintenance Mode from Super Admin settings
         boolean maintenanceMode = false;
-        String maintenanceMessage = "StayNest is undergoing scheduled maintenance. We will be back shortly.";
+        String maintenanceMessage = "StayNests is undergoing scheduled maintenance. We will be back shortly.";
         try {
             List<Map<String, Object>> settings = jdbc.queryForList(
                     "SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN ('MAINTENANCE_MODE','MAINTENANCE_MESSAGE','APP_VERSION','API_VERSION')");
@@ -451,7 +451,7 @@ public class OwnerPortalSyncController {
         UUID ownerId = currentUser.getId();
         String id = body.get("id") != null ? String.valueOf(body.get("id")) : ("ISS-" + System.currentTimeMillis());
         String propertyId = String.valueOf(body.getOrDefault("propertyId", "default"));
-        String propertyName = String.valueOf(body.getOrDefault("propertyName", "StayNest PG"));
+        String propertyName = String.valueOf(body.getOrDefault("propertyName", "StayNests PG"));
         String roomNumber = String.valueOf(body.getOrDefault("roomNumber", "Common Area"));
         String issueCategory = String.valueOf(body.getOrDefault("issueCategory", "ELECTRICAL"));
         String selectedOption = String.valueOf(body.getOrDefault("selectedOption", "General Issue"));

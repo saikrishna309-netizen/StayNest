@@ -19,7 +19,7 @@ public class SuperAdminAuditService {
     public void log(AdminPrincipal actor, String action, String targetType, String targetId, String beforeState, String afterState, String ip) {
         AdminActivityLog entry = new AdminActivityLog();
         entry.setAdminId(actor != null ? actor.getId() : null);
-        entry.setAdminEmail(actor != null ? actor.getEmail() : "system@staynest.in");
+        entry.setAdminEmail(actor != null ? actor.getEmail() : "system@staynests.com");
         entry.setAction(action);
         entry.setTargetType(targetType);
         entry.setTargetId(targetId);

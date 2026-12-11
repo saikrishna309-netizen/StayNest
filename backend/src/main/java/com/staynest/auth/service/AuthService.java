@@ -168,14 +168,14 @@ public class AuthService {
         if (existingUser.isPresent()) {
             user = existingUser.get();
             if (user.getStatus() == UserStatus.SUSPENDED) {
-                throw new BadRequestException("ACCOUNT_SUSPENDED", "This account has been disabled by StayNest Admin. Please press OK to use a different mobile number.");
+                throw new BadRequestException("ACCOUNT_SUSPENDED", "This account has been disabled by StayNests Admin. Please press OK to use a different mobile number.");
             }
         } else {
             // Auto-provision account for this mobile number
             user = new User();
             user.setPhone(phone);
             user.setFullName("PG Owner");
-            user.setEmail("owner_" + phone + "@staynest.in");
+            user.setEmail("owner_" + phone + "@staynests.com");
             user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
 
             UserRole assignedRole = UserRole.ROLE_OWNER;

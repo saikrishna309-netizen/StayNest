@@ -18,11 +18,11 @@ public class OpenApiConfig {
         final String securitySchemeName = "bearerAuth";
         return new OpenAPI()
                 .info(new Info()
-                        .title("StayNest Backend REST API")
-                        .description("StayNest - Complete India-focused PG and hostel discovery, booking, payment, and property-management platform API catalogue.")
+                        .title("StayNests Backend REST API")
+                        .description("StayNests - Complete India-focused PG and hostel discovery, booking, payment, and property-management platform API catalogue.")
                         .version("v1.0")
-                        .contact(new Contact().name("StayNest Support").email("dev@staynest.in"))
-                        .license(new License().name("Proprietary").url("https://staynest.in")))
+                        .contact(new Contact().name("StayNests Support").email("support@staynests.com"))
+                        .license(new License().name("Proprietary").url("https://staynests.com")))
                 .addSecurityItem(new SecurityRequirement().addList(securitySchemeName))
                 .components(new Components()
                         .addSecuritySchemes(securitySchemeName,

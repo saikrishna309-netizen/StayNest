@@ -149,7 +149,7 @@ public class SuperAdminAdvancedController {
                         password_reset_token = NULL,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = ?
-                    """, "anon_" + shortId + "@anonymized.staynest.in", "anon_" + shortId, ownerId);
+                    """, "anon_" + shortId + "@anonymized.staynests.com", "anon_" + shortId, ownerId);
             jdbc.update("UPDATE owner_profiles SET pan_number = NULL, bank_account_number = NULL, payout_upi = NULL, document_url = NULL WHERE user_id = ?", ownerId);
             jdbc.update("UPDATE properties SET published = FALSE, approval_status = 'SUSPENDED' WHERE owner_id = ?", ownerId);
         }

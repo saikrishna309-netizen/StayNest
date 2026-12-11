@@ -13,7 +13,7 @@ public class RootHealthController {
     public ResponseEntity<Map<String, Object>> rootHealth() {
         return ResponseEntity.ok(Map.of(
                 "status", "UP",
-                "app", "StayNest API",
+                "app", "StayNests API",
                 "version", "1.0.0"
         ));
     }

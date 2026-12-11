@@ -44,7 +44,7 @@ public class UserService {
                 User conflictUser = existingEmailUser.get();
                 if (conflictUser.getStatus() == UserStatus.SUSPENDED) {
                     String shortId = conflictUser.getId().toString().replace("-", "").substring(0, 12);
-                    conflictUser.setEmail("deleted_" + shortId + "@deleted.staynest.in");
+                    conflictUser.setEmail("deleted_" + shortId + "@deleted.staynests.com");
                     if (conflictUser.getPhone() != null && !conflictUser.getPhone().startsWith("del_")) {
                         conflictUser.setPhone("del_" + shortId);
                     }
@@ -65,7 +65,7 @@ public class UserService {
                     String shortId = conflictUser.getId().toString().replace("-", "").substring(0, 12);
                     conflictUser.setPhone("del_" + shortId);
                     if (conflictUser.getEmail() != null && !conflictUser.getEmail().startsWith("deleted_")) {
-                        conflictUser.setEmail("deleted_" + shortId + "@deleted.staynest.in");
+                        conflictUser.setEmail("deleted_" + shortId + "@deleted.staynests.com");
                     }
                     userRepository.saveAndFlush(conflictUser);
                 } else {
@@ -92,7 +92,7 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         String shortId = userId.toString().replace("-", "").substring(0, 12);
         user.setFullName("Deleted User");
-        user.setEmail("deleted_" + shortId + "@deleted.staynest.in");
+        user.setEmail("deleted_" + shortId + "@deleted.staynests.com");
         user.setPhone("del_" + shortId);
         user.setPhoneOtp(null);
         user.setEmailVerificationToken(null);

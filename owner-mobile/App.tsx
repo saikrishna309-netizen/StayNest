@@ -179,7 +179,7 @@ const MainNavigator: React.FC = () => {
             Scheduled Maintenance
           </Text>
           <Text style={{ fontSize: 14, color: '#475569', textAlign: 'center', lineHeight: 20, marginBottom: 20 }}>
-            {appConfig.maintenanceMessage || 'StayNest is undergoing scheduled maintenance. Please check back shortly.'}
+            {appConfig.maintenanceMessage || 'StayNests is undergoing scheduled maintenance. Please check back shortly.'}
           </Text>
           <TouchableOpacity
             onPress={() => void syncOwnerAppConfig().then((cfg) => cfg && setAppConfig(cfg))}
@@ -203,7 +203,7 @@ const MainNavigator: React.FC = () => {
   if (isResidentReportRoute) {
     const urlParams = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
     const reportPropId = urlParams?.get('propertyId') || 'prop-pg-1';
-    const reportPropName = urlParams?.get('propertyName') || 'StayNest Residence';
+    const reportPropName = urlParams?.get('propertyName') || 'StayNests Residence';
 
     return (
       <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
@@ -236,7 +236,7 @@ const MainNavigator: React.FC = () => {
       <View style={styles.webOuterWrapper}>
         {Platform.OS === 'web' && (
           <View style={styles.webTopBar}>
-            <Text style={styles.webTopBarTitle}>StayNest PG Owner Web Preview</Text>
+            <Text style={styles.webTopBarTitle}>StayNests PG Owner Web Preview</Text>
             <View style={styles.webToggleGroup}>
               <TouchableOpacity
                 style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
@@ -387,7 +387,7 @@ const MainNavigator: React.FC = () => {
                 </View>
                 <Text style={styles.trialLockTitle}>Rooms & Flats Locked</Text>
                 <Text style={styles.trialLockSub}>
-                  Your 30-day free trial has ended. Your properties, rooms & beds are safely saved — activate StayNest Pro (₹149/mo) to unlock full access.
+                  Your 30-day free trial has ended. Your properties, rooms & beds are safely saved — activate StayNests Pro (₹149/mo) to unlock full access.
                 </Text>
                 <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
                   <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
@@ -414,7 +414,7 @@ const MainNavigator: React.FC = () => {
                 </View>
                 <Text style={styles.trialLockTitle}>Tenant List & Reminders Locked</Text>
                 <Text style={styles.trialLockSub}>
-                  Your 30-day free trial has ended. All your tenant records & rent history are safely saved — activate StayNest Pro (₹149/mo) to view tenants & send WhatsApp reminders.
+                  Your 30-day free trial has ended. All your tenant records & rent history are safely saved — activate StayNests Pro (₹149/mo) to view tenants & send WhatsApp reminders.
                 </Text>
                 <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
                   <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
@@ -442,7 +442,7 @@ const MainNavigator: React.FC = () => {
                 </View>
                 <Text style={styles.trialLockTitle}>Wallet & Finance Locked</Text>
                 <Text style={styles.trialLockSub}>
-                  Your 30-day free trial has ended. Activate StayNest Pro (₹149/mo) to unlock expenses, P&L reports & rent ledger.
+                  Your 30-day free trial has ended. Activate StayNests Pro (₹149/mo) to unlock expenses, P&L reports & rent ledger.
                 </Text>
                 <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
                   <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
@@ -589,7 +589,7 @@ class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, errorInfo: any) {
-    console.log('StayNest ErrorBoundary caught:', error, errorInfo);
+    console.log('StayNests ErrorBoundary caught:', error, errorInfo);
   }
 
   render() {
@@ -598,7 +598,7 @@ class ErrorBoundary extends React.Component<
         <SafeAreaView style={{ flex: 1, backgroundColor: '#ffffff', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
           <Text style={{ fontSize: 36, marginBottom: 12 }}>🏡</Text>
           <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a', textAlign: 'center', marginBottom: 8 }}>
-            StayNest PG Owner
+            StayNests PG Owner
           </Text>
           <Text style={{ fontSize: 13, color: '#64748b', textAlign: 'center', marginBottom: 20, lineHeight: 18 }}>
             Session loaded. Tap below to refresh your dashboard.

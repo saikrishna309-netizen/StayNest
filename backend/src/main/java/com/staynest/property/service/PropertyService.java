@@ -155,7 +155,7 @@ public class PropertyService {
         int maxAllowed = sub.isHasFullAccess() ? Math.max(1, sub.getMaxProperties()) : 1;
         if (existingCount >= maxAllowed) {
             throw new ForbiddenException(
-                    "Your current plan (" + (sub.getPlanName() != null ? sub.getPlanName() : "StayNest Pro") + ") allows up to "
+                    "Your current plan (" + (sub.getPlanName() != null ? sub.getPlanName() : "StayNests Pro") + ") allows up to "
                             + maxAllowed + " properties. Upgrade to the ₹399/mo Unlimited Properties plan to add more."
             );
         }

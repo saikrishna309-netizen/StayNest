@@ -136,13 +136,13 @@ public class WhatsAppService {
 
         String displayName = (fullName != null && !fullName.trim().isEmpty()) ? fullName.trim() : "Resident";
         String message = String.format(
-                "🎉 *Welcome to StayNest, %s!* 🏡\n\n" +
+                "🎉 *Welcome to StayNests, %s!* 🏡\n\n" +
                 "Your account has been successfully verified!\n\n" +
                 "You can now:\n" +
                 "• Explore verified PGs with photos & transparent rent\n" +
                 "• Lock & hold any vacant bed for 15 minutes\n" +
                 "• Manage your monthly stays, rent receipts & dues\n\n" +
-                "— *Team StayNest*",
+                "— *Team StayNests*",
                 displayName
         );
 
@@ -173,9 +173,9 @@ public class WhatsAppService {
                 "• *Room*: Room %s\n" +
                 "• *Bed*: %s\n\n" +
                 "The PG Owner has been notified and will contact you shortly to confirm your check-in.\n\n" +
-                "— *StayNest PG Living*",
+                "— *StayNests PG Living*",
                 customerName != null ? customerName : "Resident",
-                propertyName != null ? propertyName : "StayNest PG",
+                propertyName != null ? propertyName : "StayNests PG",
                 roomNumber != null ? roomNumber : "101",
                 bedLabel != null ? bedLabel : "Bed 1"
         );

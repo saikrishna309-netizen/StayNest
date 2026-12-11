@@ -185,7 +185,7 @@ public class SubscriptionService {
 
         OwnerSubscriptionResponse res = new OwnerSubscriptionResponse();
         res.setOwnerId(ownerId);
-        res.setPlanName("StayNest Pro");
+        res.setPlanName("StayNests Pro");
         res.setPlanCode("PRO_149");
         res.setStartDate(trialStart);
         res.setEndDate(trialEnd);
@@ -196,7 +196,7 @@ public class SubscriptionService {
         if (inAccountTrial) {
             res.setStatus("ACTIVE");
             res.setPlanTier("PRO_TRIAL");
-            res.setPlanName("StayNest Pro (Up to 2 Properties)");
+            res.setPlanName("StayNests Pro (Up to 2 Properties)");
             res.setMaxProperties(2);
             res.setHasFullAccess(true);
             res.setTrialExpired(false);
@@ -262,7 +262,7 @@ public class SubscriptionService {
         item.put("name", plan.getName());
         item.put("amount", amountPaise);
         item.put("currency", "INR");
-        item.put("description", "StayNest " + plan.getName());
+        item.put("description", "StayNests " + plan.getName());
 
         Map<String, Object> planBody = new LinkedHashMap<>();
         planBody.put("period", isYearly ? "yearly" : "monthly");
@@ -323,7 +323,7 @@ public class SubscriptionService {
                         .filter(p -> p.getPriceMonthlyPaise() >= 14900L || "PRO".equalsIgnoreCase(p.getPlanCode()) || "PRO_149".equalsIgnoreCase(p.getPlanCode()))
                         .findFirst())
                 .orElseGet(() -> subscriptionPlanRepository.save(
-                        new SubscriptionPlan("PRO_149", "StayNest Pro Plan", 14900L, 999, 9999, 10, true)
+                        new SubscriptionPlan("PRO_149", "StayNests Pro Plan", 14900L, 999, 9999, 10, true)
                 ));
 
         LocalDate today = LocalDate.now();
@@ -381,8 +381,8 @@ public class SubscriptionService {
         String cleanMerchantUpi = merchantUpiId != null && !merchantUpiId.isBlank()
                 ? merchantUpiId.trim()
                 : "staynest.subscription@okaxis";
-        String tn = URLEncoder.encode("StayNest Pro AutoPay 149/mo", StandardCharsets.UTF_8);
-        String pn = URLEncoder.encode("StayNest PG", StandardCharsets.UTF_8);
+        String tn = URLEncoder.encode("StayNests Pro AutoPay 149/mo", StandardCharsets.UTF_8);
+        String pn = URLEncoder.encode("StayNests PG", StandardCharsets.UTF_8);
         String mandateUrl = String.format(
                 "upi://mandate?pa=%s&pn=%s&am=149.00&cu=INR&recur=MONTHLY&tr=%s&tn=%s",
                 cleanMerchantUpi, pn, gatewaySubId, tn
