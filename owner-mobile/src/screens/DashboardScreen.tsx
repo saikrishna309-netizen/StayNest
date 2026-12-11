@@ -2930,8 +2930,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             strokeDashoffset={strokeDashoffset}
                             strokeLinecap="round"
                             fill="none"
-                            rotation="-90"
-                            origin={`${size / 2}, ${size / 2}`}
+                            transform={`rotate(-90 ${size / 2} ${size / 2})`}
                           />
                         )}
                       </Svg>
