@@ -106,7 +106,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
           applyGeocoded(results[0]);
           setZoom(16);
         } else {
-          void fetchCurrentPropertyLocation(false).then((loc) => {
+          void fetchCurrentPropertyLocation(true).then((loc) => {
             if (loc) {
               applyGeocoded(loc);
               setZoom(16);
@@ -116,7 +116,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       });
     } else {
       // Open map immediately without blocking; snap to GPS in background
-      void fetchCurrentPropertyLocation(false).then((loc) => {
+      void fetchCurrentPropertyLocation(true).then((loc) => {
         if (loc) {
           applyGeocoded(loc);
           setZoom(16);
@@ -128,7 +128,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const handleUseCurrentGps = async () => {
     setLocating(true);
     try {
-      const loc = await fetchCurrentPropertyLocation();
+      const loc = await fetchCurrentPropertyLocation(false);
       if (loc) {
         applyGeocoded(loc);
         setZoom(17);

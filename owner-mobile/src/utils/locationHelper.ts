@@ -76,8 +76,8 @@ export const fetchIpLocation = async (): Promise<GeocodedLocation | null> => {
   };
 
   try {
-    const data = await fetchWithTimeout('https://ipapi.co/json/', 2200);
-    if (typeof data?.latitude === 'number' && typeof data?.longitude === 'number') {
+    const data = await fetchWithTimeout('https://ipwho.is/', 2500);
+    if (data?.success !== false && typeof data?.latitude === 'number' && typeof data?.longitude === 'number') {
       return reverseGeocodeCoords(data.latitude, data.longitude);
     }
   } catch {}
@@ -411,18 +411,25 @@ export const fetchCurrentPropertyLocation = async (
   try {
     coords = await getPositionWithOptions({
       enableHighAccuracy: true,
-      timeout: 2000,
-      maximumAge: 60000,
+      timeout: 10000,
+      maximumAge: 30000,
     });
   } catch {
     try {
       coords = await getPositionWithOptions({
         enableHighAccuracy: false,
-        timeout: 1200,
-        maximumAge: 120000,
+        timeout: 6000,
+        maximumAge: 60000,
       });
     } catch {
-      // Automatic fast fallback to high-accuracy network/IP Geolocation (reliable across iPhone and Android in ~300ms)
+      if (!silent) {
+        Alert.alert(
+          'Enable Location / GPS',
+          'Could not read your device GPS. Please allow Location permission in your phone or browser settings, or search your street/area above.'
+        );
+        return null;
+      }
+      // Background auto-snap fallback only when silent=true
       const ipLoc = await fetchIpLocation();
       if (ipLoc) {
         return ipLoc;
@@ -435,5 +442,5 @@ export const fetchCurrentPropertyLocation = async (
     return reverseGeocodeCoords(coords.latitude, coords.longitude);
   }
 
-  return fetchIpLocation();
+  return silent ? fetchIpLocation() : null;
 };
