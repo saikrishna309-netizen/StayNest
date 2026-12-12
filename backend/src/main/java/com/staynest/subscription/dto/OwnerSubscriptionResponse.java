@@ -27,6 +27,11 @@ public class OwnerSubscriptionResponse {
     private int maxStaffSeats = 1;
     private boolean reportsAccess = true;
     private boolean exportAccess = false;
+    private String paymentMethod;
+    private String lastPaymentStatus;
+    private String lastPaymentError;
+    private long amountRupees;
+    private boolean paymentActivated;
 
     public OwnerSubscriptionResponse() {
     }
@@ -52,6 +57,12 @@ public class OwnerSubscriptionResponse {
         res.setPlanTier(sub.getPlanTier());
         res.setAutopayStatus(sub.getAutopayStatus());
         res.setGatewaySubscriptionId(sub.getGatewaySubscriptionId());
+        res.setPaymentMethod(sub.getPaymentMethod());
+        res.setLastPaymentStatus(sub.getLastPaymentStatus());
+        res.setLastPaymentError(sub.getLastPaymentError());
+        if (plan != null) {
+            res.setAmountRupees(Math.round(plan.getPriceMonthlyPaise() / 100.0));
+        }
         return res;
     }
 
@@ -185,5 +196,15 @@ public class OwnerSubscriptionResponse {
     public void setReportsAccess(boolean reportsAccess) { this.reportsAccess = reportsAccess; }
     public boolean isExportAccess() { return exportAccess; }
     public void setExportAccess(boolean exportAccess) { this.exportAccess = exportAccess; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public String getLastPaymentStatus() { return lastPaymentStatus; }
+    public void setLastPaymentStatus(String lastPaymentStatus) { this.lastPaymentStatus = lastPaymentStatus; }
+    public String getLastPaymentError() { return lastPaymentError; }
+    public void setLastPaymentError(String lastPaymentError) { this.lastPaymentError = lastPaymentError; }
+    public long getAmountRupees() { return amountRupees; }
+    public void setAmountRupees(long amountRupees) { this.amountRupees = amountRupees; }
+    public boolean isPaymentActivated() { return paymentActivated; }
+    public void setPaymentActivated(boolean paymentActivated) { this.paymentActivated = paymentActivated; }
 }
 

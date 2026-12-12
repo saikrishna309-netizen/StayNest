@@ -34,11 +34,13 @@ import {
 } from '../services/upiPaymentService';
 import {
   cancelProAutoPay,
+  fetchSubscriptionTransactions,
   formatDisplayDate,
   getSubscriptionState,
   syncSubscriptionFromServer,
   isProActive,
   SubscriptionState,
+  SubscriptionTransaction,
 } from '../services/subscriptionService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
 import { onDataChanged } from '../utils/appEvents';
@@ -98,6 +100,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [subscribing, setSubscribing] = useState(false);
   const [isSubscriptionActive, setIsSubscriptionActive] = useState(false);
   const [subState, setSubState] = useState<SubscriptionState | null>(null);
+  const [subTransactions, setSubTransactions] = useState<SubscriptionTransaction[]>([]);
   const [showProPaywall, setShowProPaywall] = useState(false);
 
   // Owner Aadhaar KYC State
@@ -224,6 +227,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setSubState(s);
       setIsSubscriptionActive(isProActive(s));
     }).catch(() => {});
+    fetchSubscriptionTransactions().then(setSubTransactions).catch(() => {});
     return onDataChanged(syncSub);
   }, []);
 
@@ -979,34 +983,131 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             </>
           )}
+
+          {/* Payment & Mandate Tracking History */}
+          {subTransactions.length > 0 && (
+            <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingTop: 12 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#475569', marginBottom: 8 }}>
+                PAYMENT & AUTOPAY TRACKING
+              </Text>
+              {subTransactions.slice(0, 5).map((tx) => {
+                const isOk = tx.status === 'SUCCESS';
+                return (
+                  <View
+                    key={tx.id}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      paddingVertical: 6,
+                      borderBottomWidth: 1,
+                      borderBottomColor: '#f1f5f9',
+                    }}
+                  >
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>
+                        {tx.planName} • ₹{Math.round((tx.amountPaise || 0) / 100)}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>
+                        {tx.paymentMethod} • {formatDisplayDate(tx.createdAt)}
+                      </Text>
+                      {tx.failureReason ? (
+                        <Text style={{ fontSize: 10.5, color: '#dc2626' }} numberOfLines={1}>
+                          {tx.failureReason}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View
+                      style={{
+                        backgroundColor: isOk ? '#dcfce7' : '#fef2f2',
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 99,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: isOk ? '#15803d' : '#dc2626' }}>
+                        {tx.status}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </View>
 
-        {/* ─── 3C. SUBSCRIPTION & AUTOPAY CARD ─── */}
+        {/* ─── 3C. SUBSCRIPTION & AUTOPAY TRACKING CARD ─── */}
         <View style={styles.sectionCard}>
-          {subState && isProActive(subState) ? (
+          {subState && (subState.lastPaymentStatus === 'FAILED' || subState.autopayStatus === 'FAILED' || (subState.lastPaymentStatus === 'CANCELLED' && !subState.paymentActivated)) ? (
+            <>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
+                  👑 StayNests Plan
+                </Text>
+                <View style={{ backgroundColor: '#fef2f2', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, borderWidth: 1, borderColor: '#fecaca' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#dc2626' }}>
+                    PLAN NOT ACTIVATED
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ fontSize: 12.5, color: '#dc2626', fontWeight: '600', marginBottom: 6 }}>
+                {subState.lastPaymentError || 'Your last Razorpay payment failed or was cancelled. Plan was not activated.'}
+              </Text>
+              {subState.paymentMethod ? (
+                <Text style={{ fontSize: 11.5, color: '#64748b', marginBottom: 10 }}>
+                  Attempted Method: {subState.paymentMethod} • Status: {subState.lastPaymentStatus}
+                </Text>
+              ) : null}
+              <TouchableOpacity
+                style={styles.managePropertyBtn}
+                onPress={() => setShowProPaywall(true)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.managePropertyBtnText}>Retry Payment / Choose Plan →</Text>
+              </TouchableOpacity>
+            </>
+          ) : subState && isProActive(subState) ? (
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
                   👑 {subState.planCode === 'PRO_399' ? 'Pro Plus Plan' : 'Pro Plan'} •{' '}
                   {subState.autopayStatus === 'CANCELLED'
-                    ? 'Cancels at Period End'
+                    ? 'AutoPay Cancelled'
                     : subState.autopayStatus === 'ACTIVE'
                     ? 'AutoPay Active'
                     : 'Free Trial'}
                 </Text>
-                <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803d' }}>
-                    {subState.plan === 'PRO_TRIAL' ? 'PRO TRIAL' : 'PRO ACTIVE'}
+                <View style={{ backgroundColor: subState.autopayStatus === 'CANCELLED' ? '#fef3c7' : '#dcfce7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: subState.autopayStatus === 'CANCELLED' ? '#92400e' : '#15803d' }}>
+                    {subState.autopayStatus === 'CANCELLED' ? 'CANCELLED' : subState.plan === 'PRO_TRIAL' ? 'PRO TRIAL' : 'PRO ACTIVE'}
                   </Text>
                 </View>
               </View>
-              <Text style={{ fontSize: 12.5, color: '#475569', marginBottom: 12 }}>
-                {subState.autopayStatus === 'CANCELLED'
-                  ? `Pro access remains active until ${formatDisplayDate(subState.nextBillingDate)}.`
-                  : subState.autopayStatus === 'ACTIVE'
-                  ? `Next Auto-Debit: ₹${subState.planCode === 'PRO_399' ? '399' : '149'} on ${formatDisplayDate(subState.nextBillingDate)}`
-                  : `30-day free trial active until ${formatDisplayDate(subState.nextBillingDate)}. Choose a plan anytime below.`}
-              </Text>
+
+              {/* Complete Plan & Next AutoPay Tracking Box */}
+              <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12, gap: 4 }}>
+                <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>
+                  Plan: {subState.planName || (subState.planCode === 'PRO_399' ? 'StayNests Pro Plus (₹399/mo)' : 'StayNests Pro (₹149/mo)')}
+                </Text>
+                {subState.paymentMethod ? (
+                  <Text style={{ fontSize: 12, color: '#475569' }}>
+                    Payment Method: {subState.paymentMethod}
+                  </Text>
+                ) : null}
+                <Text style={{ fontSize: 12, color: '#475569' }}>
+                  {subState.autopayStatus === 'CANCELLED'
+                    ? `No future auto-debit • Access active until ${formatDisplayDate(subState.nextBillingDate)}`
+                    : subState.autopayStatus === 'ACTIVE'
+                    ? `Next AutoPay Debit: ₹${subState.planCode === 'PRO_399' ? '399' : '149'} on ${formatDisplayDate(subState.nextBillingDate)}`
+                    : `30-day free trial active until ${formatDisplayDate(subState.nextBillingDate)}`}
+                </Text>
+                {subState.subscriptionId ? (
+                  <Text style={{ fontSize: 11, color: '#94a3b8' }}>
+                    Mandate ID: {subState.subscriptionId}
+                  </Text>
+                ) : null}
+              </View>
+
               {subState.autopayStatus === 'ACTIVE' ? (
                 <View style={{ gap: 8 }}>
                   {subState.planCode !== 'PRO_399' && (
@@ -1032,6 +1133,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       const doCancel = async () => {
                         const updated = await cancelProAutoPay();
                         setSubState(updated);
+                        fetchSubscriptionTransactions().then(setSubTransactions).catch(() => {});
                         Alert.alert('AutoPay Cancelled', `You won't be charged ${priceLabel}. Pro stays active until ${formatDisplayDate(updated.nextBillingDate)}.`);
                       };
                       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
@@ -1055,7 +1157,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   activeOpacity={0.85}
                 >
                   <Text style={styles.managePropertyBtnText}>
-                    {subState.autopayStatus === 'CANCELLED' ? 'Reactivate / Upgrade Plan' : 'Upgrade Plan'}
+                    {subState.autopayStatus === 'CANCELLED' ? 'Setup New AutoPay / Upgrade Plan →' : 'Upgrade Plan →'}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -1102,6 +1204,57 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </Text>
               </TouchableOpacity>
             </>
+          )}
+
+          {/* Payment & Mandate Tracking History */}
+          {subTransactions.length > 0 && (
+            <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingTop: 12 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#475569', marginBottom: 8 }}>
+                PAYMENT & AUTOPAY TRACKING
+              </Text>
+              {subTransactions.slice(0, 5).map((tx) => {
+                const isOk = tx.status === 'SUCCESS';
+                return (
+                  <View
+                    key={tx.id}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      paddingVertical: 6,
+                      borderBottomWidth: 1,
+                      borderBottomColor: '#f1f5f9',
+                    }}
+                  >
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>
+                        {tx.planName} • ₹{Math.round((tx.amountPaise || 0) / 100)}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#64748b' }}>
+                        {tx.paymentMethod} • {formatDisplayDate(tx.createdAt)}
+                      </Text>
+                      {tx.failureReason ? (
+                        <Text style={{ fontSize: 10.5, color: '#dc2626' }} numberOfLines={1}>
+                          {tx.failureReason}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View
+                      style={{
+                        backgroundColor: isOk ? '#dcfce7' : '#fef2f2',
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 99,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: isOk ? '#15803d' : '#dc2626' }}>
+                        {tx.status}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
           )}
         </View>
 

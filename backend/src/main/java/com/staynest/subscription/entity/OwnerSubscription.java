@@ -36,6 +36,12 @@ public class OwnerSubscription {
 
     private String gatewaySubscriptionId;
 
+    private String paymentMethod;
+
+    private String lastPaymentStatus;
+
+    private String lastPaymentError;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -136,5 +142,12 @@ public class OwnerSubscription {
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
+
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public String getLastPaymentStatus() { return lastPaymentStatus; }
+    public void setLastPaymentStatus(String lastPaymentStatus) { this.lastPaymentStatus = lastPaymentStatus; }
+    public String getLastPaymentError() { return lastPaymentError; }
+    public void setLastPaymentError(String lastPaymentError) { this.lastPaymentError = lastPaymentError; }
 }
 

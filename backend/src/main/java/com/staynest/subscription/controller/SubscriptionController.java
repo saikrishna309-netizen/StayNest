@@ -93,6 +93,14 @@ public class SubscriptionController {
         return ResponseEntity.ok(subscriptionService.cancelAutoPay(user.getId()));
     }
 
+    @GetMapping("/subscriptions/transactions")
+    @SecurityRequirement(name = "bearerAuth")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @Operation(summary = "List owner's subscription payment and mandate tracking history")
+    public ResponseEntity<List<Map<String, Object>>> listMySubscriptionTransactions(@AuthenticationPrincipal UserPrincipal user) {
+        return ResponseEntity.ok(subscriptionService.listOwnerTransactions(user.getId()));
+    }
+
     @PostMapping("/webhooks/subscription")
     @Operation(summary = "Process Razorpay/Cashfree/PhonePe UPI AutoPay subscription webhook")
     public ResponseEntity<Map<String, String>> processUnifiedWebhook(

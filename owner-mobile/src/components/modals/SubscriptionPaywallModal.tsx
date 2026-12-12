@@ -10,6 +10,7 @@ import {
   ScrollView,
   AppState,
   Linking,
+  SafeAreaView,
 } from 'react-native';
 import {
   AutoPayApp,
@@ -90,9 +91,10 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
       } else if (cancelled) {
         setPendingSubscriptionId(null);
         setPendingShortUrl(null);
+        onActivated?.(state);
         Alert.alert(
-          'Payment Not Done',
-          'Your Razorpay payment was cancelled or not completed. No charges were made and your plan was not activated.'
+          'Plan Not Activated',
+          state.lastPaymentError || 'Your Razorpay payment failed or was cancelled. No charges were made and your plan was not activated.'
         );
       } else if (!silent) {
         Alert.alert(
@@ -153,22 +155,88 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+    <Modal visible={visible} transparent={false} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>
         <View style={styles.sheet}>
           <View style={styles.headerRow}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Text style={{ fontSize: 16, color: '#0f172a', fontWeight: '800' }}>←</Text>
+            </TouchableOpacity>
             <View style={{ flex: 1 }}>
               <View style={styles.proPill}>
-                <Text style={styles.proPillText}>👑 STAYNEST PRO • 1-MONTH FREE TRIAL</Text>
+                <Text style={styles.proPillText}>👑 STAYNESTS PRO • 1-MONTH FREE TRIAL</Text>
               </View>
               <Text style={styles.title}>Upgrade to StayNests Pro</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={{ fontSize: 16, color: '#64748b', fontWeight: '800' }}>✕</Text>
-            </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 480 }}>
+          {/* Top Separate Primary Action Card */}
+          <View style={{ marginBottom: 12 }}>
+            {pendingSubscriptionId ? (
+              <View style={[styles.reasonBox, { marginBottom: 0 }]}>
+                <Text style={styles.reasonText}>
+                  ⏳ Waiting for Razorpay payment confirmation ({pendingSubscriptionId}). Complete payment in Razorpay, then tap Verify below.
+                </Text>
+                {pendingShortUrl ? (
+                  <TouchableOpacity
+                    style={[styles.ctaBtn, { marginTop: 10, backgroundColor: '#0f172a' }]}
+                    onPress={() => {
+                      void Linking.openURL(pendingShortUrl);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.ctaBtnText}>Open Razorpay Payment Page →</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { marginTop: 10 }, verifying && { opacity: 0.65 }]}
+                  onPress={() => handleVerifyNow(pendingSubscriptionId, false)}
+                  disabled={verifying}
+                  activeOpacity={0.85}
+                >
+                  {verifying ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.ctaBtnText}>Verify Payment & Activate</Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ marginTop: 8, paddingVertical: 6, alignItems: 'center' }}
+                  onPress={() => {
+                    setPendingSubscriptionId(null);
+                    setPendingShortUrl(null);
+                    Alert.alert(
+                      'Plan Not Activated',
+                      'Payment was cancelled or not completed. Your plan has not been activated.'
+                    );
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#dc2626' }}>
+                    Cancel / Payment Not Done
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.ctaBtn, submitting && { opacity: 0.65 }]}
+                onPress={handleStartTrial}
+                disabled={submitting}
+                activeOpacity={0.85}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.ctaBtnText}>
+                    {isExpired
+                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo) →`
+                      : `Start 1-Month Free Trial (₹${selectedPriceRupees}/mo after) →`}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 32 }}>
             <View style={styles.reasonBox}>
               <Text style={styles.reasonText}>{reasonBannerText}</Text>
             </View>
@@ -319,75 +387,12 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               })}
             </View>
 
-            {pendingSubscriptionId ? (
-              <View style={styles.reasonBox}>
-                <Text style={styles.reasonText}>
-                  ⏳ Waiting for Razorpay payment confirmation ({pendingSubscriptionId}). Complete payment in Razorpay, then tap Verify below.
-                </Text>
-                {pendingShortUrl ? (
-                  <TouchableOpacity
-                    style={[styles.ctaBtn, { marginTop: 10, backgroundColor: '#0f172a' }]}
-                    onPress={() => {
-                      void Linking.openURL(pendingShortUrl);
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.ctaBtnText}>Open Razorpay Payment Page →</Text>
-                  </TouchableOpacity>
-                ) : null}
-                <TouchableOpacity
-                  style={[styles.ctaBtn, { marginTop: 10 }, verifying && { opacity: 0.65 }]}
-                  onPress={() => handleVerifyNow(pendingSubscriptionId, false)}
-                  disabled={verifying}
-                  activeOpacity={0.85}
-                >
-                  {verifying ? (
-                    <ActivityIndicator color="#ffffff" />
-                  ) : (
-                    <Text style={styles.ctaBtnText}>Verify Payment & Activate</Text>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{ marginTop: 10, paddingVertical: 8, alignItems: 'center' }}
-                  onPress={() => {
-                    setPendingSubscriptionId(null);
-                    setPendingShortUrl(null);
-                    Alert.alert(
-                      'Payment Not Done',
-                      'Payment was cancelled or not completed. Your plan has not been activated.'
-                    );
-                  }}
-                >
-                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#dc2626' }}>
-                    Cancel / Payment Not Done
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={[styles.ctaBtn, submitting && { opacity: 0.65 }]}
-                onPress={handleStartTrial}
-                disabled={submitting}
-                activeOpacity={0.85}
-              >
-                {submitting ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <Text style={styles.ctaBtnText}>
-                    {isExpired
-                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo)`
-                      : `Start 1-Month Free Trial (₹${selectedPriceRupees}/mo after)`}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            )}
-
             <Text style={styles.footnote}>
               🔒 UPI AutoPay Mandate • ₹5 verification hold (if charged) is 100% refunded by Razorpay • Auto-debits ₹{selectedPriceRupees}/mo from {nextMonthDate}.
             </Text>
           </ScrollView>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 };
@@ -399,16 +404,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: '#faf8f6',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    flex: 1,
+    backgroundColor: '#f8fafc',
     padding: 18,
-    paddingBottom: 28,
+    paddingBottom: 16,
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
     marginBottom: 12,
   },
   proPill: {

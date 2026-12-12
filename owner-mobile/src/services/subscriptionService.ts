@@ -10,10 +10,15 @@ export interface SubscriptionState {
   plan: PlanTier;
   planName?: string;
   planCode?: string;
-  autopayStatus: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
+  autopayStatus: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
   nextBillingDate: string; // YYYY-MM-DD
   subscriptionId?: string;
   autoPayMethod?: AutoPayApp;
+  paymentMethod?: string;
+  lastPaymentStatus?: string;
+  lastPaymentError?: string | null;
+  amountRupees?: number;
+  paymentActivated?: boolean;
   trialDaysLeft?: number;
   trialExpired?: boolean;
   hasFullAccess?: boolean;
@@ -23,6 +28,20 @@ export interface SubscriptionState {
   reportsAccess?: boolean;
   exportAccess?: boolean;
   updatedAt: string;
+}
+
+export interface SubscriptionTransaction {
+  id: string;
+  amountPaise: number;
+  currency: string;
+  status: string;
+  paymentGateway: string;
+  paymentMethod: string;
+  gatewayTxnId?: string;
+  invoiceNumber?: string;
+  failureReason?: string | null;
+  planName: string;
+  createdAt: string;
 }
 
 export interface OwnerAppConfig {
@@ -170,9 +189,14 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
       planTier?: PlanTier;
       planName?: string;
       planCode?: string;
-      autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
+      autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
       endDate?: string;
       gatewaySubscriptionId?: string;
+      paymentMethod?: string;
+      lastPaymentStatus?: string;
+      lastPaymentError?: string | null;
+      amountRupees?: number;
+      paymentActivated?: boolean;
       trialDaysLeft?: number;
       trialExpired?: boolean;
       hasFullAccess?: boolean;
@@ -194,6 +218,11 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
         nextBillingDate: serverSub.endDate || current.nextBillingDate,
         subscriptionId: serverSub.gatewaySubscriptionId || current.subscriptionId,
         autoPayMethod: current.autoPayMethod,
+        paymentMethod: serverSub.paymentMethod ?? current.paymentMethod,
+        lastPaymentStatus: serverSub.lastPaymentStatus ?? current.lastPaymentStatus,
+        lastPaymentError: serverSub.lastPaymentError ?? null,
+        amountRupees: serverSub.amountRupees ?? current.amountRupees,
+        paymentActivated: serverSub.paymentActivated ?? false,
         trialDaysLeft: serverSub.trialDaysLeft,
         trialExpired: serverSub.trialExpired,
         hasFullAccess: serverSub.hasFullAccess,
@@ -208,7 +237,9 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
         current.plan !== nextState.plan ||
         current.autopayStatus !== nextState.autopayStatus ||
         current.hasFullAccess !== nextState.hasFullAccess ||
-        current.trialExpired !== nextState.trialExpired;
+        current.trialExpired !== nextState.trialExpired ||
+        current.lastPaymentStatus !== nextState.lastPaymentStatus ||
+        current.paymentActivated !== nextState.paymentActivated;
       if (changed) {
         await saveSubscriptionState(nextState);
       } else {
@@ -439,9 +470,11 @@ export const verifyAndSyncSubscription = async (
       cancelled?: boolean;
       paymentReceived?: boolean;
       paymentStatus?: string;
+      paymentMethod?: string;
+      lastPaymentError?: string | null;
       plan?: PlanTier;
       status?: string;
-      autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
+      autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
       subscriptionId?: string;
       nextBillingDate?: string;
     }>('/subscriptions/verify-mandate', {
@@ -460,6 +493,10 @@ export const verifyAndSyncSubscription = async (
         nextBillingDate: verifyRes.nextBillingDate || current.nextBillingDate,
         subscriptionId: verifyRes.subscriptionId || targetSubId,
         autoPayMethod: current.autoPayMethod,
+        paymentMethod: verifyRes.paymentMethod || current.paymentMethod,
+        lastPaymentStatus: verifyRes.paymentStatus || 'PAID',
+        lastPaymentError: null,
+        paymentActivated: true,
         updatedAt: new Date().toISOString(),
       };
       await saveSubscriptionState(activeState);
@@ -471,11 +508,16 @@ export const verifyAndSyncSubscription = async (
       };
     }
 
-    if (verifyRes?.cancelled || verifyRes?.paymentStatus === 'PAYMENT_NOT_DONE') {
+    if (verifyRes?.cancelled || verifyRes?.paymentStatus === 'PAYMENT_NOT_DONE' || verifyRes?.paymentStatus === 'FAILED') {
+      const isFailed = verifyRes?.paymentStatus === 'FAILED';
       const cancelledState: SubscriptionState = {
         ...current,
         plan: 'FREE',
-        autopayStatus: 'CANCELLED',
+        autopayStatus: isFailed ? 'FAILED' : 'CANCELLED',
+        paymentMethod: verifyRes?.paymentMethod || current.paymentMethod,
+        lastPaymentStatus: isFailed ? 'FAILED' : 'CANCELLED',
+        lastPaymentError: verifyRes?.lastPaymentError || (isFailed ? 'Payment failed. Plan was not activated.' : 'Payment was cancelled. Plan was not activated.'),
+        paymentActivated: false,
         updatedAt: new Date().toISOString(),
       };
       await saveSubscriptionState(cancelledState);
@@ -537,4 +579,13 @@ export const cancelProAutoPay = async (): Promise<SubscriptionState> => {
   };
   await saveSubscriptionState(updated);
   return updated;
+};
+
+export const fetchSubscriptionTransactions = async (): Promise<SubscriptionTransaction[]> => {
+  try {
+    const rows = await apiClient<SubscriptionTransaction[]>('/subscriptions/transactions');
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
 };

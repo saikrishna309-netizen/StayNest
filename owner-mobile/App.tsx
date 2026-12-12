@@ -178,7 +178,7 @@ const MainNavigator: React.FC = () => {
       return;
     }
     let cancelled = false;
-    const permKey = `@staynest_permissions_allowed_v1_${user.id}`;
+    const permKey = '@staynest_first_login_permissions_v1';
     void safeStorage.getItem(permKey).then((granted) => {
       if (!cancelled && !granted) {
         setShowPermissionsModal(true);
@@ -190,16 +190,14 @@ const MainNavigator: React.FC = () => {
   }, [isAuthenticated, user?.id]);
 
   const handleAllowAppPermissions = async () => {
+    await safeStorage.setItem('@staynest_first_login_permissions_v1', '1').catch(() => {});
+    setShowPermissionsModal(false);
     try {
       if (Platform.OS !== 'web') {
         await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => {});
         await ImagePicker.requestCameraPermissionsAsync().catch(() => {});
       }
     } catch {}
-    if (user?.id) {
-      await safeStorage.setItem(`@staynest_permissions_allowed_v1_${user.id}`, '1').catch(() => {});
-    }
-    setShowPermissionsModal(false);
   };
 
   useEffect(() => {
