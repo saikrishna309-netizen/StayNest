@@ -53,7 +53,7 @@ export const buildClearDueReason = (p: DueSmsPayload): string => {
 export const buildDueSmsMessage = (p: DueSmsPayload): string => {
   const reason = buildClearDueReason(p);
   const upiPart = p.ownerUpiId ? ` Pay via UPI: ${p.ownerUpiId}.` : '';
-  return `Dear ${p.tenantName}, your pending due is Rs.${p.totalDue.toLocaleString('en-IN')}. Reason: ${reason}. Please clear the due at the earliest.${upiPart} - StayNests`;
+  return `Dear ${p.tenantName} (${p.propertyName}), your pending due is Rs.${p.totalDue.toLocaleString('en-IN')}. Reason: ${reason}. Please clear the due at the earliest.${upiPart}\nhttps://staynests.com`;
 };
 
 export const getReminderCooldownMap = async (): Promise<ReminderCooldownMap> => {

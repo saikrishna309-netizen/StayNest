@@ -1008,35 +1008,46 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   : `30-day free trial active until ${formatDisplayDate(subState.nextBillingDate)}. Choose a plan anytime below.`}
               </Text>
               {subState.autopayStatus === 'ACTIVE' ? (
-                <TouchableOpacity
-                  style={{
-                    backgroundColor: '#fef2f2',
-                    borderWidth: 1,
-                    borderColor: '#fecaca',
-                    borderRadius: 10,
-                    paddingVertical: 10,
-                    alignItems: 'center',
-                  }}
-                  onPress={() => {
-                    const priceLabel = subState.planCode === 'PRO_399' ? '₹399/mo' : '₹149/mo';
-                    const doCancel = async () => {
-                      const updated = await cancelProAutoPay();
-                      setSubState(updated);
-                      Alert.alert('AutoPay Cancelled', `You won't be charged ${priceLabel}. Pro stays active until ${formatDisplayDate(updated.nextBillingDate)}.`);
-                    };
-                    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-                      if (window.confirm(`Cancel ${priceLabel} UPI AutoPay?`)) doCancel();
-                    } else {
-                      Alert.alert('Cancel AutoPay', `Stop recurring ${priceLabel} auto-debit? Your Pro access continues until the end of the current period.`, [
-                        { text: 'Keep Pro', style: 'cancel' },
-                        { text: 'Cancel AutoPay', style: 'destructive', onPress: doCancel },
-                      ]);
-                    }
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#dc2626' }}>Cancel AutoPay</Text>
-                </TouchableOpacity>
+                <View style={{ gap: 8 }}>
+                  {subState.planCode !== 'PRO_399' && (
+                    <TouchableOpacity
+                      style={styles.managePropertyBtn}
+                      onPress={() => setShowProPaywall(true)}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.managePropertyBtnText}>Upgrade Plan (Pro Plus ₹399/mo) →</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: '#fef2f2',
+                      borderWidth: 1,
+                      borderColor: '#fecaca',
+                      borderRadius: 10,
+                      paddingVertical: 10,
+                      alignItems: 'center',
+                    }}
+                    onPress={() => {
+                      const priceLabel = subState.planCode === 'PRO_399' ? '₹399/mo' : '₹149/mo';
+                      const doCancel = async () => {
+                        const updated = await cancelProAutoPay();
+                        setSubState(updated);
+                        Alert.alert('AutoPay Cancelled', `You won't be charged ${priceLabel}. Pro stays active until ${formatDisplayDate(updated.nextBillingDate)}.`);
+                      };
+                      if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+                        if (window.confirm(`Cancel ${priceLabel} UPI AutoPay?`)) doCancel();
+                      } else {
+                        Alert.alert('Cancel AutoPay', `Stop recurring ${priceLabel} auto-debit? Your Pro access continues until the end of the current period.`, [
+                          { text: 'Keep Pro', style: 'cancel' },
+                          { text: 'Cancel AutoPay', style: 'destructive', onPress: doCancel },
+                        ]);
+                      }
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#dc2626' }}>Cancel AutoPay</Text>
+                  </TouchableOpacity>
+                </View>
               ) : (
                 <TouchableOpacity
                   style={styles.managePropertyBtn}
@@ -1044,7 +1055,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   activeOpacity={0.85}
                 >
                   <Text style={styles.managePropertyBtnText}>
-                    {subState.autopayStatus === 'CANCELLED' ? 'Reactivate / Change Plan' : 'Setup AutoPay / Upgrade Plan'}
+                    {subState.autopayStatus === 'CANCELLED' ? 'Reactivate / Upgrade Plan' : 'Upgrade Plan'}
                   </Text>
                 </TouchableOpacity>
               )}

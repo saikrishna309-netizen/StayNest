@@ -304,7 +304,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
     const webPayUrl = `https://staynests.com/pay?t=${tenant.id}&amt=${dueRent}&pa=${ownerUpi}`;
 
-    const message = `📢 *StayNests Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${tenant.propertyName || 'Ramesh PG'} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (StayNests)`;
+    const message = `📢 *${tenant.propertyName || 'StayNests PG'} — Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${tenant.propertyName || 'StayNests PG'} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (${tenant.propertyName || 'StayNests PG'})\nhttps://staynests.com`;
 
     try {
       const params = new URLSearchParams();

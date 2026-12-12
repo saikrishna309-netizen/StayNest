@@ -23,7 +23,7 @@ export const buildReceiptWhatsAppMessage = (data: PaymentReceiptData): string =>
   const lines = [
     '━━━━━━━━━━━━━━━━━━━━',
     '🧾 *RENT PAYMENT RECEIPT*',
-    '🏠 *StayNests Property Management*',
+    `🏠 *${data.propertyName}*`,
     '━━━━━━━━━━━━━━━━━━━━',
     `*Receipt No:* ${data.receiptNumber}`,
     `*Date:* ${data.paymentDate}`,
@@ -39,7 +39,7 @@ export const buildReceiptWhatsAppMessage = (data: PaymentReceiptData): string =>
     data.ownerPhone ? `*Contact:* ${data.ownerPhone}` : '',
     '────────────────────',
     'Thank you for your prompt payment! 🙏',
-    'Keep this message as your official payment acknowledgment.',
+    'https://staynests.com',
   ].filter(Boolean);
 
   return lines.join('\n');

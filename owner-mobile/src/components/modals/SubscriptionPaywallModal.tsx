@@ -48,13 +48,13 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   useEffect(() => {
     if (!visible) return;
     void fetchActiveSubscriptionPlans().then((list) => {
-      setPlans(list);
-      if (list.length > 0) {
-        const preferred =
-          reason === 'PROPERTY_LIMIT'
-            ? list.find((p) => p.maxProperties > 2 || p.planCode === 'PRO_399') || list[list.length - 1]
-            : list[0];
-        setSelectedPlanId(preferred.id);
+      const sorted = [...list].sort((a, b) => (a.priceMonthlyPaise || 0) - (b.priceMonthlyPaise || 0));
+      setPlans(sorted);
+      if (sorted.length > 0) {
+        const defaultProPlus =
+          sorted.find((p) => p.planCode === 'PRO_399' || p.maxProperties > 2) ||
+          sorted[sorted.length - 1];
+        setSelectedPlanId(defaultProPlus.id);
       }
     });
   }, [visible, reason]);
@@ -199,7 +199,31 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               </TouchableOpacity>
             </View>
 
-            {/* Live DB Plan Selector (₹149 up to 2 properties / ₹399 >2 properties) */}
+            {/* Price Hero Highlighted First (₹0 Today + ₹5 Refundable Mandate Note) */}
+            <View style={styles.priceCard}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                <Text style={styles.priceZero}>
+                  {isExpired || billingCycle === 'YEARLY' ? `₹${selectedPriceRupees.toLocaleString('en-IN')}` : '₹0'}
+                </Text>
+                <Text style={styles.priceToday}>
+                  {billingCycle === 'YEARLY' ? '/year (10% off)' : isExpired ? '/month' : 'Today'}
+                </Text>
+              </View>
+              <Text style={styles.priceSub}>
+                {isExpired ? (
+                  <>
+                    Instant full access via <Text style={{ fontWeight: '800', color: '#0f172a' }}>Razorpay UPI AutoPay</Text> • Cancel anytime in 1 tap
+                  </>
+                ) : (
+                  <>
+                    <Text style={{ fontWeight: '800', color: '#0f172a' }}>₹0 plan fee today</Text> (Razorpay may verify with a refundable ₹5 mandate check) • Then{' '}
+                    <Text style={{ fontWeight: '800', color: '#0f172a' }}>₹{selectedPriceRupees}/month</Text> starting {nextMonthDate}
+                  </>
+                )}
+              </Text>
+            </View>
+
+            {/* Live DB Plan Selector (₹149 listed first, ₹399 selected by default) */}
             {plans.length > 0 && (
               <View style={{ marginBottom: 14, gap: 8 }}>
                 <Text style={styles.methodLabel}>CHOOSE YOUR PLAN</Text>
@@ -246,29 +270,6 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                 })}
               </View>
             )}
-
-            {/* Price Hero */}
-            <View style={styles.priceCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <Text style={styles.priceZero}>
-                  {isExpired || billingCycle === 'YEARLY' ? `₹${selectedPriceRupees.toLocaleString('en-IN')}` : '₹0'}
-                </Text>
-                <Text style={styles.priceToday}>
-                  {billingCycle === 'YEARLY' ? '/year (10% off)' : isExpired ? '/month' : 'Today'}
-                </Text>
-              </View>
-              <Text style={styles.priceSub}>
-                {isExpired ? (
-                  <>
-                    Instant full access via <Text style={{ fontWeight: '800', color: '#0f172a' }}>Razorpay UPI AutoPay</Text> • Cancel anytime in 1 tap
-                  </>
-                ) : (
-                  <>
-                    Then <Text style={{ fontWeight: '800', color: '#0f172a' }}>₹{selectedPriceRupees}/month</Text> starting {nextMonthDate} • Cancel anytime in 1 tap
-                  </>
-                )}
-              </Text>
-            </View>
 
             {/* Plan Comparison */}
             <View style={styles.compareCard}>
@@ -382,7 +383,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             )}
 
             <Text style={styles.footnote}>
-              🔒 UPI AutoPay Mandate • Auto-debits ₹149/mo from {nextMonthDate}. Cancel anytime in Profile.
+              🔒 UPI AutoPay Mandate • ₹5 verification hold (if charged) is 100% refunded by Razorpay • Auto-debits ₹{selectedPriceRupees}/mo from {nextMonthDate}.
             </Text>
           </ScrollView>
         </View>

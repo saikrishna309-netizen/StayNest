@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, AppState, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, AppState, Alert, Modal } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
@@ -169,6 +170,37 @@ const MainNavigator: React.FC = () => {
   }, [isAuthenticated]);
 
   const isTrialExpired = Boolean(subState && subState.trialExpired === true && !isProActive(subState));
+  const [showPermissionsModal, setShowPermissionsModal] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) {
+      setShowPermissionsModal(false);
+      return;
+    }
+    let cancelled = false;
+    const permKey = `@staynest_permissions_allowed_v1_${user.id}`;
+    void safeStorage.getItem(permKey).then((granted) => {
+      if (!cancelled && !granted) {
+        setShowPermissionsModal(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, user?.id]);
+
+  const handleAllowAppPermissions = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => {});
+        await ImagePicker.requestCameraPermissionsAsync().catch(() => {});
+      }
+    } catch {}
+    if (user?.id) {
+      await safeStorage.setItem(`@staynest_permissions_allowed_v1_${user.id}`, '1').catch(() => {});
+    }
+    setShowPermissionsModal(false);
+  };
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id || !isTrialExpired) return;
@@ -598,6 +630,50 @@ const MainNavigator: React.FC = () => {
           setShowTrialPaywall(false);
         }}
       />
+      <Modal
+        visible={showPermissionsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPermissionsModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={{ width: '100%', maxWidth: 400, backgroundColor: '#ffffff', borderRadius: 22, padding: 22, borderWidth: 1, borderColor: '#fed7aa' }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a', marginBottom: 6 }}>
+              Allow StayNests Permissions
+            </Text>
+            <Text style={{ fontSize: 12.5, color: '#64748b', lineHeight: 18, marginBottom: 14 }}>
+              StayNests uses these permissions only when you upload photos, message tenants, or call residents:
+            </Text>
+            <View style={{ gap: 10, marginBottom: 18 }}>
+              <View style={{ backgroundColor: '#fff7ed', padding: 10, borderRadius: 12 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>📸 Photos & Media Upload</Text>
+                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>Upload PG building photos, room photos, and profile pictures.</Text>
+              </View>
+              <View style={{ backgroundColor: '#fff7ed', padding: 10, borderRadius: 12 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>💬 WhatsApp Messages & Reminders</Text>
+                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>Send rent due reminders and payment receipts to tenants.</Text>
+              </View>
+              <View style={{ backgroundColor: '#fff7ed', padding: 10, borderRadius: 12 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>📞 1-Tap Resident Calls</Text>
+                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>Call tenants directly from Dues and Tenants screens.</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={{ backgroundColor: '#ea580c', borderRadius: 14, paddingVertical: 13, alignItems: 'center' }}
+              onPress={() => void handleAllowAppPermissions()}
+              activeOpacity={0.85}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>Allow & Continue</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{ marginTop: 8, paddingVertical: 8, alignItems: 'center' }}
+              onPress={() => void handleAllowAppPermissions()}
+            >
+              <Text style={{ color: '#64748b', fontSize: 12, fontWeight: '600' }}>Not Now</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
