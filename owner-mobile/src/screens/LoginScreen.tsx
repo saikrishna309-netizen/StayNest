@@ -111,6 +111,22 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
+  // One-tap Dummy/Test Login (keeps WhatsApp OTP flow intact; uses 9876543210 or entered number with test OTP 123456)
+  const handleDummyTestLogin = async () => {
+    const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const targetPhone = cleanPhone.length === 10 ? cleanPhone : '9876543210';
+    setLoading(true);
+    setTermsError(null);
+    try {
+      await sendOtp(targetPhone);
+      await verifyOtp(targetPhone, '123456');
+    } catch (err: any) {
+      Alert.alert('Test Login Failed', err?.message || 'Unable to sign in with test account.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Handle Step 2: Verify OTP
   const handleVerifyOtp = async () => {
     const cleanOtp = otp.trim();
@@ -277,6 +293,25 @@ export const LoginScreen: React.FC = () => {
                           <Text style={styles.buttonText}>Get OTP →</Text>
                         )}
                       </ScalePressable>
+
+                      <TouchableOpacity
+                        style={{
+                          marginTop: 10,
+                          paddingVertical: 11,
+                          borderRadius: 14,
+                          borderWidth: 1,
+                          borderColor: '#fed7aa',
+                          backgroundColor: '#fff7ed',
+                          alignItems: 'center',
+                        }}
+                        onPress={handleDummyTestLogin}
+                        disabled={loading}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#c2410c' }}>
+                          🧪 Dummy Test Login (For Razorpay & QA)
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   ) : (
                     /* Step 2: 6-Digit OTP Input */
