@@ -1,5 +1,17 @@
 import { Alert, Linking, PermissionsAndroid, Platform } from 'react-native';
 
+export interface ParsedAddress {
+  latitude: number;
+  longitude: number;
+  addressLine: string;
+  locality: string;
+  city: string;
+  state: string;
+  pincode: string;
+  displayName: string;
+  source: 'GOOGLE' | 'OSM' | 'MANUAL';
+}
+
 export interface GeocodedLocation {
   latitude: number;
   longitude: number;
@@ -10,36 +22,122 @@ export interface GeocodedLocation {
   pincode?: string;
   displayName?: string;
   mapsUrl: string;
+  manualFallbackRequired?: boolean;
 }
 
 const GOOGLE_MAPS_API_KEY =
   (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY) || '';
 
-const parseGoogleComponents = (components: any[], formattedAddress: string, lat: number, lng: number): GeocodedLocation => {
+export const parseGoogleComponents = (
+  components: any[],
+  formattedAddress: string,
+  lat: number,
+  lng: number
+): GeocodedLocation => {
   const get = (type: string) =>
     components.find((c: any) => Array.isArray(c.types) && c.types.includes(type))?.long_name || '';
 
-  const streetNumber = get('street_number');
   const premise = get('premise') || get('subpremise');
+  const streetNumber = get('street_number');
   const route = get('route');
-  const sublocality2 = get('sublocality_level_2');
-  const sublocality1 = get('sublocality_level_1') || get('sublocality') || get('neighborhood');
+  const sublocality = get('sublocality_level_1') || get('sublocality') || get('sublocality_level_2') || get('neighborhood');
   const city = get('locality') || get('administrative_area_level_2');
   const state = get('administrative_area_level_1');
   const pincode = get('postal_code').replace(/\D/g, '').slice(0, 6);
 
-  const streetParts = [premise || streetNumber, route, sublocality2, sublocality1].filter(Boolean);
+  const streetParts = [premise, streetNumber, route, sublocality].filter(Boolean);
   return {
     latitude: lat,
     longitude: lng,
     addressLine: streetParts.length > 0 ? streetParts.join(', ') : formattedAddress,
-    locality: sublocality1 || sublocality2 || '',
+    locality: sublocality,
     cityName: city,
     stateName: state,
     pincode: pincode.length === 6 ? pincode : '',
     displayName: formattedAddress,
     mapsUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
   };
+};
+
+/**
+ * Requests foreground location permission via expo-location (when installed) or browser/native geolocation,
+ * returning GPS coordinates with Accuracy.Balanced, or prompting Settings if denied.
+ */
+export const requestBalancedGpsCoordinates = async (): Promise<{ latitude: number; longitude: number } | null> => {
+  try {
+    // Dynamic require so builds succeed even when expo-location is not installed in Expo Go/Web
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const ExpoLocation = Platform.OS !== 'web' ? require('expo-location') : null;
+    if (ExpoLocation?.requestForegroundPermissionsAsync && ExpoLocation?.getCurrentPositionAsync) {
+      const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Location Permission Denied',
+          'Please allow Location access in Settings to auto-fill your PG address, or enter your address manually.',
+          [
+            { text: 'Enter Manually', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+          ]
+        );
+        return null;
+      }
+      const pos = await ExpoLocation.getCurrentPositionAsync({
+        accuracy: ExpoLocation.Accuracy?.Balanced ?? 3,
+      });
+      if (pos?.coords?.latitude && pos?.coords?.longitude) {
+        return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+      }
+    }
+  } catch {
+    // Fall through to standard geolocation API
+  }
+
+  if (Platform.OS === 'android') {
+    try {
+      const hasFine = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
+      const hasCoarse = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION);
+      if (!hasFine && !hasCoarse) {
+        const grants = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        ]).catch(() => ({} as Record<string, string>));
+        const granted =
+          grants[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED ||
+          grants[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+        if (!granted) {
+          Alert.alert(
+            'Location Permission Denied',
+            'Please allow Location access in Settings or enter your address manually.',
+            [
+              { text: 'Enter Manually', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+            ]
+          );
+          return null;
+        }
+      }
+    } catch {}
+  }
+
+  try {
+    return await getPositionWithOptions({
+      enableHighAccuracy: false,
+      timeout: 5000,
+      maximumAge: 30000,
+    });
+  } catch {
+    Alert.alert(
+      'Unable to Fetch GPS',
+      'Could not read your device location. Please enter your address manually below.',
+      Platform.OS !== 'web'
+        ? [
+            { text: 'Enter Manually', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+          ]
+        : [{ text: 'Enter Manually' }]
+    );
+    return null;
+  }
 };
 
 const getPositionWithOptions = (

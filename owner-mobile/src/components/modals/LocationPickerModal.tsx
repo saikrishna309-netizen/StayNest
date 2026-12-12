@@ -14,8 +14,8 @@ import {
   KeyboardAvoidingView,
 } from 'react-native';
 import {
-  fetchCurrentPropertyLocation,
   GeocodedLocation,
+  requestBalancedGpsCoordinates,
   reverseGeocodeCoords,
   searchAddressPlaces,
 } from '../../utils/locationHelper';
@@ -62,11 +62,14 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 }) => {
   const [lat, setLat] = useState<number>(initialLat || DEFAULT_SOUTH_ASIA_LAT);
   const [lng, setLng] = useState<number>(initialLng || DEFAULT_SOUTH_ASIA_LNG);
+  const [hasPin, setHasPin] = useState<boolean>(Boolean(initialLat && initialLng));
   const [zoom, setZoom] = useState<number>(initialLat && initialLng ? 16 : 13);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeocodedLocation[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
+  const [manualFallbackNotice, setManualFallbackNotice] = useState<string | null>(null);
 
   const [addressLine, setAddressLine] = useState(initialAddress || '');
   const [locality, setLocality] = useState('');
@@ -77,62 +80,64 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const searchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const applyGeocoded = (loc: GeocodedLocation) => {
+    setHasPin(true);
     setLat(Number(loc.latitude.toFixed(6)));
     setLng(Number(loc.longitude.toFixed(6)));
-    setAddressLine(loc.addressLine || '');
-    setLocality(loc.locality || '');
-    setCityName(loc.cityName || '');
-    setStateName(loc.stateName || '');
-    setPincode(loc.pincode || '');
+    if (loc.addressLine || loc.cityName || loc.pincode) {
+      setManualFallbackNotice(null);
+      setAddressLine(loc.addressLine || '');
+      setLocality(loc.locality || '');
+      setCityName(loc.cityName || '');
+      setStateName(loc.stateName || '');
+      setPincode(loc.pincode || '');
+    } else {
+      setManualFallbackNotice('Could not auto-fetch street details. Please enter your address manually below.');
+    }
   };
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      setMapReady(false);
+      return;
+    }
     setSearchResults([]);
     setSearchQuery('');
+    setManualFallbackNotice(null);
     if (initialAddress) setAddressLine(initialAddress);
     if (initialCity) setCityName(initialCity);
-
     if (initialLat && initialLng) {
+      setHasPin(true);
       setLat(initialLat);
       setLng(initialLng);
       setZoom(16);
-      void reverseGeocodeCoords(initialLat, initialLng).then(applyGeocoded);
-    } else if ((initialAddress && initialAddress.trim().length >= 3) || (initialCity && initialCity.trim().length >= 2)) {
-      const q = `${initialAddress || ''} ${initialCity || ''}`.trim();
-      setSearchQuery(q);
-      void searchAddressPlaces(q).then((results) => {
-        if (results.length > 0) {
-          applyGeocoded(results[0]);
-          setZoom(16);
-        } else {
-          void fetchCurrentPropertyLocation(true).then((loc) => {
-            if (loc) {
-              applyGeocoded(loc);
-              setZoom(16);
-            }
-          });
-        }
-      });
     } else {
-      // Open map immediately without blocking; snap to GPS in background
-      void fetchCurrentPropertyLocation(true).then((loc) => {
-        if (loc) {
-          applyGeocoded(loc);
-          setZoom(16);
-        }
-      });
+      setHasPin(false);
     }
+
+    // Defer heavy map tile rendering by 1 frame so the modal opens with zero lag
+    const raf = requestAnimationFrame(() => {
+      setMapReady(true);
+    });
+    return () => cancelAnimationFrame(raf);
   }, [visible, initialLat, initialLng, initialAddress, initialCity]);
 
   const handleUseCurrentGps = async () => {
     setLocating(true);
+    setManualFallbackNotice(null);
     try {
-      const loc = await fetchCurrentPropertyLocation(false);
-      if (loc) {
-        applyGeocoded(loc);
-        setZoom(17);
+      const coords = await requestBalancedGpsCoordinates();
+      if (!coords) {
+        setManualFallbackNotice('Location unavailable. Please enter your address manually below.');
+        return;
       }
+      setHasPin(true);
+      setLat(Number(coords.latitude.toFixed(6)));
+      setLng(Number(coords.longitude.toFixed(6)));
+      setZoom(17);
+      const loc = await reverseGeocodeCoords(coords.latitude, coords.longitude);
+      applyGeocoded(loc);
+    } catch {
+      setManualFallbackNotice('Unable to fetch address details. Please enter your address manually below.');
     } finally {
       setLocating(false);
     }
@@ -317,35 +322,36 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               style={styles.mapContainer}
               onLayout={(e) => setMapBoxWidth(e.nativeEvent.layout.width)}
             >
-              <View style={{ width: '100%', height: mapHeight, overflow: 'hidden', position: 'relative' }}>
-                <View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    left: gridLeft,
-                    top: gridTop,
-                    width: TILE_SIZE * 3,
-                    height: TILE_SIZE * 3,
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {gridOffsets.map((dy) =>
-                    gridOffsets.map((dx) => {
-                      const tx = centerTileX + dx;
-                      const ty = centerTileY + dy;
-                      // CartoDB Voyager (fast global CDN, crisp street & landmark labels)
-                      const uri = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
-                      return (
-                        <Image
-                          key={`${zoom}-${tx}-${ty}`}
-                          source={{ uri }}
-                          style={{ width: TILE_SIZE, height: TILE_SIZE }}
-                        />
-                      );
-                    })
-                  )}
-                </View>
+              <View style={{ width: '100%', height: mapHeight, overflow: 'hidden', position: 'relative', backgroundColor: '#e2e8f0' }}>
+                {mapReady && (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      left: gridLeft,
+                      top: gridTop,
+                      width: TILE_SIZE * 3,
+                      height: TILE_SIZE * 3,
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    {gridOffsets.map((dy) =>
+                      gridOffsets.map((dx) => {
+                        const tx = centerTileX + dx;
+                        const ty = centerTileY + dy;
+                        const uri = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
+                        return (
+                          <Image
+                            key={`${zoom}-${tx}-${ty}`}
+                            source={{ uri }}
+                            style={{ width: TILE_SIZE, height: TILE_SIZE }}
+                          />
+                        );
+                      })
+                    )}
+                  </View>
+                )}
 
                 {/* Center Pin */}
                 <View pointerEvents="none" style={styles.centerPinWrap}>
@@ -385,14 +391,22 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               {locating ? (
                 <BrandLoader variant="inline" color="#FFFFFF" />
               ) : (
-                <Text style={styles.gpsFloatingBtnText}>📍 Fetch Current Location</Text>
+                <Text style={styles.gpsFloatingBtnText}>📍 Use Current Location</Text>
               )}
             </TouchableOpacity>
           </View>
 
+          {manualFallbackNotice ? (
+            <View style={{ backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#92400e' }}>
+                ✏️ {manualFallbackNotice}
+              </Text>
+            </View>
+          ) : null}
+
           <View style={styles.coordsBar}>
             <Text style={styles.coordsText}>
-              Lat: {lat.toFixed(5)} • Lng: {lng.toFixed(5)}
+              {hasPin ? `Lat: ${lat.toFixed(5)} • Lng: ${lng.toFixed(5)}` : 'Tap Use Current Location or tap map'}
             </Text>
             <TouchableOpacity
               onPress={() =>
