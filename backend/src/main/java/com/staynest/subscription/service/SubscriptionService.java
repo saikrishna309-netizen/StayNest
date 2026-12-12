@@ -13,6 +13,7 @@ import com.staynest.subscription.repository.OwnerSubscriptionRepository;
 import com.staynest.subscription.repository.SubscriptionPlanRepository;
 import com.staynest.user.entity.User;
 import com.staynest.user.repository.UserRepository;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,6 +83,24 @@ public class SubscriptionService {
         this.ownerSubscriptionRepository = ownerSubscriptionRepository;
         this.userRepository = userRepository;
         this.objectMapper = objectMapper;
+    }
+
+    @PostConstruct
+    public void ensureSubscriptionTrackingSchema() {
+        if (jdbcTemplate == null) return;
+        try {
+            jdbcTemplate.execute("ALTER TABLE owner_subscriptions ADD COLUMN IF NOT EXISTS payment_method VARCHAR(80)");
+            jdbcTemplate.execute("ALTER TABLE owner_subscriptions ADD COLUMN IF NOT EXISTS last_payment_status VARCHAR(40)");
+            jdbcTemplate.execute("ALTER TABLE owner_subscriptions ADD COLUMN IF NOT EXISTS last_payment_error VARCHAR(500)");
+            jdbcTemplate.execute("ALTER TABLE owner_subscriptions ADD COLUMN IF NOT EXISTS razorpay_order_id VARCHAR(120)");
+            jdbcTemplate.execute("ALTER TABLE owner_subscriptions ADD COLUMN IF NOT EXISTS razorpay_payment_id VARCHAR(120)");
+            jdbcTemplate.execute("ALTER TABLE subscription_transactions ADD COLUMN IF NOT EXISTS payment_method VARCHAR(80)");
+            jdbcTemplate.execute("ALTER TABLE subscription_transactions ADD COLUMN IF NOT EXISTS failure_reason VARCHAR(500)");
+            jdbcTemplate.execute("ALTER TABLE subscription_transactions ADD COLUMN IF NOT EXISTS razorpay_order_id VARCHAR(120)");
+            jdbcTemplate.execute("ALTER TABLE subscription_transactions ADD COLUMN IF NOT EXISTS billing_month VARCHAR(7)");
+        } catch (Exception ex) {
+            log.warn("Subscription schema auto-sync skipped or partial: {}", ex.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
