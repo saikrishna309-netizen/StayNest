@@ -304,7 +304,7 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                     activeTypePicker?.floorIdx === fIdx && activeTypePicker?.unitId === unit.id;
 
                   return (
-                    <View key={unit.id}>
+                    <View key={unit.id} style={styles.unitCard}>
                       <View style={styles.unitRow}>
                         {/* 1. Editable Unit Number */}
                         <TextInput
@@ -314,13 +314,14 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                             handleUpdateUnit(fIdx, unit.id, { unit_number: val })
                           }
                           placeholder="101"
+                          placeholderTextColor="#cbd5e1"
                         />
 
                         {/* 2. Unit Type Selector Pill */}
                         <TouchableOpacity
                           style={[
                             styles.unitTypePill,
-                            { backgroundColor: tStyle.tintBg, borderColor: tStyle.tintBorder },
+                            { flex: 1, backgroundColor: tStyle.tintBg, borderColor: tStyle.tintBorder },
                           ]}
                           onPress={() =>
                             setActiveTypePicker(isPickerOpen ? null : { floorIdx: fIdx, unitId: unit.id })
@@ -332,36 +333,7 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                           </Text>
                         </TouchableOpacity>
 
-                        {/* 3. Monthly Rent & Deposit Inputs */}
-                        <View style={styles.rentInputWrap}>
-                          <Text style={styles.rentRupeePrefix}>₹</Text>
-                          <TextInput
-                            style={styles.rentInput}
-                            value={String(unit.monthly_rent)}
-                            keyboardType="numeric"
-                            placeholder="Rent"
-                            onChangeText={(val) => {
-                              const num = parseInt(val.replace(/\D/g, '') || '0', 10);
-                              handleUpdateUnit(fIdx, unit.id, { monthly_rent: num });
-                            }}
-                          />
-                        </View>
-
-                        <View style={[styles.rentInputWrap, { minWidth: 68, maxWidth: 82 }]}>
-                          <Text style={[styles.rentRupeePrefix, { fontSize: 10, color: '#64748b' }]}>Dep</Text>
-                          <TextInput
-                            style={styles.rentInput}
-                            value={String(unit.deposit ?? (defaultDeposit > 0 ? defaultDeposit : unit.monthly_rent))}
-                            keyboardType="numeric"
-                            placeholder="Dep"
-                            onChangeText={(val) => {
-                              const num = parseInt(val.replace(/\D/g, '') || '0', 10);
-                              handleUpdateUnit(fIdx, unit.id, { deposit: num });
-                            }}
-                          />
-                        </View>
-
-                        {/* 4. Remove (×) button */}
+                        {/* 3. Remove (×) button */}
                         <TouchableOpacity
                           style={styles.deleteUnitBtn}
                           onPress={() => handleRemoveUnit(fIdx, unit.id)}
@@ -369,6 +341,45 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                         >
                           <Text style={styles.deleteUnitIcon}>×</Text>
                         </TouchableOpacity>
+                      </View>
+
+                      {/* Row 2: Wide Monthly Rent & Deposit Inputs */}
+                      <View style={styles.unitAmountsRow}>
+                        <View style={styles.rentInputWrap}>
+                          <Text style={styles.rentRupeePrefix}>Rent ₹</Text>
+                          <TextInput
+                            style={styles.rentInput}
+                            value={unit.monthly_rent > 0 ? String(unit.monthly_rent) : ''}
+                            keyboardType="numeric"
+                            placeholder="9500"
+                            placeholderTextColor="#cbd5e1"
+                            onChangeText={(val) => {
+                              const cleaned = val.replace(/\D/g, '');
+                              const num = cleaned ? parseInt(cleaned, 10) : 0;
+                              handleUpdateUnit(fIdx, unit.id, { monthly_rent: num });
+                            }}
+                          />
+                        </View>
+
+                        <View style={styles.rentInputWrap}>
+                          <Text style={styles.rentRupeePrefix}>Dep ₹</Text>
+                          <TextInput
+                            style={styles.rentInput}
+                            value={
+                              (unit.deposit ?? (defaultDeposit > 0 ? defaultDeposit : unit.monthly_rent)) > 0
+                                ? String(unit.deposit ?? (defaultDeposit > 0 ? defaultDeposit : unit.monthly_rent))
+                                : ''
+                            }
+                            keyboardType="numeric"
+                            placeholder="9500"
+                            placeholderTextColor="#cbd5e1"
+                            onChangeText={(val) => {
+                              const cleaned = val.replace(/\D/g, '');
+                              const num = cleaned ? parseInt(cleaned, 10) : 0;
+                              handleUpdateUnit(fIdx, unit.id, { deposit: num });
+                            }}
+                          />
+                        </View>
                       </View>
 
                       {/* Inline Dropdown Options for Unit Type */}
@@ -550,7 +561,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 8,
   },
+  unitCard: {
+    backgroundColor: '#faf8f6',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
   unitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  unitAmountsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -582,24 +606,27 @@ const styles = StyleSheet.create({
   },
   rentInputWrap: {
     flex: 1,
+    minWidth: 0,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#d1d5db',
     borderRadius: 10,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   rentRupeePrefix: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#6b7280',
-    marginRight: 2,
+    color: '#64748b',
+    marginRight: 4,
   },
   rentInput: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 6,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
     color: '#111827',
   },
