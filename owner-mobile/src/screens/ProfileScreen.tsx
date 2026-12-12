@@ -746,12 +746,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                           backgroundColor: '#fff7ed',
                           borderWidth: 1,
                           borderColor: '#fed7aa',
+                          borderRadius: 14,
                           alignItems: 'center',
                           justifyContent: 'center',
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 22 }}>🏢</Text>
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+                        <Path d="M4 21V6.5C4 5.4 4.9 4.5 6 4.5H13C14.1 4.5 15 5.4 15 6.5V21" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                        <Path d="M15 10.5H18.5C19.6 10.5 20.5 11.4 20.5 12.5V21" stroke="#f97316" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                        <Path d="M2.5 21H21.5" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" />
+                        <Path d="M8 9H11M8 13H11M9.5 17V21" stroke="#ea580c" strokeWidth={1.8} strokeLinecap="round" />
+                      </Svg>
                     </View>
                   )}
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -778,16 +784,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       style={{
                         marginTop: 6,
                         alignSelf: 'flex-start',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
                         backgroundColor: '#fff7ed',
                         borderWidth: 1,
                         borderColor: '#fdba74',
                         paddingHorizontal: 10,
-                        paddingVertical: 4,
+                        paddingVertical: 5,
                         borderRadius: 99,
                       }}
                     >
+                      <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                        <Rect x={3} y={6} width={18} height={13} rx={3} stroke="#ea580c" strokeWidth={2} />
+                        <Circle cx={12} cy={12.5} r={3} stroke="#ea580c" strokeWidth={2} />
+                      </Svg>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c' }}>
-                        {pPhoto ? '📷 Change Building Photo' : '📷 Add Building Photo (Shows in PG Search)'}
+                        {pPhoto ? 'Change Building Photo' : 'Add Building Photo'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -1085,10 +1098,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </View>
 
               {/* Complete Plan & Next AutoPay Tracking Box */}
-              <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12, gap: 4 }}>
-                <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>
-                  Plan: {subState.planName || (subState.planCode === 'PRO_399' ? 'StayNests Pro Plus (₹399/mo)' : 'StayNests Pro (₹149/mo)')}
+              <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 12, gap: 5 }}>
+                <Text style={{ fontSize: 12.5, color: '#0f172a', fontWeight: '800' }}>
+                  Plan: {subState.planName || (subState.planCode === 'PRO_399' ? 'StayNests Pro Plus' : 'StayNests Pro')} — ₹
+                  {subState.amountRupees || (subState.planCode === 'PRO_399' ? 399 : 149)}/mo
                 </Text>
+                {subState.startDate ? (
+                  <Text style={{ fontSize: 12, color: '#475569' }}>
+                    Activated On: {formatDisplayDate(subState.startDate)}
+                  </Text>
+                ) : null}
                 {subState.paymentMethod ? (
                   <Text style={{ fontSize: 12, color: '#475569' }}>
                     Payment Method: {subState.paymentMethod}
@@ -1098,7 +1117,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   {subState.autopayStatus === 'CANCELLED'
                     ? `No future auto-debit • Access active until ${formatDisplayDate(subState.nextBillingDate)}`
                     : subState.autopayStatus === 'ACTIVE'
-                    ? `Next AutoPay Debit: ₹${subState.planCode === 'PRO_399' ? '399' : '149'} on ${formatDisplayDate(subState.nextBillingDate)}`
+                    ? `Next AutoPay Debit: ₹${subState.amountRupees || (subState.planCode === 'PRO_399' ? 399 : 149)} on ${formatDisplayDate(subState.nextBillingDate)}`
                     : `30-day free trial active until ${formatDisplayDate(subState.nextBillingDate)}`}
                 </Text>
                 {subState.subscriptionId ? (

@@ -11,6 +11,7 @@ export interface SubscriptionState {
   planName?: string;
   planCode?: string;
   autopayStatus: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
+  startDate?: string; // YYYY-MM-DD
   nextBillingDate: string; // YYYY-MM-DD
   subscriptionId?: string;
   autoPayMethod?: AutoPayApp;
@@ -190,6 +191,7 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
       planName?: string;
       planCode?: string;
       autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
+      startDate?: string;
       endDate?: string;
       gatewaySubscriptionId?: string;
       paymentMethod?: string;
@@ -215,6 +217,7 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
         planName: serverSub.planName || current.planName,
         planCode: serverSub.planCode || current.planCode,
         autopayStatus: nextAutopay,
+        startDate: serverSub.startDate || current.startDate,
         nextBillingDate: serverSub.endDate || current.nextBillingDate,
         subscriptionId: serverSub.gatewaySubscriptionId || current.subscriptionId,
         autoPayMethod: current.autoPayMethod,

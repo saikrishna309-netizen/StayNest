@@ -1480,8 +1480,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setKycQrPayloadInput('');
   };
 
-  // ─── MONTH & YEAR SELECTOR (Supports Past, Current & Future Years) ───
-  const [selectedMonth, setSelectedMonth] = useState('2026-11');
+  // ─── MONTH & YEAR SELECTOR (Defaults to real current month) ───
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [showMonthPicker, setShowMonthPicker] = useState(false);
 
   const selectedMonthOption = formatMonthLabel(selectedMonth);
@@ -1543,7 +1543,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
       activeTenants.forEach((t) => {
         const rent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
-        const isPaid = selectedMonth === '2026-11' ? t.rentStatus === 'PAID' : true;
+        const isPaid = selectedMonth === currentMonthKey ? t.rentStatus === 'PAID' : true;
         const due = isPaid ? 0 : (t.outstandingPaise ? Math.round(t.outstandingPaise / 100) : rent);
         const paid = Math.max(0, rent - due);
         const status = isPaid ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'DUE');
@@ -2876,8 +2876,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               onPress={() => (properties.length === 0 ? setShowAddPgModal(true) : setShowPgDropdown(true))}
               activeOpacity={0.8}
             >
-              <View style={styles.heroPropThumb}>
-                <Text style={{ fontSize: 13 }}>🏢</Text>
+              <View style={[styles.heroPropThumb, { backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa' }]}>
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+                  <Path d="M4 21V6.5C4 5.4 4.9 4.5 6 4.5H13C14.1 4.5 15 5.4 15 6.5V21" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M15 10.5H18.5C19.6 10.5 20.5 11.4 20.5 12.5V21" stroke="#f97316" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  <Path d="M2.5 21H21.5" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" />
+                  <Path d="M8 9H11M8 13H11M9.5 17V21" stroke="#ea580c" strokeWidth={1.8} strokeLinecap="round" />
+                </Svg>
               </View>
               <Text style={styles.heroPropName} numberOfLines={1}>
                 {activePropertyName}
@@ -4392,7 +4397,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           amountPaise: (paidAmt > 0 ? paidAmt : totalRent) * 100,
                           paymentMethod: 'UPI',
                           paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-                          rentMonth: selectedMonthOption?.label || 'Nov 2026',
+                          rentMonth: selectedMonthOption?.label || formatMonthLabel(currentMonthKey).label,
                           outstandingBalancePaise: (dueRent + elecDue) * 100,
                           ownerName: user?.fullName || 'Property Manager',
                           ownerPhone: user?.phone || '+91 95156 14331',

@@ -634,26 +634,62 @@ const MainNavigator: React.FC = () => {
         animationType="fade"
         onRequestClose={() => setShowPermissionsModal(false)}
       >
-        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
-          <View style={{ width: '100%', maxWidth: 400, backgroundColor: '#ffffff', borderRadius: 22, padding: 22, borderWidth: 1, borderColor: '#fed7aa' }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a', marginBottom: 6 }}>
-              Allow StayNests Permissions
-            </Text>
-            <Text style={{ fontSize: 12.5, color: '#64748b', lineHeight: 18, marginBottom: 14 }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={{ width: '100%', maxWidth: 400, backgroundColor: '#ffffff', borderRadius: 24, padding: 22, borderWidth: 1, borderColor: '#fed7aa' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa', alignItems: 'center', justifyContent: 'center' }}>
+                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                  <Path d="M12 2.5L4.5 5.5V11.5C4.5 16.5 7.7 20.8 12 22C16.3 20.8 19.5 16.5 19.5 11.5V5.5L12 2.5Z" stroke="#ea580c" strokeWidth={2} strokeLinejoin="round" />
+                  <Path d="M9 12L11 14L15.5 9.5" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>
+                  Allow StayNests Permissions
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+                  One-time setup for your owner account
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18, marginBottom: 14 }}>
               StayNests uses these permissions only when you upload photos, message tenants, or call residents:
             </Text>
             <View style={{ gap: 10, marginBottom: 18 }}>
-              <View style={{ backgroundColor: '#fff7ed', padding: 10, borderRadius: 12 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>📸 Photos & Media Upload</Text>
-                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>Upload PG building photos, room photos, and profile pictures.</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff7ed', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#ffedd5' }}>
+                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fed7aa' }}>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                    <Rect x={3} y={5} width={18} height={14} rx={3} stroke="#ea580c" strokeWidth={2} />
+                    <Circle cx={8.5} cy={10} r={1.5} fill="#ea580c" />
+                    <Path d="M21 15L16.5 10.5L7 19" stroke="#f97316" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>Photos & Media Upload</Text>
+                  <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Upload PG building photos, room photos, and profile pictures.</Text>
+                </View>
               </View>
-              <View style={{ backgroundColor: '#fff7ed', padding: 10, borderRadius: 12 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>💬 WhatsApp Messages & Reminders</Text>
-                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>Send rent due reminders and payment receipts to tenants.</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#f0fdf4', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#dcfce7' }}>
+                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#bbf7d0' }}>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                    <Path d="M4 6C4 4.9 4.9 4 6 4H18C19.1 4 20 4.9 20 6V14C20 15.1 19.1 16 18 16H9L4 20V6Z" stroke="#16a34a" strokeWidth={2} strokeLinejoin="round" />
+                  </Svg>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>WhatsApp Messages & Reminders</Text>
+                  <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Send rent due reminders and payment receipts to tenants.</Text>
+                </View>
               </View>
-              <View style={{ backgroundColor: '#fff7ed', padding: 10, borderRadius: 12 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>📞 1-Tap Resident Calls</Text>
-                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>Call tenants directly from Dues and Tenants screens.</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#eff6ff', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#dbeafe' }}>
+                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#bfdbfe' }}>
+                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                    <Path d="M5 4H9L11 9L8.5 10.5C9.6 12.7 11.3 14.4 13.5 15.5L15 13L20 15V19C20 20.1 19.1 21 18 21C10.8 21 3 13.2 3 6C3 4.9 3.9 4 5 4Z" stroke="#2563eb" strokeWidth={2} strokeLinejoin="round" />
+                  </Svg>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>1-Tap Resident Calls</Text>
+                  <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Call tenants directly from Dues and Tenants screens.</Text>
+                </View>
               </View>
             </View>
             <TouchableOpacity

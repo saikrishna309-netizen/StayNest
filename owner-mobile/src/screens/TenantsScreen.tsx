@@ -154,8 +154,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   }, [selectedPropertyId]);
 
-  // Month & Year Selector (Supports past, current & future months)
-  const [selectedMonth, setSelectedMonth] = useState('2026-11');
+  // Month & Year Selector (Defaults to real current month)
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [showMonthPicker, setShowMonthPicker] = useState(false);
   const selectedMonthOption = formatMonthLabel(selectedMonth);
 
@@ -1146,7 +1146,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         phone: tenant.phone,
         propertyName: tenant.propertyName || propObj?.name || 'StayNests',
         roomLabel,
-        monthLabel: selectedMonthOption?.label || 'November 2026',
+        monthLabel: selectedMonthOption?.label || formatMonthLabel(new Date().toISOString().slice(0, 7)).label,
         baseRent,
         electricity: electricityAmt,
         maintenance: maintenanceAmt,
@@ -1780,7 +1780,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
       filteredTenants.forEach((t) => {
         const rent = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
-        const isPaid = selectedMonth === '2026-11' ? t.rentStatus === 'PAID' : true;
+        const isPaid = selectedMonth === new Date().toISOString().slice(0, 7) ? t.rentStatus === 'PAID' : true;
         const due = isPaid ? 0 : (t.outstandingPaise ? Math.round(t.outstandingPaise / 100) : rent);
         const paid = Math.max(0, rent - due);
         const status = isPaid ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'DUE');

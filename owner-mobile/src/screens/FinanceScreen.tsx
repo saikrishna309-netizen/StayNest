@@ -62,8 +62,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
     }
   }, [propSelectedPropertyId]);
 
-  // Selected Billing Month Filter
-  const [selectedMonth, setSelectedMonth] = useState('2026-11');
+  // Selected Billing Month Filter (Defaults to real current month)
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
   const [monthlyBills, setMonthlyBills] = useState<MonthlyBillRecord[]>([]);
   const [timeframeMode, setTimeframeMode] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
@@ -90,7 +90,10 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   // Historical P&L Past Month Tracking
   const [showAddPastMonthModal, setShowAddPastMonthModal] = useState(false);
   const [selectedPnlYear, setSelectedPnlYear] = useState<'ALL' | '2026' | '2025' | '2024'>('2026');
-  const [selectedBarMonth, setSelectedBarMonth] = useState<string | null>('Nov 2026');
+  const [selectedBarMonth, setSelectedBarMonth] = useState<string | null>(() => {
+    const d = new Date();
+    return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  });
   const [pastMonthChoice, setPastMonthChoice] = useState('Oct');
   const [pastYearChoice, setPastYearChoice] = useState('2025');
   const [pastRevenueInput, setPastRevenueInput] = useState('');
