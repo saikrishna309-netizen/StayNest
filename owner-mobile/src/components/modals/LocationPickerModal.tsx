@@ -199,8 +199,10 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const gridLeft = mapBoxWidth / 2 - (TILE_SIZE + fracX);
   const gridTop = mapHeight / 2 - (TILE_SIZE + fracY);
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}

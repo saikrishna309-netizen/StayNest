@@ -422,25 +422,37 @@ export const fetchCurrentPropertyLocation = async (
   }
 
   let coords: { latitude: number; longitude: number } | null = null;
-  try {
-    coords = await getPositionWithOptions({
-      enableHighAccuracy: true,
-      timeout: 5000,
-      maximumAge: 30000,
-    });
-  } catch {
+  if (silent) {
+    // Fast non-blocking device GPS check (uses recent/network fix so map opens instantly)
     try {
       coords = await getPositionWithOptions({
         enableHighAccuracy: false,
-        timeout: 3000,
-        maximumAge: 60000,
+        timeout: 2000,
+        maximumAge: 120000,
       });
     } catch {
-      if (!silent) {
+      return null;
+    }
+  } else {
+    // Explicit user tap: try high-accuracy GPS first, then fast Wi-Fi/cell fix (never fake IP city)
+    try {
+      coords = await getPositionWithOptions({
+        enableHighAccuracy: true,
+        timeout: 6000,
+        maximumAge: 15000,
+      });
+    } catch {
+      try {
+        coords = await getPositionWithOptions({
+          enableHighAccuracy: false,
+          timeout: 3000,
+          maximumAge: 60000,
+        });
+      } catch {
         if (Platform.OS !== 'web') {
           Alert.alert(
             'Allow Location / GPS',
-            'GPS is turned off or blocked. Please tap Allow / enable Location in settings, or search your street above.',
+            'GPS is turned off or blocked. Please allow Location in Settings, or search your street above.',
             [
               { text: 'OK', style: 'cancel' },
               { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
@@ -454,12 +466,6 @@ export const fetchCurrentPropertyLocation = async (
         }
         return null;
       }
-      // Background auto-snap fallback only when silent=true
-      const ipLoc = await fetchIpLocation();
-      if (ipLoc) {
-        return ipLoc;
-      }
-      return null;
     }
   }
 
@@ -467,5 +473,5 @@ export const fetchCurrentPropertyLocation = async (
     return reverseGeocodeCoords(coords.latitude, coords.longitude);
   }
 
-  return silent ? fetchIpLocation() : null;
+  return null;
 };
