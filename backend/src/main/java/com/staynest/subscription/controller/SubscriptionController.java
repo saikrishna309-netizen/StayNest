@@ -101,6 +101,14 @@ public class SubscriptionController {
         return ResponseEntity.ok(subscriptionService.listOwnerTransactions(user.getId()));
     }
 
+    @GetMapping("/admin/subscriptions/autopay-tracking")
+    @SecurityRequirement(name = "bearerAuth")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Track all owners' monthly AutoPay status (Paid vs Failed vs Cancelled vs Trial)")
+    public ResponseEntity<Map<String, Object>> getAdminAutopayTracking(@RequestParam(required = false) String month) {
+        return ResponseEntity.ok(subscriptionService.getAdminAutopayTracking(month));
+    }
+
     @PostMapping("/webhooks/subscription")
     @Operation(summary = "Process Razorpay/Cashfree/PhonePe UPI AutoPay subscription webhook")
     public ResponseEntity<Map<String, String>> processUnifiedWebhook(

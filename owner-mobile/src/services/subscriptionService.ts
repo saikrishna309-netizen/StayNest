@@ -13,6 +13,8 @@ export interface SubscriptionState {
   autopayStatus: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
   startDate?: string; // YYYY-MM-DD
   nextBillingDate: string; // YYYY-MM-DD
+  trialEndDate?: string; // YYYY-MM-DD
+  planBillingStartDate?: string; // YYYY-MM-DD
   subscriptionId?: string;
   autoPayMethod?: AutoPayApp;
   paymentMethod?: string;
@@ -39,6 +41,8 @@ export interface SubscriptionTransaction {
   paymentGateway: string;
   paymentMethod: string;
   gatewayTxnId?: string;
+  razorpayOrderId?: string;
+  billingMonth?: string;
   invoiceNumber?: string;
   failureReason?: string | null;
   planName: string;
@@ -193,6 +197,8 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
       autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
       startDate?: string;
       endDate?: string;
+      trialEndDate?: string;
+      planBillingStartDate?: string;
       gatewaySubscriptionId?: string;
       paymentMethod?: string;
       lastPaymentStatus?: string;
@@ -219,6 +225,8 @@ export const syncSubscriptionFromServer = async (): Promise<SubscriptionState> =
         autopayStatus: nextAutopay,
         startDate: serverSub.startDate || current.startDate,
         nextBillingDate: serverSub.endDate || current.nextBillingDate,
+        trialEndDate: serverSub.trialEndDate || current.trialEndDate,
+        planBillingStartDate: serverSub.planBillingStartDate || current.planBillingStartDate,
         subscriptionId: serverSub.gatewaySubscriptionId || current.subscriptionId,
         autoPayMethod: current.autoPayMethod,
         paymentMethod: serverSub.paymentMethod ?? current.paymentMethod,

@@ -1022,8 +1022,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         {tx.planName} • ₹{Math.round((tx.amountPaise || 0) / 100)}
                       </Text>
                       <Text style={{ fontSize: 11, color: '#64748b' }}>
-                        {tx.paymentMethod} • {formatDisplayDate(tx.createdAt)}
+                        {tx.paymentMethod} • {tx.billingMonth ? `${tx.billingMonth} • ` : ''}{formatDisplayDate(tx.createdAt)}
                       </Text>
+                      {tx.razorpayOrderId || tx.gatewayTxnId ? (
+                        <Text style={{ fontSize: 10, color: '#94a3b8' }} numberOfLines={1}>
+                          Order/Txn: {tx.razorpayOrderId || tx.gatewayTxnId}
+                        </Text>
+                      ) : null}
                       {tx.failureReason ? (
                         <Text style={{ fontSize: 10.5, color: '#dc2626' }} numberOfLines={1}>
                           {tx.failureReason}
@@ -1107,6 +1112,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <Text style={{ fontSize: 12, color: '#475569' }}>
                     Activated On: {formatDisplayDate(subState.startDate)}
                   </Text>
+                ) : null}
+                {subState.plan === 'PRO_TRIAL' && subState.trialEndDate ? (
+                  <>
+                    <Text style={{ fontSize: 12, color: '#0369a1', fontWeight: '700' }}>
+                      Free Trial Ends On: {formatDisplayDate(subState.trialEndDate)}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#0f172a', fontWeight: '700' }}>
+                      Actual Plan Starts From: {formatDisplayDate(subState.planBillingStartDate || subState.trialEndDate)}
+                    </Text>
+                  </>
                 ) : null}
                 {subState.paymentMethod ? (
                   <Text style={{ fontSize: 12, color: '#475569' }}>
@@ -1250,8 +1265,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         {tx.planName} • ₹{Math.round((tx.amountPaise || 0) / 100)}
                       </Text>
                       <Text style={{ fontSize: 11, color: '#64748b' }}>
-                        {tx.paymentMethod} • {formatDisplayDate(tx.createdAt)}
+                        {tx.paymentMethod} • {tx.billingMonth ? `${tx.billingMonth} • ` : ''}{formatDisplayDate(tx.createdAt)}
                       </Text>
+                      {tx.razorpayOrderId || tx.gatewayTxnId ? (
+                        <Text style={{ fontSize: 10, color: '#94a3b8' }} numberOfLines={1}>
+                          Order/Txn: {tx.razorpayOrderId || tx.gatewayTxnId}
+                        </Text>
+                      ) : null}
                       {tx.failureReason ? (
                         <Text style={{ fontSize: 10.5, color: '#dc2626' }} numberOfLines={1}>
                           {tx.failureReason}

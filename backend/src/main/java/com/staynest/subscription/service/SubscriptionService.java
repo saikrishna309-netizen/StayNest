@@ -194,6 +194,11 @@ public class SubscriptionService {
                 if (res.getLastPaymentStatus() == null) {
                     res.setLastPaymentStatus("PRO_ACTIVE".equalsIgnoreCase(res.getPlanTier()) ? "PAID" : "MANDATE_AUTHORIZED");
                 }
+                res.setTrialEndDate(trialEnd);
+                LocalDate billingStart = ("PRO_TRIAL".equalsIgnoreCase(res.getPlanTier()) && trialEnd.isAfter(today))
+                        ? trialEnd
+                        : sub.getStartDate();
+                res.setPlanBillingStartDate(billingStart);
                 res.setTrialExpired(false);
                 res.setTrialDaysLeft(Math.max(0L, ChronoUnit.DAYS.between(today, sub.getEndDate())));
                 return res;
@@ -217,6 +222,8 @@ public class SubscriptionService {
         res.setLastPaymentStatus(sub != null ? sub.getLastPaymentStatus() : "NONE");
         res.setLastPaymentError(sub != null ? sub.getLastPaymentError() : null);
         res.setPaymentActivated(false);
+        res.setTrialEndDate(trialEnd);
+        res.setPlanBillingStartDate(trialEnd);
 
         if (inAccountTrial) {
             res.setStatus("ACTIVE");
@@ -746,6 +753,8 @@ public class SubscriptionService {
                            st.payment_gateway AS "paymentGateway",
                            COALESCE(st.payment_method, 'UPI') AS "paymentMethod",
                            st.gateway_txn_id AS "gatewayTxnId",
+                           st.razorpay_order_id AS "razorpayOrderId",
+                           st.billing_month AS "billingMonth",
                            st.invoice_number AS "invoiceNumber",
                            st.failure_reason AS "failureReason",
                            COALESCE(sp.name, 'StayNests Plan') AS "planName",
@@ -762,6 +771,102 @@ public class SubscriptionService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAdminAutopayTracking(String monthKey) {
+        String targetMonth = (monthKey != null && monthKey.matches("^\\d{4}-\\d{2}$"))
+                ? monthKey
+                : LocalDate.now().toString().substring(0, 7);
+        if (jdbcTemplate == null) {
+            return Map.of("month", targetMonth, "summary", Map.of(), "owners", List.of());
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT u.id AS "ownerId",
+                       u.full_name AS "ownerName",
+                       u.phone,
+                       u.email,
+                       u.created_at AS "accountCreatedAt",
+                       os.id AS "subscriptionId",
+                       os.status AS "subscriptionStatus",
+                       os.plan_tier AS "planTier",
+                       os.autopay_status AS "autopayStatus",
+                       os.gateway_subscription_id AS "gatewaySubscriptionId",
+                       os.start_date AS "startDate",
+                       os.end_date AS "nextBillingDate",
+                       COALESCE(sp.name, 'Free Trial') AS "planName",
+                       COALESCE(sp.plan_code, 'PRO_149') AS "planCode",
+                       st.status AS "monthTxnStatus",
+                       st.payment_method AS "paymentMethod",
+                       st.gateway_txn_id AS "razorpayPaymentId",
+                       st.razorpay_order_id AS "razorpayOrderId",
+                       st.failure_reason AS "failureReason",
+                       st.created_at AS "lastChargedAt"
+                FROM users u
+                LEFT JOIN LATERAL (
+                    SELECT * FROM owner_subscriptions s
+                    WHERE s.owner_id = u.id
+                    ORDER BY s.created_at DESC
+                    LIMIT 1
+                ) os ON true
+                LEFT JOIN subscription_plans sp ON sp.id = os.plan_id
+                LEFT JOIN LATERAL (
+                    SELECT * FROM subscription_transactions t
+                    WHERE t.owner_id = u.id AND t.billing_month = ?
+                    ORDER BY t.created_at DESC
+                    LIMIT 1
+                ) st ON true
+                WHERE u.role = 'ROLE_OWNER'
+                ORDER BY u.created_at DESC
+                """, targetMonth);
+
+        int paidCount = 0;
+        int failedOrNotPaidCount = 0;
+        int cancelledCount = 0;
+        int trialCount = 0;
+
+        for (Map<String, Object> row : rows) {
+            String txnStatus = row.get("monthTxnStatus") != null ? String.valueOf(row.get("monthTxnStatus")) : "";
+            String subStatus = row.get("subscriptionStatus") != null ? String.valueOf(row.get("subscriptionStatus")) : "";
+            String autopay = row.get("autopayStatus") != null ? String.valueOf(row.get("autopayStatus")) : "NONE";
+
+            boolean paidForMonth = "SUCCESS".equalsIgnoreCase(txnStatus);
+            String computedStatus;
+            if (paidForMonth) {
+                computedStatus = "PAID";
+                paidCount++;
+            } else if ("CANCELLED".equalsIgnoreCase(subStatus) || "CANCEL_AT_PERIOD_END".equalsIgnoreCase(subStatus) || "CANCELLED".equalsIgnoreCase(autopay)) {
+                computedStatus = "CANCELLED";
+                cancelledCount++;
+            } else if ("FAILED".equalsIgnoreCase(txnStatus) || "FAILED".equalsIgnoreCase(subStatus) || "PAST_DUE".equalsIgnoreCase(subStatus)) {
+                computedStatus = "FAILED";
+                failedOrNotPaidCount++;
+            } else if ("ACTIVE".equalsIgnoreCase(autopay) && "PRO_TRIAL".equalsIgnoreCase(String.valueOf(row.get("planTier")))) {
+                computedStatus = "TRIAL_MANDATE_READY";
+                trialCount++;
+            } else if (row.get("subscriptionId") == null) {
+                computedStatus = "IN_FREE_TRIAL_NO_AUTOPAY";
+                trialCount++;
+            } else {
+                computedStatus = "NOT_PAID_YET";
+                failedOrNotPaidCount++;
+            }
+            row.put("paidForMonth", paidForMonth);
+            row.put("monthPaymentStatus", computedStatus);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalOwners", rows.size());
+        summary.put("paidCount", paidCount);
+        summary.put("notPaidOrFailedCount", failedOrNotPaidCount);
+        summary.put("cancelledCount", cancelledCount);
+        summary.put("trialCount", trialCount);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("month", targetMonth);
+        out.put("summary", summary);
+        out.put("owners", rows);
+        return out;
+    }
+
     private void recordSubscriptionTransaction(OwnerSubscription sub, long amountPaise, String status, String txnId, String method, String failureReason) {
         if (jdbcTemplate == null) return;
         try {
@@ -773,12 +878,14 @@ public class SubscriptionService {
             }
             long gst = "SUCCESS".equalsIgnoreCase(status) ? Math.round((amountPaise * 18.0) / 118.0) : 0L;
             String invNo = "SN-INV-" + System.currentTimeMillis();
+            String billingMonth = LocalDate.now().toString().substring(0, 7);
+            String orderId = "order_sub_" + (sub.getGatewaySubscriptionId() != null ? sub.getGatewaySubscriptionId() : UUID.randomUUID().toString().substring(0, 8));
             jdbcTemplate.update("""
                     INSERT INTO subscription_transactions
-                    (id, owner_id, subscription_id, plan_id, amount_paise, gst_paise, currency, status, payment_gateway, payment_method, gateway_txn_id, invoice_number, failure_reason)
-                    VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, 'RAZORPAY', ?, ?, ?, ?)
+                    (id, owner_id, subscription_id, plan_id, amount_paise, gst_paise, currency, status, payment_gateway, payment_method, gateway_txn_id, razorpay_order_id, billing_month, invoice_number, failure_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, 'RAZORPAY', ?, ?, ?, ?, ?, ?)
                     """, UUID.randomUUID(), sub.getOwnerId(), sub.getId(), sub.getPlanId(), amountPaise, gst, status,
-                    method != null ? method : "UPI", txnId, invNo, failureReason);
+                    method != null ? method : "UPI", txnId, orderId, billingMonth, invNo, failureReason);
         } catch (Exception ex) {
             log.warn("Could not record subscription transaction: {}", ex.getMessage());
         }

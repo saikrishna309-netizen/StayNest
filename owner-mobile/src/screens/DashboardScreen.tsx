@@ -2830,7 +2830,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 </Text>
                 <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
                   {subscriptionActive
-                    ? 'Plan active • Manage or cancel anytime under Profile → StayNests Plan.'
+                    ? subState?.planCode === 'PRO_149'
+                      ? '₹149 Pro active • Upgrade to Pro Plus (₹399/mo) under Profile → StayNests Plan for unlimited properties & WhatsApp.'
+                      : 'Plan active • Manage or cancel anytime under Profile → StayNests Plan.'
                     : subState?.trialExpired
                     ? 'Your 30-day free trial has ended. Open Profile → StayNests Plan to renew.'
                     : '30-day trial active. Manage plans anytime under Profile → StayNests Plan.'}

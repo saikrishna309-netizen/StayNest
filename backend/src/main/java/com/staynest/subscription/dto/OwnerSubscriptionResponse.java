@@ -32,6 +32,10 @@ public class OwnerSubscriptionResponse {
     private String lastPaymentError;
     private long amountRupees;
     private boolean paymentActivated;
+    private LocalDate trialEndDate;
+    private LocalDate planBillingStartDate;
+    private String razorpayOrderId;
+    private String razorpayPaymentId;
 
     public OwnerSubscriptionResponse() {
     }
@@ -206,5 +210,13 @@ public class OwnerSubscriptionResponse {
     public void setAmountRupees(long amountRupees) { this.amountRupees = amountRupees; }
     public boolean isPaymentActivated() { return paymentActivated; }
     public void setPaymentActivated(boolean paymentActivated) { this.paymentActivated = paymentActivated; }
+    public LocalDate getTrialEndDate() { return trialEndDate; }
+    public void setTrialEndDate(LocalDate trialEndDate) { this.trialEndDate = trialEndDate; }
+    public LocalDate getPlanBillingStartDate() { return planBillingStartDate; }
+    public void setPlanBillingStartDate(LocalDate planBillingStartDate) { this.planBillingStartDate = planBillingStartDate; }
+    public String getRazorpayOrderId() { return razorpayOrderId; }
+    public void setRazorpayOrderId(String razorpayOrderId) { this.razorpayOrderId = razorpayOrderId; }
+    public String getRazorpayPaymentId() { return razorpayPaymentId; }
+    public void setRazorpayPaymentId(String razorpayPaymentId) { this.razorpayPaymentId = razorpayPaymentId; }
 }
 
