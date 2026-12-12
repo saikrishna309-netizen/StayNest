@@ -421,7 +421,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                   <Text style={styles.ctaBtnText}>
                     {isExpired
                       ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo) →`
-                      : `Start 1-Month Free Trial (₹${selectedPriceRupees}/mo after) →`}
+                      : 'Pay ₹0 Now →'}
                   </Text>
                 )}
               </TouchableOpacity>
