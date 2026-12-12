@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,11 +11,13 @@ import {
   ScrollView,
   SafeAreaView,
 } from 'react-native';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api/client';
 import { Property } from '../types';
 import { safeStorage } from '../utils/safeStorage';
 import { emitDataChanged } from '../utils/appEvents';
+import { searchAddressPlaces, GeocodedLocation } from '../utils/locationHelper';
 import {
   FloorUnitMatrixBuilder,
   MatrixFloor,
@@ -54,6 +56,27 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [startingRent, setStartingRent] = useState('0');
   const [startingDeposit, setStartingDeposit] = useState('0');
+  const [addressSuggestions, setAddressSuggestions] = useState<GeocodedLocation[]>([]);
+  const addrTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleAddressChange = (val: string) => {
+    setAddressLine(val);
+    if (addrTimerRef.current) clearTimeout(addrTimerRef.current);
+    const trimmed = val.trim();
+    if (trimmed.length < 3) {
+      setAddressSuggestions([]);
+      return;
+    }
+    addrTimerRef.current = setTimeout(async () => {
+      try {
+        const query = cityName.trim() ? `${trimmed}, ${cityName.trim()}` : trimmed;
+        const results = await searchAddressPlaces(query);
+        setAddressSuggestions(results.slice(0, 4));
+      } catch {
+        setAddressSuggestions([]);
+      }
+    }, 350);
+  };
 
   // Input Focus State for Light Orange Highlighting (Requirement 5)
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
@@ -313,7 +336,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   onFocus={() => setFocusedInput('fullName')}
                   onBlur={() => setFocusedInput(null)}
                   placeholder="Enter full name"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#cbd5e1"
                   autoFocus
                 />
 
@@ -327,7 +350,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   keyboardType="email-address"
                   autoCapitalize="none"
                   placeholder="Enter email address"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#cbd5e1"
                 />
 
                 <TouchableOpacity
@@ -382,7 +405,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                       ? 'e.g. Sri Venkateswara Luxury PG'
                       : 'e.g. Sri Lakshmi Residency'
                   }
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#cbd5e1"
                 />
 
                 {/* Default Name Suggestions */}
@@ -488,41 +511,106 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    backgroundColor: '#fff7ed',
-                    borderWidth: 1,
-                    borderColor: '#fdba74',
-                    borderRadius: 12,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    marginBottom: 12,
+                    gap: 12,
+                    backgroundColor: '#ffffff',
+                    borderWidth: 1.5,
+                    borderColor: '#fed7aa',
+                    borderRadius: 16,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    marginBottom: 14,
+                    shadowColor: '#ea580c',
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                    elevation: 2,
                   }}
                   onPress={() => setShowLocationPicker(true)}
-                  activeOpacity={0.8}
+                  activeOpacity={0.85}
                 >
+                  <View
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 12,
+                      backgroundColor: '#fff7ed',
+                      borderWidth: 1,
+                      borderColor: '#fed7aa',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Svg width={19} height={19} viewBox="0 0 24 24" fill="none">
+                      <Path d="M12 21C15.5 17.4 19 14.1764 19 10.2C19 6.22355 15.866 3 12 3C8.13401 3 5 6.22355 5 10.2C5 14.1764 8.5 17.4 12 21Z" stroke="#ea580c" strokeWidth={2} strokeLinejoin="round" />
+                      <Circle cx={12} cy={10} r={2.5} stroke="#ea580c" strokeWidth={2} />
+                    </Svg>
+                  </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#9a3412' }}>
-                      🗺️ Pick Location on Map / GPS
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }}>
+                      Pick Location on Map / GPS
                     </Text>
-                    <Text style={{ fontSize: 10.5, color: '#c2410c', marginTop: 2 }}>
+                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
                       {latitude && longitude
-                        ? `Pinned: ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
-                        : 'Tap to open map & auto-fill address, city & pincode'}
+                        ? `Pinned (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`
+                        : 'Auto-fill full street address, city & pincode'}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#ea580c' }}>Open ›</Text>
+                  <View style={{ backgroundColor: '#fff7ed', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, borderWidth: 1, borderColor: '#fdba74' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#ea580c' }}>Open Map</Text>
+                  </View>
                 </TouchableOpacity>
 
                 <Text style={styles.label}>ADDRESS / AREA</Text>
                 <TextInput
                   style={[styles.input, focusedInput === 'addressLine' && styles.inputFocused]}
                   value={addressLine}
-                  onChangeText={setAddressLine}
+                  onChangeText={handleAddressChange}
                   onFocus={() => setFocusedInput('addressLine')}
                   onBlur={() => setFocusedInput(null)}
                   placeholder="e.g. Opp. PVP Square, MG Road"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#cbd5e1"
                 />
+                {addressSuggestions.length > 0 && (
+                  <View
+                    style={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: '#fed7aa',
+                      marginTop: -6,
+                      marginBottom: 12,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {addressSuggestions.map((item, idx) => (
+                      <TouchableOpacity
+                        key={`${item.latitude}-${item.longitude}-${idx}`}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          borderBottomWidth: idx < addressSuggestions.length - 1 ? 1 : 0,
+                          borderBottomColor: '#f1f5f9',
+                        }}
+                        onPress={() => {
+                          setAddressLine(item.addressLine || item.locality || item.displayName || '');
+                          if (item.cityName) setCityName(item.cityName);
+                          if (item.pincode) setPincode(item.pincode);
+                          setLatitude(item.latitude);
+                          setLongitude(item.longitude);
+                          setAddressSuggestions([]);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>
+                          {item.addressLine || item.locality || item.cityName}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }} numberOfLines={1}>
+                          {item.displayName || [item.cityName, item.stateName, item.pincode].filter(Boolean).join(', ')}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
 
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
@@ -536,7 +624,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                       onFocus={() => setFocusedInput('cityName')}
                       onBlur={() => setFocusedInput(null)}
                       placeholder="e.g. Hyderabad"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#cbd5e1"
                     />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -552,7 +640,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                       keyboardType="numeric"
                       maxLength={6}
                       placeholder="500081"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#cbd5e1"
                     />
                   </View>
                 </View>
@@ -573,7 +661,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                       onBlur={() => setFocusedInput(null)}
                       keyboardType="numeric"
                       placeholder="8500"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#cbd5e1"
                     />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -588,7 +676,7 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                       onBlur={() => setFocusedInput(null)}
                       keyboardType="numeric"
                       placeholder="8500"
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor="#cbd5e1"
                     />
                   </View>
                 </View>

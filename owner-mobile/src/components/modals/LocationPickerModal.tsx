@@ -98,6 +98,22 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       setLng(initialLng);
       setZoom(16);
       void reverseGeocodeCoords(initialLat, initialLng).then(applyGeocoded);
+    } else if ((initialAddress && initialAddress.trim().length >= 3) || (initialCity && initialCity.trim().length >= 2)) {
+      const q = `${initialAddress || ''} ${initialCity || ''}`.trim();
+      setSearchQuery(q);
+      void searchAddressPlaces(q).then((results) => {
+        if (results.length > 0) {
+          applyGeocoded(results[0]);
+          setZoom(16);
+        } else {
+          void fetchCurrentPropertyLocation(false).then((loc) => {
+            if (loc) {
+              applyGeocoded(loc);
+              setZoom(16);
+            }
+          });
+        }
+      });
     } else {
       // Open map immediately without blocking; snap to GPS in background
       void fetchCurrentPropertyLocation(false).then((loc) => {
@@ -219,7 +235,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                 onSubmitEditing={() => handleSearch(searchQuery)}
                 returnKeyType="search"
                 placeholder="🔍 Search street, area, colony, landmark, city..."
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor="#cbd5e1"
               />
               {searching && <BrandLoader variant="inline" style={{ marginLeft: 8 }} />}
             </View>
@@ -393,7 +409,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               value={addressLine}
               onChangeText={setAddressLine}
               placeholder="House/Plot No, Street, Landmark"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#cbd5e1"
             />
 
             <Text style={styles.fieldLabel}>LOCALITY / AREA</Text>
@@ -402,7 +418,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               value={locality}
               onChangeText={setLocality}
               placeholder="e.g. Madhapur"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#cbd5e1"
             />
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -413,7 +429,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   value={cityName}
                   onChangeText={setCityName}
                   placeholder="e.g. Hyderabad"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#cbd5e1"
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -425,7 +441,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   keyboardType="numeric"
                   maxLength={6}
                   placeholder="500081"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor="#cbd5e1"
                 />
               </View>
             </View>
@@ -436,7 +452,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               value={stateName}
               onChangeText={setStateName}
               placeholder="e.g. Telangana"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#cbd5e1"
             />
           </View>
 
