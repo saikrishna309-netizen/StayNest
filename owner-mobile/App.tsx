@@ -109,7 +109,7 @@ const MainNavigator: React.FC = () => {
   const lastBackgroundAtRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setBootSplash(false), 1150);
+    const t = setTimeout(() => setBootSplash(false), 3000);
     return () => clearTimeout(t);
   }, []);
 
@@ -123,7 +123,7 @@ const MainNavigator: React.FC = () => {
         // Show smooth StayNests animated buffer when app was closed/backgrounded (>2.5s) and reopened
         if (awayMs > 2500) {
           setResumeSplash(true);
-          setTimeout(() => setResumeSplash(false), 750);
+          setTimeout(() => setResumeSplash(false), 1400);
         }
       }
     });

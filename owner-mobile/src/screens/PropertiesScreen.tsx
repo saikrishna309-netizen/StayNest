@@ -3122,7 +3122,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
   return (
     <View style={styles.container}>
       {showPortfolioList ? (
-      <AmbientOrangeBackground>
+      <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         <View style={[styles.container, { backgroundColor: 'transparent' }]}>
           {/* Portfolio Top Header */}
           <View style={[styles.header, { backgroundColor: 'transparent', borderBottomColor: 'rgba(255,255,255,0.6)' }]}>
@@ -3307,7 +3307,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </AmbientOrangeBackground>
+      </View>
       ) : (
         <>
       {/* ─── TOP HEADER (UNIFIED ALABASTER & BURNT-ORANGE SAAS STYLE) ─── */}

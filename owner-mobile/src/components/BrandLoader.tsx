@@ -35,32 +35,60 @@ export interface BrandLoaderProps {
   style?: ViewStyle;
 }
 
-const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
+const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 148 }) => {
   const spinAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(0.96)).current;
+  const spinReverseAnim = useRef(new Animated.Value(0)).current;
+  const tilt3dAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0.95)).current;
   const haloAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const spinLoop = Animated.loop(
       Animated.timing(spinAnim, {
         toValue: 1,
-        duration: 1400,
+        duration: 1800,
         easing: Easing.linear,
         useNativeDriver: true,
       })
     );
 
+    const spinReverseLoop = Animated.loop(
+      Animated.timing(spinReverseAnim, {
+        toValue: 1,
+        duration: 2400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+
+    const tilt3dLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(tilt3dAnim, {
+          toValue: 1,
+          duration: 1500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(tilt3dAnim, {
+          toValue: 2,
+          duration: 1500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
     const pulseLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
-          toValue: 1.06,
-          duration: 900,
+          toValue: 1.08,
+          duration: 1100,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
         Animated.timing(pulseAnim, {
-          toValue: 0.96,
-          duration: 900,
+          toValue: 0.95,
+          duration: 1100,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
@@ -70,45 +98,72 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
     const haloLoop = Animated.loop(
       Animated.timing(haloAnim, {
         toValue: 1,
-        duration: 1600,
+        duration: 1800,
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       })
     );
 
     spinLoop.start();
+    spinReverseLoop.start();
+    tilt3dLoop.start();
     pulseLoop.start();
     haloLoop.start();
 
     return () => {
       spinLoop.stop();
+      spinReverseLoop.stop();
+      tilt3dLoop.stop();
       pulseLoop.stop();
       haloLoop.stop();
     };
-  }, [spinAnim, pulseAnim, haloAnim]);
+  }, [spinAnim, spinReverseAnim, tilt3dAnim, pulseAnim, haloAnim]);
 
   const rotate = spinAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
   });
 
+  const rotateReverse = spinReverseAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['360deg', '0deg'],
+  });
+
+  const rotateY3D = tilt3dAnim.interpolate({
+    inputRange: [0, 0.5, 1, 1.5, 2],
+    outputRange: ['0deg', '22deg', '0deg', '-22deg', '0deg'],
+  });
+
+  const rotateX3D = tilt3dAnim.interpolate({
+    inputRange: [0, 0.5, 1, 1.5, 2],
+    outputRange: ['6deg', '-8deg', '6deg', '-8deg', '6deg'],
+  });
+
+  const floatY = tilt3dAnim.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: [0, -8, 0],
+  });
+
   const haloScale = haloAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.9, 1.48],
+    outputRange: [0.92, 1.52],
   });
 
   const haloOpacity = haloAnim.interpolate({
-    inputRange: [0, 0.25, 1],
-    outputRange: [0, 0.42, 0],
+    inputRange: [0, 0.2, 1],
+    outputRange: [0, 0.48, 0],
   });
 
-  const strokeWidth = 4;
+  const strokeWidth = 4.5;
   const r = (size - strokeWidth * 2) / 2;
   const circumference = 2 * Math.PI * r;
-  const arcLength = circumference * 0.42;
+  const arcLength = circumference * 0.44;
+  const innerSize = size - 14;
+  const innerR = (innerSize - 6) / 2;
+  const innerCirc = 2 * Math.PI * innerR;
 
   return (
-    <View style={{ width: size * 1.35, height: size * 1.35, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size * 1.45, height: size * 1.45, alignItems: 'center', justifyContent: 'center' }}>
       {/* Outer Expanding Ripple Halo */}
       <Animated.View
         pointerEvents="none"
@@ -117,23 +172,32 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
           width: size,
           height: size,
           borderRadius: size / 2,
-          borderWidth: 2,
+          borderWidth: 2.5,
           borderColor: BRAND_LOADER_COLORS.primary,
           opacity: haloOpacity,
           transform: [{ scale: haloScale }],
         }}
       />
 
-      {/* Breathing StayNests Logo Medallion */}
+      {/* 3D Floating & Tilting StayNests Logo Medallion */}
       <Animated.View
         style={[
           styles.badgeGlow,
           {
-            width: size - 14,
-            height: size - 14,
-            borderRadius: (size - 14) / 2,
+            width: size - 22,
+            height: size - 22,
+            borderRadius: (size - 22) / 2,
             backgroundColor: '#FFFFFF',
-            transform: [{ scale: pulseAnim }],
+            shadowOpacity: 0.28,
+            shadowRadius: 22,
+            elevation: 12,
+            transform: [
+              { perspective: 900 },
+              { translateY: floatY },
+              { rotateY: rotateY3D },
+              { rotateX: rotateX3D },
+              { scale: pulseAnim },
+            ],
           },
         ]}
       >
@@ -142,13 +206,13 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
           style={{
             width: Math.round(size * 0.62),
             height: Math.round(size * 0.62),
-            borderRadius: Math.round(size * 0.18),
+            borderRadius: Math.round(size * 0.16),
           }}
           resizeMode="contain"
         />
       </Animated.View>
 
-      {/* Orbiting Gradient Ring */}
+      {/* Outer Orbiting Gradient Ring */}
       <Animated.View
         pointerEvents="none"
         style={{
@@ -164,7 +228,7 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
           <Defs>
             <LinearGradient id="stayNestsOrangeArc" x1="0%" y1="0%" x2="100%" y2="100%">
               <Stop offset="0%" stopColor={BRAND_LOADER_COLORS.primary} stopOpacity="1" />
-              <Stop offset="65%" stopColor="#FB923C" stopOpacity="0.65" />
+              <Stop offset="65%" stopColor="#FB923C" stopOpacity="0.7" />
               <Stop offset="100%" stopColor={BRAND_LOADER_COLORS.deepAccent} stopOpacity="0.08" />
             </LinearGradient>
           </Defs>
@@ -183,6 +247,32 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
             stroke="url(#stayNestsOrangeArc)"
             strokeWidth={strokeWidth}
             strokeDasharray={`${arcLength} ${circumference}`}
+            strokeLinecap="round"
+            fill="none"
+          />
+        </Svg>
+      </Animated.View>
+
+      {/* Inner Counter-Rotating Gold Ring */}
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          width: innerSize,
+          height: innerSize,
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: [{ rotate: rotateReverse }],
+        }}
+      >
+        <Svg width={innerSize} height={innerSize} viewBox={`0 0 ${innerSize} ${innerSize}`}>
+          <Circle
+            cx={innerSize / 2}
+            cy={innerSize / 2}
+            r={innerR}
+            stroke="#FDBA74"
+            strokeWidth={2}
+            strokeDasharray={`${innerCirc * 0.25} ${innerCirc}`}
             strokeLinecap="round"
             fill="none"
           />
@@ -286,12 +376,12 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         ]}
       >
         <Animated.View style={[styles.centerBlock, { opacity: fadeAnim }]}>
-          <OrbitingOrangeSpinner size={102} />
-          <Text style={[styles.brandWordmark, dark && { color: '#F8FAFC' }]}>StayNests</Text>
+          <OrbitingOrangeSpinner size={156} />
+          <Text style={[styles.brandWordmark, { fontSize: 26, marginTop: 12 }, dark && { color: '#F8FAFC' }]}>StayNests</Text>
           <Text style={[styles.statusMessage, dark && { color: '#94A3B8' }]}>
             {message || 'Preparing your StayNests experience...'}
           </Text>
-          <View style={{ marginTop: 14 }}>
+          <View style={{ marginTop: 16 }}>
             <InlineDotWave color={BRAND_LOADER_COLORS.primary} />
           </View>
         </Animated.View>

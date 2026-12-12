@@ -65,7 +65,7 @@ export const App: React.FC = () => {
   const [webBootSplash, setWebBootSplash] = useState(true);
 
   useEffect(() => {
-    const t = setTimeout(() => setWebBootSplash(false), 850);
+    const t = setTimeout(() => setWebBootSplash(false), 3000);
     return () => clearTimeout(t);
   }, []);
 
@@ -119,14 +119,24 @@ export const App: React.FC = () => {
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800">
       {webBootSplash && !qrReportParams && (
         <div className="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center transition-opacity duration-300">
-          <div className="relative flex items-center justify-center w-32 h-32">
+          <style>{`
+            @keyframes staynestsLogo3D {
+              0% { transform: perspective(900px) rotateY(-18deg) rotateX(6deg) scale(0.95) translateY(0px); }
+              50% { transform: perspective(900px) rotateY(18deg) rotateX(-6deg) scale(1.08) translateY(-8px); }
+              100% { transform: perspective(900px) rotateY(-18deg) rotateX(6deg) scale(0.95) translateY(0px); }
+            }
+          `}</style>
+          <div className="relative flex items-center justify-center w-48 h-48">
             <span className="absolute inset-0 rounded-full border-2 border-orange-400/50 animate-ping" />
-            <span className="absolute inset-1 rounded-full border-4 border-orange-100 border-t-orange-500 animate-spin" />
-            <div className="w-20 h-20 rounded-full bg-white shadow-lg border border-orange-100 flex items-center justify-center animate-pulse">
-              <img src="/logo.png" alt="StayNests" className="w-14 h-14 object-contain rounded-xl" />
+            <span className="absolute inset-2 rounded-full border-4 border-orange-100 border-t-orange-500 animate-spin" />
+            <div
+              className="w-32 h-32 rounded-full bg-white shadow-2xl border border-orange-100 flex items-center justify-center"
+              style={{ animation: 'staynestsLogo3D 2.4s ease-in-out infinite' }}
+            >
+              <img src="/logo.png" alt="StayNests" className="w-24 h-24 object-contain rounded-2xl" />
             </div>
           </div>
-          <h2 className="mt-5 text-xl font-extrabold text-slate-900 tracking-tight">StayNests</h2>
+          <h2 className="mt-5 text-2xl font-black text-slate-900 tracking-tight">StayNests</h2>
           <p className="mt-1 text-xs font-semibold text-slate-500">Smart PG & Co-Living Discovery</p>
         </div>
       )}
