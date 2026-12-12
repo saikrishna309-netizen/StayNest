@@ -62,6 +62,12 @@ export const App: React.FC = () => {
   const [qrReportParams, setQrReportParams] = useState<{ propertyId: string; propertyName: string } | null>(() =>
     resolveQrReportFromLocation()
   );
+  const [webBootSplash, setWebBootSplash] = useState(true);
+
+  useEffect(() => {
+    const t = setTimeout(() => setWebBootSplash(false), 850);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const syncFromUrl = () => {
@@ -111,6 +117,19 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800">
+      {webBootSplash && !qrReportParams && (
+        <div className="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center transition-opacity duration-300">
+          <div className="relative flex items-center justify-center w-32 h-32">
+            <span className="absolute inset-0 rounded-full border-2 border-orange-400/50 animate-ping" />
+            <span className="absolute inset-1 rounded-full border-4 border-orange-100 border-t-orange-500 animate-spin" />
+            <div className="w-20 h-20 rounded-full bg-white shadow-lg border border-orange-100 flex items-center justify-center animate-pulse">
+              <img src="/logo.png" alt="StayNests" className="w-14 h-14 object-contain rounded-xl" />
+            </div>
+          </div>
+          <h2 className="mt-5 text-xl font-extrabold text-slate-900 tracking-tight">StayNests</h2>
+          <p className="mt-1 text-xs font-semibold text-slate-500">Smart PG & Co-Living Discovery</p>
+        </div>
+      )}
       {/* Navbar */}
       <Navbar
         activeTab={activeTab as any}

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   Modal,
   Platform,
   StyleSheet,
@@ -9,7 +10,9 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+
+const STAYNESTS_LOGO = require('../../assets/logo.png');
 
 export const BRAND_LOADER_COLORS = {
   primary: '#F97316',
@@ -32,31 +35,16 @@ export interface BrandLoaderProps {
   style?: ViewStyle;
 }
 
-const HouseKeyEmblem: React.FC<{ size?: number }> = ({ size = 28 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 20v-9.5z"
-      fill="#F97316"
-      fillOpacity={0.14}
-      stroke="#EA580C"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Circle cx="12" cy="12.5" r="2.2" stroke="#F97316" strokeWidth={2} />
-    <Path d="M12 14.7V18M12 16.8h1.8" stroke="#F97316" strokeWidth={2} strokeLinecap="round" />
-  </Svg>
-);
-
-const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 76 }) => {
+const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 96 }) => {
   const spinAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const pulseAnim = useRef(new Animated.Value(0.96)).current;
+  const haloAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const spinLoop = Animated.loop(
       Animated.timing(spinAnim, {
         toValue: 1,
-        duration: 1150,
+        duration: 1400,
         easing: Easing.linear,
         useNativeDriver: true,
       })
@@ -66,70 +54,118 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 76 }) => {
       Animated.sequence([
         Animated.timing(pulseAnim, {
           toValue: 1.06,
-          duration: 850,
+          duration: 900,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
         Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 850,
+          toValue: 0.96,
+          duration: 900,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
       ])
     );
 
+    const haloLoop = Animated.loop(
+      Animated.timing(haloAnim, {
+        toValue: 1,
+        duration: 1600,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      })
+    );
+
     spinLoop.start();
     pulseLoop.start();
+    haloLoop.start();
 
     return () => {
       spinLoop.stop();
       pulseLoop.stop();
+      haloLoop.stop();
     };
-  }, [spinAnim, pulseAnim]);
+  }, [spinAnim, pulseAnim, haloAnim]);
 
   const rotate = spinAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg'],
   });
 
+  const haloScale = haloAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.9, 1.48],
+  });
+
+  const haloOpacity = haloAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [0, 0.42, 0],
+  });
+
   const strokeWidth = 4;
   const r = (size - strokeWidth * 2) / 2;
   const circumference = 2 * Math.PI * r;
-  const arcLength = circumference * 0.38;
+  const arcLength = circumference * 0.42;
 
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size * 1.35, height: size * 1.35, alignItems: 'center', justifyContent: 'center' }}>
+      {/* Outer Expanding Ripple Halo */}
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: 2,
+          borderColor: BRAND_LOADER_COLORS.primary,
+          opacity: haloOpacity,
+          transform: [{ scale: haloScale }],
+        }}
+      />
+
+      {/* Breathing StayNests Logo Medallion */}
       <Animated.View
         style={[
           styles.badgeGlow,
           {
-            width: size - 16,
-            height: size - 16,
-            borderRadius: (size - 16) / 2,
+            width: size - 14,
+            height: size - 14,
+            borderRadius: (size - 14) / 2,
+            backgroundColor: '#FFFFFF',
             transform: [{ scale: pulseAnim }],
           },
         ]}
       >
-        <HouseKeyEmblem size={Math.round(size * 0.37)} />
+        <Image
+          source={STAYNESTS_LOGO}
+          style={{
+            width: Math.round(size * 0.62),
+            height: Math.round(size * 0.62),
+            borderRadius: Math.round(size * 0.18),
+          }}
+          resizeMode="contain"
+        />
       </Animated.View>
 
+      {/* Orbiting Gradient Ring */}
       <Animated.View
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            alignItems: 'center',
-            justifyContent: 'center',
-            transform: [{ rotate }],
-          },
-        ]}
+        style={{
+          position: 'absolute',
+          width: size,
+          height: size,
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: [{ rotate }],
+        }}
       >
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <Defs>
-            <LinearGradient id="neoXpoOrangeArc" x1="0%" y1="0%" x2="100%" y2="100%">
+            <LinearGradient id="stayNestsOrangeArc" x1="0%" y1="0%" x2="100%" y2="100%">
               <Stop offset="0%" stopColor={BRAND_LOADER_COLORS.primary} stopOpacity="1" />
-              <Stop offset="100%" stopColor={BRAND_LOADER_COLORS.deepAccent} stopOpacity="0.2" />
+              <Stop offset="65%" stopColor="#FB923C" stopOpacity="0.65" />
+              <Stop offset="100%" stopColor={BRAND_LOADER_COLORS.deepAccent} stopOpacity="0.08" />
             </LinearGradient>
           </Defs>
           <Circle
@@ -144,7 +180,7 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 76 }) => {
             cx={size / 2}
             cy={size / 2}
             r={r}
-            stroke="url(#neoXpoOrangeArc)"
+            stroke="url(#stayNestsOrangeArc)"
             strokeWidth={strokeWidth}
             strokeDasharray={`${arcLength} ${circumference}`}
             strokeLinecap="round"
@@ -250,11 +286,14 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         ]}
       >
         <Animated.View style={[styles.centerBlock, { opacity: fadeAnim }]}>
-          <OrbitingOrangeSpinner size={84} />
-          <Text style={[styles.brandWordmark, dark && { color: '#F8FAFC' }]}>Neo Xpo</Text>
+          <OrbitingOrangeSpinner size={102} />
+          <Text style={[styles.brandWordmark, dark && { color: '#F8FAFC' }]}>StayNests</Text>
           <Text style={[styles.statusMessage, dark && { color: '#94A3B8' }]}>
-            {message || 'Setting up your workspace...'}
+            {message || 'Preparing your StayNests experience...'}
           </Text>
+          <View style={{ marginTop: 14 }}>
+            <InlineDotWave color={BRAND_LOADER_COLORS.primary} />
+          </View>
         </Animated.View>
       </View>
     );

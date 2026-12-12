@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, AppState, Alert, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
@@ -104,6 +104,31 @@ const MainNavigator: React.FC = () => {
   const [appConfig, setAppConfig] = useState<OwnerAppConfig | null>(null);
   const [showTrialPaywall, setShowTrialPaywall] = useState(false);
   const [onboardingSessionActive, setOnboardingSessionActive] = useState<boolean | null>(null);
+  const [bootSplash, setBootSplash] = useState(true);
+  const [resumeSplash, setResumeSplash] = useState(false);
+  const lastBackgroundAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBootSplash(false), 1150);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        lastBackgroundAtRef.current = Date.now();
+      } else if (nextState === 'active' && lastBackgroundAtRef.current) {
+        const awayMs = Date.now() - lastBackgroundAtRef.current;
+        lastBackgroundAtRef.current = null;
+        // Show smooth StayNests animated buffer when app was closed/backgrounded (>2.5s) and reopened
+        if (awayMs > 2500) {
+          setResumeSplash(true);
+          setTimeout(() => setResumeSplash(false), 750);
+        }
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated && user) {
@@ -278,11 +303,14 @@ const MainNavigator: React.FC = () => {
     );
   }
 
-  // 0. Show loading splash while hydrating JWT & GET /users/me
-  if (hydrating) {
+  // 0. Show animated StayNests logo splash on initial boot, while hydrating, or when re-opening the app
+  if (hydrating || bootSplash || resumeSplash) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-        <BrandLoader variant="fullScreen" message="Setting up your workspace..." />
+        <BrandLoader
+          variant="fullScreen"
+          message={hydrating ? 'Loading StayNests...' : 'Welcome to StayNests'}
+        />
       </SafeAreaView>
     );
   }
