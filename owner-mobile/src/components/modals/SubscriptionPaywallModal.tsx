@@ -21,6 +21,7 @@ import {
   verifyAndSyncSubscription,
   SubscriptionState,
 } from '../../services/subscriptionService';
+import { GooglePayLogo, PhonePeLogo, PaytmLogo, CardPaymentLogo } from '../PaymentLogos';
 
 interface SubscriptionPaywallModalProps {
   visible: boolean;
@@ -170,73 +171,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             </View>
           </View>
 
-          {/* Top Separate Primary Action Card */}
-          <View style={{ marginBottom: 12 }}>
-            {pendingSubscriptionId ? (
-              <View style={[styles.reasonBox, { marginBottom: 0 }]}>
-                <Text style={styles.reasonText}>
-                  ⏳ Waiting for Razorpay payment confirmation ({pendingSubscriptionId}). Complete payment in Razorpay, then tap Verify below.
-                </Text>
-                {pendingShortUrl ? (
-                  <TouchableOpacity
-                    style={[styles.ctaBtn, { marginTop: 10, backgroundColor: '#0f172a' }]}
-                    onPress={() => {
-                      void Linking.openURL(pendingShortUrl);
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.ctaBtnText}>Open Razorpay Payment Page →</Text>
-                  </TouchableOpacity>
-                ) : null}
-                <TouchableOpacity
-                  style={[styles.ctaBtn, { marginTop: 10 }, verifying && { opacity: 0.65 }]}
-                  onPress={() => handleVerifyNow(pendingSubscriptionId, false)}
-                  disabled={verifying}
-                  activeOpacity={0.85}
-                >
-                  {verifying ? (
-                    <ActivityIndicator color="#ffffff" />
-                  ) : (
-                    <Text style={styles.ctaBtnText}>Verify Payment & Activate</Text>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{ marginTop: 8, paddingVertical: 6, alignItems: 'center' }}
-                  onPress={() => {
-                    setPendingSubscriptionId(null);
-                    setPendingShortUrl(null);
-                    Alert.alert(
-                      'Plan Not Activated',
-                      'Payment was cancelled or not completed. Your plan has not been activated.'
-                    );
-                  }}
-                >
-                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#dc2626' }}>
-                    Cancel / Payment Not Done
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={[styles.ctaBtn, submitting && { opacity: 0.65 }]}
-                onPress={handleStartTrial}
-                disabled={submitting}
-                activeOpacity={0.85}
-              >
-                {submitting ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <Text style={styles.ctaBtnText}>
-                    {isExpired
-                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo) →`
-                      : `Start 1-Month Free Trial (₹${selectedPriceRupees}/mo after) →`}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 32 }}>
+          <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
             <View style={styles.reasonBox}>
               <Text style={styles.reasonText}>{reasonBannerText}</Text>
             </View>
@@ -360,26 +295,61 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               ))}
             </View>
 
-            {/* UPI AutoPay App Selector */}
+            {/* UPI AutoPay App Selector with Premium Brand Logos */}
             <Text style={styles.methodLabel}>SELECT UPI AUTOPAY APP</Text>
-            <View style={styles.methodRow}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
               {(
                 [
-                  { id: 'PHONEPE', label: 'PhonePe' },
-                  { id: 'GPAY', label: 'Google Pay' },
-                  { id: 'PAYTM', label: 'Paytm' },
-                  { id: 'UPI', label: 'Any UPI' },
+                  { id: 'PHONEPE', label: 'PhonePe', logo: <PhonePeLogo size={26} /> },
+                  { id: 'GPAY', label: 'Google Pay', logo: <GooglePayLogo size={26} /> },
+                  { id: 'PAYTM', label: 'Paytm', logo: <PaytmLogo size={26} /> },
+                  { id: 'UPI', label: 'Any UPI / Card', logo: <CardPaymentLogo size={26} /> },
                 ] as const
               ).map((app) => {
                 const active = selectedApp === app.id;
                 return (
                   <TouchableOpacity
                     key={app.id}
-                    style={[styles.methodChip, active && styles.methodChipActive]}
+                    style={[
+                      {
+                        width: '48%',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        paddingVertical: 11,
+                        paddingHorizontal: 12,
+                        borderRadius: 14,
+                        borderWidth: active ? 2 : 1,
+                        borderColor: active ? '#ea580c' : '#e2e8f0',
+                        backgroundColor: active ? '#fff7ed' : '#ffffff',
+                      },
+                    ]}
                     onPress={() => setSelectedApp(app.id)}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                   >
-                    <Text style={[styles.methodChipText, active && styles.methodChipTextActive]}>
+                    <View
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        backgroundColor: '#f8fafc',
+                        borderWidth: 1,
+                        borderColor: '#e2e8f0',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {app.logo}
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: active ? '800' : '700',
+                        color: active ? '#ea580c' : '#0f172a',
+                        flex: 1,
+                      }}
+                      numberOfLines={1}
+                    >
                       {app.label}
                     </Text>
                   </TouchableOpacity>
@@ -391,6 +361,72 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
               🔒 UPI AutoPay Mandate • ₹5 verification hold (if charged) is 100% refunded by Razorpay • Auto-debits ₹{selectedPriceRupees}/mo from {nextMonthDate}.
             </Text>
           </ScrollView>
+
+          {/* Bottom Pinned Primary Action Bar */}
+          <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e2e8f0', backgroundColor: '#f8fafc' }}>
+            {pendingSubscriptionId ? (
+              <View style={[styles.reasonBox, { marginBottom: 0 }]}>
+                <Text style={styles.reasonText}>
+                  ⏳ Waiting for Razorpay payment confirmation ({pendingSubscriptionId}). Complete payment in Razorpay, then tap Verify below.
+                </Text>
+                {pendingShortUrl ? (
+                  <TouchableOpacity
+                    style={[styles.ctaBtn, { marginTop: 10, backgroundColor: '#0f172a' }]}
+                    onPress={() => {
+                      void Linking.openURL(pendingShortUrl);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.ctaBtnText}>Open Razorpay Payment Page →</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { marginTop: 10 }, verifying && { opacity: 0.65 }]}
+                  onPress={() => handleVerifyNow(pendingSubscriptionId, false)}
+                  disabled={verifying}
+                  activeOpacity={0.85}
+                >
+                  {verifying ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.ctaBtnText}>Verify Payment & Activate</Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ marginTop: 8, paddingVertical: 6, alignItems: 'center' }}
+                  onPress={() => {
+                    setPendingSubscriptionId(null);
+                    setPendingShortUrl(null);
+                    Alert.alert(
+                      'Plan Not Activated',
+                      'Payment was cancelled or not completed. Your plan has not been activated.'
+                    );
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#dc2626' }}>
+                    Cancel / Payment Not Done
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={[styles.ctaBtn, submitting && { opacity: 0.65 }]}
+                onPress={handleStartTrial}
+                disabled={submitting}
+                activeOpacity={0.85}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.ctaBtnText}>
+                    {isExpired
+                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo) →`
+                      : `Start 1-Month Free Trial (₹${selectedPriceRupees}/mo after) →`}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </SafeAreaView>
     </Modal>
