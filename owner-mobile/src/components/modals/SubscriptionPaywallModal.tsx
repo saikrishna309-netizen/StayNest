@@ -11,6 +11,7 @@ import {
   AppState,
   Linking,
   SafeAreaView,
+  Platform,
 } from 'react-native';
 import {
   AutoPayApp,
@@ -44,6 +45,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [processingPayment, setProcessingPayment] = useState(false);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
   const [pendingShortUrl, setPendingShortUrl] = useState<string | null>(null);
 
@@ -72,12 +74,22 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
     new Date(Date.now() + 30 * 86_400_000).toISOString().split('T')[0]
   );
 
-  const handleVerifyNow = async (subIdOverride?: string | null, silent = false) => {
+  const handleVerifyNow = async (
+    subIdOverride?: string | null,
+    silent = false,
+    paymentId?: string,
+    signature?: string
+  ) => {
     const targetId = subIdOverride ?? pendingSubscriptionId;
     if (!targetId) return;
     setVerifying(true);
+    setProcessingPayment(true);
     try {
-      const { verified, cancelled, paymentReceived, state } = await verifyAndSyncSubscription(targetId);
+      const { verified, cancelled, paymentReceived, state } = await verifyAndSyncSubscription(
+        targetId,
+        paymentId,
+        signature
+      );
       if (verified) {
         setPendingSubscriptionId(null);
         setPendingShortUrl(null);
@@ -99,12 +111,13 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
         );
       } else if (!silent) {
         Alert.alert(
-          'Payment Not Completed Yet',
-          'We have not received payment confirmation from Razorpay yet. Complete the payment in Razorpay, then tap "Verify Payment & Activate".'
+          'Payment Not Confirmed Yet',
+          'We have not received payment confirmation from Razorpay yet. Please complete the payment in Razorpay or tap "Cancel / Payment Not Done".'
         );
       }
     } finally {
       setVerifying(false);
+      setProcessingPayment(false);
     }
   };
 
@@ -117,6 +130,50 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
     });
     return () => sub.remove();
   }, [visible, pendingSubscriptionId]);
+
+  const openWebRazorpayCheckout = async (keyId: string, subId: string): Promise<boolean> => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || typeof document === 'undefined') {
+      return false;
+    }
+    const ensureScript = () =>
+      new Promise<boolean>((resolve) => {
+        if ((window as any).Razorpay) {
+          resolve(true);
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+      });
+
+    const loaded = await ensureScript();
+    if (!loaded || !(window as any).Razorpay) return false;
+
+    const rzp = new (window as any).Razorpay({
+      key: keyId,
+      subscription_id: subId,
+      name: 'StayNests',
+      description: `${selectedPlan?.name || 'StayNests Plan'} (${billingCycle})`,
+      theme: { color: '#ea580c' },
+      handler: (response: { razorpay_payment_id?: string; razorpay_signature?: string }) => {
+        void handleVerifyNow(subId, false, response?.razorpay_payment_id, response?.razorpay_signature);
+      },
+      modal: {
+        ondismiss: () => {
+          setPendingSubscriptionId(null);
+          setPendingShortUrl(null);
+          Alert.alert(
+            'Plan Not Activated',
+            'Razorpay checkout was closed without completing payment. Your plan was not activated.'
+          );
+        },
+      },
+    });
+    rzp.open();
+    return true;
+  };
 
   const isExpired = trialExpired || reason === 'TRIAL_EXPIRED';
 
@@ -132,13 +189,27 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const handleStartTrial = async () => {
     setSubmitting(true);
     try {
-      const { state, launchedUpiApp, shortUrl } = await startProTrialWithAutoPay(
+      const isWeb = Platform.OS === 'web';
+      const { state, launchedUpiApp, shortUrl, razorpayKeyId } = await startProTrialWithAutoPay(
         selectedApp,
         selectedPlan?.id,
-        billingCycle
+        billingCycle,
+        isWeb
       );
-      setPendingSubscriptionId(state.subscriptionId || null);
+      const subId = state.subscriptionId || null;
+      setPendingSubscriptionId(subId);
       setPendingShortUrl(shortUrl || null);
+
+      if (isWeb && razorpayKeyId && subId) {
+        const openedInApp = await openWebRazorpayCheckout(razorpayKeyId, subId);
+        if (openedInApp) return;
+      }
+
+      if (isWeb && shortUrl) {
+        await Linking.openURL(shortUrl).catch(() => {});
+        return;
+      }
+
       if (!launchedUpiApp && !shortUrl) {
         Alert.alert(
           'Complete Razorpay Payment',
@@ -428,6 +499,42 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             )}
           </View>
         </View>
+        {processingPayment && (
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(15, 23, 42, 0.72)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: 24,
+              zIndex: 999,
+            }}
+          >
+            <View
+              style={{
+                width: '100%',
+                maxWidth: 320,
+                backgroundColor: '#ffffff',
+                borderRadius: 22,
+                padding: 24,
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
+              <ActivityIndicator size="large" color="#ea580c" />
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a', textAlign: 'center' }}>
+                Payment Processing...
+              </Text>
+              <Text style={{ fontSize: 12.5, color: '#64748b', textAlign: 'center', lineHeight: 18 }}>
+                Confirming payment status with Razorpay. Please do not press back or close this screen.
+              </Text>
+            </View>
+          </View>
+        )}
       </SafeAreaView>
     </Modal>
   );

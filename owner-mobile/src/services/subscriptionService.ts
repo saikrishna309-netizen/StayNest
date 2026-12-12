@@ -373,18 +373,21 @@ export const canSendWhatsAppReminder = async (
 export const startProTrialWithAutoPay = async (
   preferredApp: AutoPayApp,
   planId?: string,
-  billingCycle: 'MONTHLY' | 'YEARLY' = 'MONTHLY'
+  billingCycle: 'MONTHLY' | 'YEARLY' = 'MONTHLY',
+  skipAutoOpen = false
 ): Promise<{
   state: SubscriptionState;
   launchedUpiApp: boolean;
   shortUrl?: string;
   gatewayMode?: string;
+  razorpayKeyId?: string | null;
 }> => {
   let subscriptionId = `sub_${Date.now()}`;
   let nextBillingDate = getFutureDateIso(30);
   let shortUrl: string | undefined;
   let mandateAuthUrl = '';
   let gatewayMode = 'SANDBOX_FALLBACK';
+  let razorpayKeyId: string | null = null;
 
   const res = await apiClient<{
     subscriptionId?: string;
@@ -392,6 +395,7 @@ export const startProTrialWithAutoPay = async (
     shortUrl?: string;
     mandateAuthUrl?: string;
     gatewayMode?: string;
+    razorpayKeyId?: string | null;
   }>('/subscriptions/create-mandate', {
     method: 'POST',
     body: JSON.stringify({
@@ -406,18 +410,20 @@ export const startProTrialWithAutoPay = async (
   if (res?.shortUrl) shortUrl = res.shortUrl;
   if (res?.mandateAuthUrl) mandateAuthUrl = res.mandateAuthUrl;
   if (res?.gatewayMode) gatewayMode = res.gatewayMode;
+  if (res?.razorpayKeyId) razorpayKeyId = res.razorpayKeyId;
 
   let launchedUpiApp = false;
   const targetUrl = shortUrl || mandateAuthUrl;
 
-  if (shortUrl) {
-    try {
-      await Linking.openURL(shortUrl);
-      launchedUpiApp = true;
-    } catch {
-      launchedUpiApp = false;
-    }
-  } else if (Platform.OS !== 'web' && targetUrl) {
+  if (!skipAutoOpen) {
+    if (shortUrl) {
+      try {
+        await Linking.openURL(shortUrl);
+        launchedUpiApp = true;
+      } catch {
+        launchedUpiApp = false;
+      }
+    } else if (Platform.OS !== 'web' && targetUrl) {
     let appSpecificUrl = targetUrl;
     if (preferredApp === 'PHONEPE') {
       appSpecificUrl = targetUrl.replace(/^upi:\/\//, 'phonepe://');
@@ -442,6 +448,7 @@ export const startProTrialWithAutoPay = async (
     } catch {
       launchedUpiApp = false;
     }
+    }
   }
 
   // Keep plan as FREE and autopayStatus as PENDING until Razorpay confirms the mandate
@@ -454,7 +461,7 @@ export const startProTrialWithAutoPay = async (
     updatedAt: new Date().toISOString(),
   };
   await saveSubscriptionState(pendingState);
-  return { state: pendingState, launchedUpiApp, shortUrl, gatewayMode };
+  return { state: pendingState, launchedUpiApp, shortUrl, gatewayMode, razorpayKeyId };
 };
 
 /**
@@ -548,12 +555,15 @@ export const verifyAndSyncSubscription = async (
     const serverSub = await apiClient<{
       status?: string;
       planTier?: PlanTier;
-      autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED';
+      autopayStatus?: 'NONE' | 'PENDING' | 'ACTIVE' | 'CANCELLED' | 'FAILED';
       endDate?: string;
       gatewaySubscriptionId?: string;
+      paymentActivated?: boolean;
     }>('/owner/subscription');
 
     const isServerActive =
+      serverSub?.paymentActivated === true &&
+      (!targetSubId || serverSub?.gatewaySubscriptionId === targetSubId) &&
       (serverSub?.status === 'ACTIVE' || serverSub?.status === 'CANCEL_AT_PERIOD_END') &&
       (serverSub?.planTier === 'PRO_TRIAL' || serverSub?.planTier === 'PRO_ACTIVE');
 
