@@ -120,7 +120,7 @@ export const reverseGeocodeCoords = async (
   }
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 3000);
+  const timer = setTimeout(() => ctrl.abort(), 2000);
 
   const nomHeaders: Record<string, string> = { 'Accept-Language': 'en' };
   if (Platform.OS !== 'web') {
@@ -397,10 +397,24 @@ export const fetchCurrentPropertyLocation = async (
       const hasFine = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
       const hasCoarse = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION);
       if (!hasFine && !hasCoarse) {
-        await PermissionsAndroid.requestMultiple([
+        const grants = await PermissionsAndroid.requestMultiple([
           PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
           PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
-        ]).catch(() => {});
+        ]).catch(() => ({} as Record<string, string>));
+        const granted =
+          grants[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED ||
+          grants[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+        if (!granted && !silent) {
+          Alert.alert(
+            'Allow Location Access',
+            'Please allow GPS / Location permission to fetch your exact PG address.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+            ]
+          );
+          return null;
+        }
       }
     } catch {
       // Proceed gracefully
@@ -411,22 +425,33 @@ export const fetchCurrentPropertyLocation = async (
   try {
     coords = await getPositionWithOptions({
       enableHighAccuracy: true,
-      timeout: 10000,
+      timeout: 5000,
       maximumAge: 30000,
     });
   } catch {
     try {
       coords = await getPositionWithOptions({
         enableHighAccuracy: false,
-        timeout: 6000,
+        timeout: 3000,
         maximumAge: 60000,
       });
     } catch {
       if (!silent) {
-        Alert.alert(
-          'Enable Location / GPS',
-          'Could not read your device GPS. Please allow Location permission in your phone or browser settings, or search your street/area above.'
-        );
+        if (Platform.OS !== 'web') {
+          Alert.alert(
+            'Allow Location / GPS',
+            'GPS is turned off or blocked. Please tap Allow / enable Location in settings, or search your street above.',
+            [
+              { text: 'OK', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+            ]
+          );
+        } else {
+          Alert.alert(
+            'Allow Location Access',
+            'Please click "Allow" on your browser location prompt (or enable Location in site settings), then tap Fetch Current Location again.'
+          );
+        }
         return null;
       }
       // Background auto-snap fallback only when silent=true

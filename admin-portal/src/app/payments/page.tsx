@@ -23,12 +23,51 @@ interface FinanceResp {
   }[];
 }
 
+interface AutopayTrackingResp {
+  month: string;
+  summary: {
+    totalOwners?: number;
+    paidCount?: number;
+    autopayActiveCount?: number;
+    notPaidOrFailedCount?: number;
+    cancelledCount?: number;
+    trialCount?: number;
+  };
+  owners: {
+    ownerId: string;
+    ownerName: string;
+    phone?: string;
+    email?: string;
+    planName?: string;
+    planCode?: string;
+    planTier?: string;
+    subscriptionStatus?: string;
+    autopayStatus?: string;
+    autopayActivated?: boolean;
+    gatewaySubscriptionId?: string;
+    trialEndDate?: string;
+    nextBillingDate?: string;
+    paidForMonth?: boolean;
+    monthPaymentStatus?: string;
+    paymentMethod?: string;
+    razorpayPaymentId?: string;
+    razorpayOrderId?: string;
+    failureReason?: string;
+  }[];
+}
+
 export default function PaymentsPage() {
   const [data, setData] = useState<FinanceResp | null>(null);
+  const [tracking, setTracking] = useState<AutopayTrackingResp | null>(null);
+  const [trackingMonth, setTrackingMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [trackingFilter, setTrackingFilter] = useState<'ALL' | 'PRO_TRIAL' | 'AUTOPAY_ACTIVE' | 'PAID' | 'FAILED' | 'CANCELLED'>('ALL');
   const [msg, setMsg] = useState('');
 
-  const load = () => adminApi<FinanceResp>('/payments/overview').then(setData).catch(() => {});
-  useEffect(() => { load(); }, []);
+  const load = () => {
+    adminApi<FinanceResp>('/payments/overview').then(setData).catch(() => {});
+    adminApi<AutopayTrackingResp>(`/subscriptions/autopay-tracking?month=${trackingMonth}`).then(setTracking).catch(() => {});
+  };
+  useEffect(() => { load(); }, [trackingMonth]);
 
   const handleRefund = async (id: string) => {
     await adminApi(`/payments/${id}/refund`, {
@@ -108,6 +147,100 @@ export default function PaymentsPage() {
                 </td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Owner Pro Trial, AutoPay & Monthly Payment Tracking */}
+      <div className="mt-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Owner Pro Trial, AutoPay & Plan Tracking</h2>
+            <p className="text-xs text-slate-500">Track who is in Pro Trial, who has AutoPay activated, and who paid or failed for the month.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="month"
+              value={trackingMonth}
+              onChange={(e) => setTrackingMonth(e.target.value)}
+              className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700"
+            />
+          </div>
+        </div>
+
+        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-800">Total: {tracking?.summary?.totalOwners ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">Pro Trial: {tracking?.summary?.trialCount ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">AutoPay Active: {tracking?.summary?.autopayActiveCount ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-green-100 text-green-800">Paid ({trackingMonth}): {tracking?.summary?.paidCount ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">Failed/Not Paid: {tracking?.summary?.notPaidOrFailedCount ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Cancelled: {tracking?.summary?.cancelledCount ?? 0}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['ALL', 'PRO_TRIAL', 'AUTOPAY_ACTIVE', 'PAID', 'FAILED', 'CANCELLED'] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setTrackingFilter(f)}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold ${
+                  trackingFilter === f ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                }`}
+              >
+                {f.replace('_', ' ')}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+            <tr>
+              <th className="py-3 px-4">Owner</th>
+              <th className="py-3 px-4">Plan & Tier</th>
+              <th className="py-3 px-4">AutoPay</th>
+              <th className="py-3 px-4">Month Status</th>
+              <th className="py-3 px-4">Method & Order/Txn ID</th>
+              <th className="py-3 px-4">Trial End / Next Debit</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {(tracking?.owners || [])
+              .filter((o) => {
+                if (trackingFilter === 'ALL') return true;
+                if (trackingFilter === 'PRO_TRIAL') return o.monthPaymentStatus === 'TRIAL_MANDATE_READY' || o.monthPaymentStatus === 'IN_FREE_TRIAL_NO_AUTOPAY' || o.planTier === 'PRO_TRIAL';
+                if (trackingFilter === 'AUTOPAY_ACTIVE') return o.autopayActivated === true || o.autopayStatus === 'ACTIVE';
+                if (trackingFilter === 'PAID') return o.paidForMonth === true;
+                if (trackingFilter === 'FAILED') return o.monthPaymentStatus === 'FAILED' || o.monthPaymentStatus === 'NOT_PAID_YET';
+                if (trackingFilter === 'CANCELLED') return o.monthPaymentStatus === 'CANCELLED';
+                return true;
+              })
+              .map((o) => (
+                <tr key={o.ownerId}>
+                  <td className="py-3 px-4">
+                    <p className="font-semibold text-slate-900">{o.ownerName || 'Owner'}</p>
+                    <p className="text-xs text-slate-500">{o.phone || o.email || '—'}</p>
+                  </td>
+                  <td className="py-3 px-4">
+                    <p className="font-semibold text-slate-800">{o.planName || 'Free Trial'}</p>
+                    <p className="text-xs text-slate-500">{o.planCode || 'PRO_149'} • {o.planTier || 'PRO_TRIAL'}</p>
+                  </td>
+                  <td className="py-3 px-4">
+                    <StatusBadge status={o.autopayStatus || 'NONE'} />
+                  </td>
+                  <td className="py-3 px-4">
+                    <StatusBadge status={o.monthPaymentStatus || 'IN_FREE_TRIAL_NO_AUTOPAY'} />
+                    {o.failureReason && <p className="text-[11px] text-rose-600 mt-0.5">{o.failureReason}</p>}
+                  </td>
+                  <td className="py-3 px-4 font-mono text-xs">
+                    <p className="text-slate-700">{o.paymentMethod || '—'}</p>
+                    <p className="text-slate-400">{o.razorpayOrderId || o.razorpayPaymentId || o.gatewaySubscriptionId || '—'}</p>
+                  </td>
+                  <td className="py-3 px-4 text-xs text-slate-600">
+                    <p>Trial End: {o.trialEndDate || '—'}</p>
+                    <p>Next Debit: {o.nextBillingDate || '—'}</p>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

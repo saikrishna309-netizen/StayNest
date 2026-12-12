@@ -855,11 +855,27 @@ public class SubscriptionService {
         int failedOrNotPaidCount = 0;
         int cancelledCount = 0;
         int trialCount = 0;
+        int autopayActiveCount = 0;
 
         for (Map<String, Object> row : rows) {
             String txnStatus = row.get("monthTxnStatus") != null ? String.valueOf(row.get("monthTxnStatus")) : "";
             String subStatus = row.get("subscriptionStatus") != null ? String.valueOf(row.get("subscriptionStatus")) : "";
             String autopay = row.get("autopayStatus") != null ? String.valueOf(row.get("autopayStatus")) : "NONE";
+
+            if ("ACTIVE".equalsIgnoreCase(autopay)) {
+                autopayActiveCount++;
+            }
+
+            // Compute 30-day account-creation trial end date
+            Object createdObj = row.get("accountCreatedAt");
+            LocalDate trialEndDate = LocalDate.now().plusDays(30);
+            if (createdObj instanceof java.sql.Timestamp ts) {
+                trialEndDate = ts.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().plusDays(30);
+            } else if (createdObj instanceof Instant inst) {
+                trialEndDate = inst.atZone(ZoneId.systemDefault()).toLocalDate().plusDays(30);
+            }
+            row.put("trialEndDate", trialEndDate.toString());
+            row.put("autopayActivated", "ACTIVE".equalsIgnoreCase(autopay));
 
             boolean paidForMonth = "SUCCESS".equalsIgnoreCase(txnStatus);
             String computedStatus;
@@ -889,6 +905,7 @@ public class SubscriptionService {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalOwners", rows.size());
         summary.put("paidCount", paidCount);
+        summary.put("autopayActiveCount", autopayActiveCount);
         summary.put("notPaidOrFailedCount", failedOrNotPaidCount);
         summary.put("cancelledCount", cancelledCount);
         summary.put("trialCount", trialCount);

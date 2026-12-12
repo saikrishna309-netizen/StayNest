@@ -35,6 +35,12 @@ public class SuperAdminSubscriptionController {
         this.subscriptionService = subscriptionService;
     }
 
+    @GetMapping("/subscriptions/autopay-tracking")
+    public ResponseEntity<Map<String, Object>> getAutopayTracking(
+            @RequestParam(required = false) String month) {
+        return ResponseEntity.ok(subscriptionService.getAdminAutopayTracking(month));
+    }
+
     // ── PLANS ──
     @GetMapping("/plans")
     public ResponseEntity<List<Map<String, Object>>> listPlans() {
