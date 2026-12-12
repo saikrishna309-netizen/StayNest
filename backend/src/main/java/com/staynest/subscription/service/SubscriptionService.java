@@ -2,6 +2,7 @@ package com.staynest.subscription.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.staynest.common.exception.BadRequestException;
 import com.staynest.common.exception.ResourceNotFoundException;
 import com.staynest.subscription.dto.CreateOwnerSubscriptionRequest;
 import com.staynest.subscription.dto.OwnerSubscriptionResponse;
@@ -269,7 +270,7 @@ public class SubscriptionService {
     ) throws Exception {
         Map<String, Object> reqBody = new LinkedHashMap<>();
         reqBody.put("plan_id", planId);
-        reqBody.put("total_count", isYearly ? 10 : 60);
+        reqBody.put("total_count", isYearly ? 5 : 12);
         reqBody.put("quantity", 1);
         reqBody.put("customer_notify", 1);
         if (hasRemainingTrial) {
@@ -395,6 +396,11 @@ public class SubscriptionService {
                     effectiveRzpPlanId = createRazorpayPlan(proPlan, isYearly);
                     response = postRazorpaySubscription(effectiveRzpPlanId, isYearly, ownerId, preferredApp, hasRemainingTrial, today, trialEnd);
                 }
+                if ((response.statusCode() == 400) && hasRemainingTrial) {
+                    // Some Razorpay Live UPI AutoPay accounts reject deferred start_at; retry with immediate start
+                    log.warn("Razorpay subscription rejected deferred start_at ({}): {}. Retrying without start_at.", response.statusCode(), response.body());
+                    response = postRazorpaySubscription(effectiveRzpPlanId, isYearly, ownerId, preferredApp, false, today, trialEnd);
+                }
 
                 if (response.statusCode() >= 200 && response.statusCode() < 300) {
                     Map<String, Object> rzpResp = objectMapper.readValue(response.body(), new TypeReference<>() {});
@@ -408,12 +414,20 @@ public class SubscriptionService {
                 } else {
                     log.error("Razorpay create subscription failed ({}): {}", response.statusCode(), response.body());
                     String detail = extractRazorpayError(response.body());
-                    throw new IllegalStateException("Razorpay subscription creation failed (HTTP " + response.statusCode() + "): " + detail);
+                    throw new BadRequestException("RAZORPAY_ERROR", "Razorpay subscription failed (HTTP " + response.statusCode() + "): " + detail);
                 }
+            } catch (BadRequestException ex) {
+                throw ex;
             } catch (Exception ex) {
                 log.error("Failed to create Razorpay subscription for owner {}", ownerId, ex);
-                throw new IllegalStateException("Unable to initiate Razorpay AutoPay mandate: " + ex.getMessage(), ex);
+                throw new BadRequestException("RAZORPAY_ERROR", "Unable to initiate Razorpay AutoPay: " + ex.getMessage());
             }
+        }
+
+        if (jdbcTemplate != null) {
+            try {
+                jdbcTemplate.update("UPDATE owner_subscriptions SET status = 'CANCELLED', autopay_status = 'CANCELLED' WHERE owner_id = ? AND status = 'PENDING'", ownerId);
+            } catch (Exception ignored) {}
         }
 
         // Always start in PENDING / FREE until verified by Razorpay callback or webhook
