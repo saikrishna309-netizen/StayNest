@@ -35,7 +35,7 @@ export interface BrandLoaderProps {
   style?: ViewStyle;
 }
 
-const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 148 }) => {
+const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 216 }) => {
   const spinAnim = useRef(new Animated.Value(0)).current;
   const spinReverseAnim = useRef(new Animated.Value(0)).current;
   const tilt3dAnim = useRef(new Animated.Value(0)).current;
@@ -131,22 +131,22 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 148 }) => {
 
   const rotateY3D = tilt3dAnim.interpolate({
     inputRange: [0, 0.5, 1, 1.5, 2],
-    outputRange: ['0deg', '22deg', '0deg', '-22deg', '0deg'],
+    outputRange: ['0deg', '26deg', '0deg', '-26deg', '0deg'],
   });
 
   const rotateX3D = tilt3dAnim.interpolate({
     inputRange: [0, 0.5, 1, 1.5, 2],
-    outputRange: ['6deg', '-8deg', '6deg', '-8deg', '6deg'],
+    outputRange: ['8deg', '-10deg', '8deg', '-10deg', '8deg'],
   });
 
   const floatY = tilt3dAnim.interpolate({
     inputRange: [0, 1, 2],
-    outputRange: [0, -8, 0],
+    outputRange: [0, -10, 0],
   });
 
   const haloScale = haloAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.92, 1.52],
+    outputRange: [0.92, 1.58],
   });
 
   const haloOpacity = haloAnim.interpolate({
@@ -184,13 +184,13 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 148 }) => {
         style={[
           styles.badgeGlow,
           {
-            width: size - 22,
-            height: size - 22,
-            borderRadius: (size - 22) / 2,
+            width: size - 30,
+            height: size - 30,
+            borderRadius: (size - 30) / 2,
             backgroundColor: '#FFFFFF',
-            shadowOpacity: 0.28,
-            shadowRadius: 22,
-            elevation: 12,
+            shadowOpacity: 0.32,
+            shadowRadius: 28,
+            elevation: 14,
             transform: [
               { perspective: 900 },
               { translateY: floatY },
@@ -204,9 +204,9 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 148 }) => {
         <Image
           source={STAYNESTS_LOGO}
           style={{
-            width: Math.round(size * 0.62),
-            height: Math.round(size * 0.62),
-            borderRadius: Math.round(size * 0.16),
+            width: Math.round(size * 0.66),
+            height: Math.round(size * 0.66),
+            borderRadius: Math.round(size * 0.18),
           }}
           resizeMode="contain"
         />
@@ -376,12 +376,12 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         ]}
       >
         <Animated.View style={[styles.centerBlock, { opacity: fadeAnim }]}>
-          <OrbitingOrangeSpinner size={156} />
-          <Text style={[styles.brandWordmark, { fontSize: 26, marginTop: 12 }, dark && { color: '#F8FAFC' }]}>StayNests</Text>
-          <Text style={[styles.statusMessage, dark && { color: '#94A3B8' }]}>
+          <OrbitingOrangeSpinner size={216} />
+          <Text style={[styles.brandWordmark, { fontSize: 30, marginTop: 14 }, dark && { color: '#F8FAFC' }]}>StayNests</Text>
+          <Text style={[styles.statusMessage, { fontSize: 14.5 }, dark && { color: '#94A3B8' }]}>
             {message || 'Preparing your StayNests experience...'}
           </Text>
-          <View style={{ marginTop: 16 }}>
+          <View style={{ marginTop: 18 }}>
             <InlineDotWave color={BRAND_LOADER_COLORS.primary} />
           </View>
         </Animated.View>

@@ -197,13 +197,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <i className="fa-solid fa-xmark text-sm"></i>
         </button>
 
-        {/* Modal Header with Mobile App StayNests Logo */}
+        {/* Modal Header with 3D Animated StayNests Logo */}
         <div className="text-center mb-5">
-          <img
-            src="/logo.png"
-            alt="StayNests"
-            className="h-10 w-auto mx-auto mb-2 object-contain"
-          />
+          <style>{`
+            @keyframes modalLogoFloat3D {
+              0% { transform: perspective(700px) rotateY(-14deg) rotateX(6deg) translateY(0px); }
+              50% { transform: perspective(700px) rotateY(14deg) rotateX(-6deg) translateY(-5px); }
+              100% { transform: perspective(700px) rotateY(-14deg) rotateX(6deg) translateY(0px); }
+            }
+          `}</style>
+          <div
+            className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-white shadow-lg border border-orange-100 flex items-center justify-center transition-transform duration-200"
+            style={{
+              animation: 'modalLogoFloat3D 2.8s ease-in-out infinite',
+              transform: phone || otp ? 'scale(1.06)' : undefined,
+            }}
+          >
+            <img
+              src="/logo.png"
+              alt="StayNests"
+              className="h-12 w-12 object-contain rounded-xl"
+            />
+          </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold mb-2 shadow-2xs">
             <i className="fa-brands fa-whatsapp text-emerald-600 text-xs"></i>
             <span>Instant Login Verification</span>

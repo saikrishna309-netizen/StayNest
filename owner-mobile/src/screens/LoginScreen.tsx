@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import {
   SafeAreaView,
   Modal,
   StatusBar,
+  Animated,
+  Easing,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { AmbientOrangeBackground } from '../components/AmbientOrangeBackground';
@@ -47,6 +49,72 @@ export const LoginScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [phoneFocused, setPhoneFocused] = useState(false);
+  const logoFloatAnim = useRef(new Animated.Value(0)).current;
+  const typingPulseAnim = useRef(new Animated.Value(1)).current;
+  const cardFlipAnim = useRef(new Animated.Value(0)).current;
+  const otpInputRef = useRef<any>(null);
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(logoFloatAnim, {
+          toValue: 1,
+          duration: 1800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(logoFloatAnim, {
+          toValue: 2,
+          duration: 1800,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [logoFloatAnim]);
+
+  const triggerTyping3DPulse = () => {
+    typingPulseAnim.setValue(1.1);
+    Animated.spring(typingPulseAnim, {
+      toValue: 1,
+      friction: 5,
+      tension: 120,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  useEffect(() => {
+    cardFlipAnim.setValue(0);
+    Animated.timing(cardFlipAnim, {
+      toValue: 1,
+      duration: 420,
+      easing: Easing.out(Easing.back(1.2)),
+      useNativeDriver: true,
+    }).start();
+  }, [step, authMode]);
+
+  const logoRotateY = logoFloatAnim.interpolate({
+    inputRange: [0, 0.5, 1, 1.5, 2],
+    outputRange: ['0deg', '16deg', '0deg', '-16deg', '0deg'],
+  });
+  const logoRotateX = logoFloatAnim.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: ['5deg', '-6deg', '5deg'],
+  });
+  const logoFloatY = logoFloatAnim.interpolate({
+    inputRange: [0, 1, 2],
+    outputRange: [0, -6, 0],
+  });
+  const stepFlipY = cardFlipAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['14deg', '0deg'],
+  });
+  const stepScale = cardFlipAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.95, 1],
+  });
 
   // Countdown timer for Resend OTP
   useEffect(() => {
@@ -189,14 +257,40 @@ export const LoginScreen: React.FC = () => {
             showsVerticalScrollIndicator={false}
           >
             <GlassCard borderRadius={28} padding={24} style={styles.card}>
-              {/* Header */}
+              {/* 3D Animated StayNests Brand Medallion Header */}
               <View style={styles.header}>
-                <Image
-                  source={require('../../assets/logo.png')}
-                  style={styles.logoImage}
-                  resizeMode="contain"
-                />
-                <Text style={styles.loginTitle}>Owner Login</Text>
+                <Animated.View
+                  style={{
+                    width: 86,
+                    height: 86,
+                    borderRadius: 26,
+                    backgroundColor: '#FFFFFF',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 12,
+                    borderWidth: 1.5,
+                    borderColor: phoneFocused || step === 'OTP' ? '#FB923C' : '#FED7AA',
+                    shadowColor: '#EA580C',
+                    shadowOffset: { width: 0, height: 10 },
+                    shadowOpacity: phoneFocused || step === 'OTP' ? 0.28 : 0.16,
+                    shadowRadius: 18,
+                    elevation: 10,
+                    transform: [
+                      { perspective: 900 },
+                      { translateY: logoFloatY },
+                      { rotateY: logoRotateY },
+                      { rotateX: logoRotateX },
+                      { scale: typingPulseAnim },
+                    ],
+                  }}
+                >
+                  <Image
+                    source={require('../../assets/logo.png')}
+                    style={{ width: 64, height: 64, borderRadius: 16 }}
+                    resizeMode="contain"
+                  />
+                </Animated.View>
+                <Text style={styles.loginTitle}>StayNests</Text>
                 <Text style={styles.subtitle}>
                   {authMode === 'PHONE_OTP'
                     ? step === 'PHONE'
@@ -213,9 +307,18 @@ export const LoginScreen: React.FC = () => {
                 </View>
               )}
 
-              {/* PHONE + OTP MODE */}
+              {/* PHONE + OTP MODE with 3D Step Depth Transition */}
               {authMode === 'PHONE_OTP' && (
-                <>
+                <Animated.View
+                  style={{
+                    opacity: cardFlipAnim,
+                    transform: [
+                      { perspective: 900 },
+                      { rotateY: stepFlipY },
+                      { scale: stepScale },
+                    ],
+                  }}
+                >
                   {step === 'PHONE' ? (
                     /* Step 1: Mobile Number Input */
                     <View style={styles.form}>
@@ -230,8 +333,14 @@ export const LoginScreen: React.FC = () => {
                             phoneFocused && styles.phoneInputFocused,
                           ]}
                           value={phone}
-                          onChangeText={(val) => setPhone(val.replace(/[^0-9]/g, ''))}
-                          onFocus={() => setPhoneFocused(true)}
+                          onChangeText={(val) => {
+                            setPhone(val.replace(/[^0-9]/g, ''));
+                            triggerTyping3DPulse();
+                          }}
+                          onFocus={() => {
+                            setPhoneFocused(true);
+                            triggerTyping3DPulse();
+                          }}
                           onBlur={() => setPhoneFocused(false)}
                           keyboardType="number-pad"
                           maxLength={10}
@@ -326,12 +435,51 @@ export const LoginScreen: React.FC = () => {
                       </View>
 
                       <Text style={styles.label}>ENTER 6-DIGIT OTP</Text>
+                      {/* 3D Interactive 6-Digit OTP Tiles backed by hidden/focused TextInput */}
+                      <TouchableOpacity
+                        activeOpacity={0.95}
+                        onPress={() => otpInputRef.current?.focus()}
+                        style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginBottom: 14 }}
+                      >
+                        {[0, 1, 2, 3, 4, 5].map((idx) => {
+                          const digit = otp[idx] || '';
+                          const isActiveSlot = idx === otp.length || (otp.length === 6 && idx === 5);
+                          const isFilled = Boolean(digit);
+                          return (
+                            <View
+                              key={idx}
+                              style={{
+                                flex: 1,
+                                height: 54,
+                                borderRadius: 14,
+                                backgroundColor: isFilled ? '#FFF7ED' : '#FFFFFF',
+                                borderWidth: isActiveSlot || isFilled ? 2 : 1.5,
+                                borderColor: isActiveSlot ? '#EA580C' : isFilled ? '#FB923C' : '#E2E8F0',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                shadowColor: isFilled || isActiveSlot ? '#EA580C' : '#0F172A',
+                                shadowOffset: { width: 0, height: isFilled ? 6 : 2 },
+                                shadowOpacity: isFilled ? 0.2 : 0.06,
+                                shadowRadius: isFilled ? 10 : 4,
+                                elevation: isFilled ? 5 : 2,
+                                transform: [{ scale: isFilled ? 1.03 : 1 }],
+                              }}
+                            >
+                              <Text style={{ fontSize: 22, fontWeight: '900', color: isFilled ? '#EA580C' : '#CBD5E1' }}>
+                                {digit || '•'}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </TouchableOpacity>
                       <TextInput
-                        style={styles.otpInput}
+                        ref={otpInputRef}
+                        style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
                         value={otp}
                         onChangeText={(val) => {
                           const cleaned = val.replace(/[^0-9]/g, '').slice(0, 6);
                           setOtp(cleaned);
+                          triggerTyping3DPulse();
                           if (cleaned.length === 6) {
                             Keyboard.dismiss();
                           }
@@ -343,8 +491,6 @@ export const LoginScreen: React.FC = () => {
                           if (otp.length === 6 && !loading) handleVerifyOtp();
                         }}
                         maxLength={6}
-                        placeholder="••••••"
-                        placeholderTextColor="#cbd5e1"
                         textContentType="oneTimeCode"
                         autoComplete="sms-otp"
                         autoFocus
@@ -388,7 +534,7 @@ export const LoginScreen: React.FC = () => {
                       </ScalePressable>
                     </View>
                   )}
-                </>
+                </Animated.View>
               )}
             </GlassCard>
           </ScrollView>
