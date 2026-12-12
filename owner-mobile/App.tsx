@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, AppState, Alert, Modal } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, BackHandler, Alert, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
@@ -105,29 +105,34 @@ const MainNavigator: React.FC = () => {
   const [showTrialPaywall, setShowTrialPaywall] = useState(false);
   const [onboardingSessionActive, setOnboardingSessionActive] = useState<boolean | null>(null);
   const [bootSplash, setBootSplash] = useState(true);
-  const [resumeSplash, setResumeSplash] = useState(false);
-  const lastBackgroundAtRef = useRef<number | null>(null);
+  const tabHistoryRef = useRef<Array<'dashboard' | 'properties' | 'tenants' | 'management' | 'profile'>>(['dashboard']);
+
+  const navigateTab = (
+    nextTab: 'dashboard' | 'properties' | 'tenants' | 'management' | 'profile',
+    resetHome = false
+  ) => {
+    setCurrentTab((prev) => {
+      if (prev !== nextTab) {
+        if (nextTab === 'dashboard') {
+          tabHistoryRef.current = ['dashboard'];
+        } else {
+          const hist = tabHistoryRef.current;
+          if (hist[hist.length - 1] !== nextTab) {
+            tabHistoryRef.current = [...hist.slice(-9), nextTab];
+          }
+        }
+      }
+      return nextTab;
+    });
+    if (resetHome) {
+      setDashboardResetTrigger((prev) => prev + 1);
+    }
+    emitScrollToTop(nextTab);
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setBootSplash(false), 3000);
     return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'background' || nextState === 'inactive') {
-        lastBackgroundAtRef.current = Date.now();
-      } else if (nextState === 'active' && lastBackgroundAtRef.current) {
-        const awayMs = Date.now() - lastBackgroundAtRef.current;
-        lastBackgroundAtRef.current = null;
-        // Show smooth StayNests animated buffer when app was closed/backgrounded (>2.5s) and reopened
-        if (awayMs > 2500) {
-          setResumeSplash(true);
-          setTimeout(() => setResumeSplash(false), 1400);
-        }
-      }
-    });
-    return () => sub.remove();
   }, []);
 
   useEffect(() => {
@@ -144,6 +149,7 @@ const MainNavigator: React.FC = () => {
       }
     } else {
       setOnboardingSessionActive(null);
+      tabHistoryRef.current = ['dashboard'];
     }
   }, [isAuthenticated, user?.id, registrationSkipped]);
 
@@ -167,24 +173,8 @@ const MainNavigator: React.FC = () => {
       }
     };
     void refreshSub();
-
-    const appSub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        void Promise.all([syncSubscriptionFromServer(), syncOwnerAppConfig()]).then(([s, cfg]) => {
-          if (!active) return;
-          setSubState(s);
-          if (cfg) {
-            setAppConfig(cfg);
-            if (cfg.accountStatus === 'SUSPENDED') {
-              void logout();
-            }
-          }
-        });
-      }
-    });
     return () => {
       active = false;
-      appSub.remove();
     };
   }, [isAuthenticated, logout]);
 
@@ -196,6 +186,41 @@ const MainNavigator: React.FC = () => {
 
   const isTrialExpired = Boolean(subState && subState.trialExpired === true && !isProActive(subState));
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
+
+  // Android hardware Back button: close active overlays or walk back through tabs / to Home before exiting
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showPermissionsModal) {
+        setShowPermissionsModal(false);
+        return true;
+      }
+      if (showTrialPaywall) {
+        setShowTrialPaywall(false);
+        return true;
+      }
+      if (!isAuthenticated || (onboardingSessionActive && !registrationSkipped)) {
+        return false;
+      }
+      if (currentTab !== 'dashboard') {
+        const hist = tabHistoryRef.current;
+        if (hist.length > 1) {
+          hist.pop();
+          const prevTab = hist[hist.length - 1] || 'dashboard';
+          setCurrentTab(prevTab);
+          emitScrollToTop(prevTab);
+        } else {
+          tabHistoryRef.current = ['dashboard'];
+          setCurrentTab('dashboard');
+          setDashboardResetTrigger((prev) => prev + 1);
+          emitScrollToTop('dashboard');
+        }
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [isAuthenticated, onboardingSessionActive, registrationSkipped, currentTab, showTrialPaywall, showPermissionsModal]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) {
@@ -238,12 +263,12 @@ const MainNavigator: React.FC = () => {
         'Your 30-day StayNests free trial has ended. Please renew your plan (₹149/mo or ₹399/mo) under Profile → StayNests Plan to continue uninterrupted access.';
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
         if (window.confirm(`${title}\n\n${msg}\n\nOpen Profile → StayNests Plan to renew?`)) {
-          setCurrentTab('profile');
+          navigateTab('profile');
         }
       } else {
         Alert.alert(title, msg, [
           { text: 'Later', style: 'cancel' },
-          { text: 'Renew in Profile', onPress: () => setCurrentTab('profile') },
+          { text: 'Renew in Profile', onPress: () => navigateTab('profile') },
         ]);
       }
     });
@@ -251,125 +276,6 @@ const MainNavigator: React.FC = () => {
       cancelled = true;
     };
   }, [isAuthenticated, user?.id, isTrialExpired]);
-
-  if (isAuthenticated && appConfig?.maintenanceMode) {
-    return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#064e3b', justifyContent: 'center', alignItems: 'center', padding: 28 }}>
-        <View style={{ backgroundColor: '#ffffff', borderRadius: 24, padding: 28, width: '100%', maxWidth: 380, alignItems: 'center' }}>
-          <Text style={{ fontSize: 36, marginBottom: 12 }}>🛠️</Text>
-          <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a', textAlign: 'center', marginBottom: 8 }}>
-            Scheduled Maintenance
-          </Text>
-          <Text style={{ fontSize: 14, color: '#475569', textAlign: 'center', lineHeight: 20, marginBottom: 20 }}>
-            {appConfig.maintenanceMessage || 'StayNests is undergoing scheduled maintenance. Please check back shortly.'}
-          </Text>
-          <TouchableOpacity
-            onPress={() => void syncOwnerAppConfig().then((cfg) => cfg && setAppConfig(cfg))}
-            style={{ backgroundColor: '#065f46', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12 }}
-          >
-            <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Check Again</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  // 0A. Public Resident Complaint Desk Route (Accessible directly via building QR code without owner login)
-  const isResidentReportRoute = typeof window !== 'undefined' && window.location && (
-    window.location.search.includes('report=true') ||
-    window.location.search.includes('report=1') ||
-    window.location.hash.includes('report') ||
-    window.location.pathname.endsWith('/report')
-  );
-
-  if (isResidentReportRoute) {
-    const urlParams = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
-    const reportPropId = urlParams?.get('propertyId') || 'prop-pg-1';
-    const reportPropName = urlParams?.get('propertyName') || 'StayNests Residence';
-
-    return (
-      <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
-        <ResidentIssueReportModal
-          visible={true}
-          onClose={() => {
-            if (typeof window !== 'undefined' && window.location) {
-              window.location.href = window.location.origin;
-            }
-          }}
-          initialPropertyId={reportPropId}
-          initialPropertyName={reportPropName}
-        />
-      </View>
-    );
-  }
-
-  // 0. Show animated StayNests logo splash on initial boot, while hydrating, or when re-opening the app
-  if (hydrating || bootSplash || resumeSplash) {
-    return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-        <BrandLoader
-          variant="fullScreen"
-          message={hydrating ? 'Loading StayNests...' : 'Welcome to StayNests'}
-        />
-      </SafeAreaView>
-    );
-  }
-
-  // 1. If not authenticated -> Login Screen (Mobile + OTP)
-  if (!isAuthenticated) {
-    return (
-      <View style={styles.webOuterWrapper}>
-        {Platform.OS === 'web' && (
-          <View style={styles.webTopBar}>
-            <Text style={styles.webTopBarTitle}>StayNests PG Owner Web Preview</Text>
-            <View style={styles.webToggleGroup}>
-              <TouchableOpacity
-                style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
-                onPress={() => setWebDeviceMode('MOBILE')}
-              >
-                <Text style={[styles.webToggleBtnText, webDeviceMode === 'MOBILE' && styles.webToggleBtnTextActive]}>
-                  📱 Mobile (420px)
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.webToggleBtn, webDeviceMode === 'DESKTOP' && styles.webToggleBtnActive]}
-                onPress={() => setWebDeviceMode('DESKTOP')}
-              >
-                <Text style={[styles.webToggleBtnText, webDeviceMode === 'DESKTOP' && styles.webToggleBtnTextActive]}>
-                  💻 Full Web (1200px)
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-        <View
-          style={[
-            styles.container,
-            Platform.OS === 'web' && webDeviceMode === 'MOBILE' && styles.mobileFrameWeb,
-            Platform.OS === 'web' && webDeviceMode === 'DESKTOP' && styles.desktopFrameWeb,
-          ]}
-        >
-          <LoginScreen />
-        </View>
-      </View>
-    );
-  }
-
-  // 2. If new owner -> Show 1-time Owner & First Property Setup
-  // Stays mounted until onComplete is called by the wizard (finishing or skipping)
-  if (onboardingSessionActive && !registrationSkipped) {
-    return (
-      <OwnerRegistrationScreen
-        onComplete={(createdProp) => {
-          if (createdProp) {
-            setSelectedProperty(createdProp);
-          }
-          setOnboardingSessionActive(false);
-          setRegistrationSkipped(true);
-        }}
-      />
-    );
-  }
 
   // Unified property switcher: syncs active property across all 5 tabs & storage
   const handleActivePropertyChange = (property: Property) => {
@@ -385,358 +291,478 @@ const MainNavigator: React.FC = () => {
   // Direct login straight to dashboard for all owners (no blocking onboarding wizard)
   const handleOpenProperty = (property: Property) => {
     handleActivePropertyChange(property);
-    setCurrentTab('properties');
+    navigateTab('properties');
+  };
+
+  // Render content behind initial 3s 3D splash so Dashboard/Login hydrate cleanly without grey skeleton flashes
+  const renderMainContent = () => {
+    if (hydrating) {
+      return null;
+    }
+
+    if (isAuthenticated && appConfig?.maintenanceMode) {
+      return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#064e3b', justifyContent: 'center', alignItems: 'center', padding: 28 }}>
+          <View style={{ backgroundColor: '#ffffff', borderRadius: 24, padding: 28, width: '100%', maxWidth: 380, alignItems: 'center' }}>
+            <Text style={{ fontSize: 36, marginBottom: 12 }}>🛠️</Text>
+            <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a', textAlign: 'center', marginBottom: 8 }}>
+              Scheduled Maintenance
+            </Text>
+            <Text style={{ fontSize: 14, color: '#475569', textAlign: 'center', lineHeight: 20, marginBottom: 20 }}>
+              {appConfig.maintenanceMessage || 'StayNests is undergoing scheduled maintenance. Please check back shortly.'}
+            </Text>
+            <TouchableOpacity
+              onPress={() => void syncOwnerAppConfig().then((cfg) => cfg && setAppConfig(cfg))}
+              style={{ backgroundColor: '#065f46', paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12 }}
+            >
+              <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 14 }}>Check Again</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      );
+    }
+
+    // 0A. Public Resident Complaint Desk Route (Accessible directly via building QR code without owner login)
+    const isResidentReportRoute = typeof window !== 'undefined' && window.location && (
+      window.location.search.includes('report=true') ||
+      window.location.search.includes('report=1') ||
+      window.location.hash.includes('report') ||
+      window.location.pathname.endsWith('/report')
+    );
+
+    if (isResidentReportRoute) {
+      const urlParams = typeof window !== 'undefined' && window.location ? new URLSearchParams(window.location.search) : null;
+      const reportPropId = urlParams?.get('propertyId') || 'prop-pg-1';
+      const reportPropName = urlParams?.get('propertyName') || 'StayNests Residence';
+
+      return (
+        <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+          <ResidentIssueReportModal
+            visible={true}
+            onClose={() => {
+              if (typeof window !== 'undefined' && window.location) {
+                window.location.href = window.location.origin;
+              }
+            }}
+            initialPropertyId={reportPropId}
+            initialPropertyName={reportPropName}
+          />
+        </View>
+      );
+    }
+
+    // 1. If not authenticated -> Login Screen (Mobile + OTP)
+    if (!isAuthenticated) {
+      return (
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.webOuterWrapper}>
+            {Platform.OS === 'web' && (
+              <View style={styles.webTopBar}>
+                <Text style={styles.webTopBarTitle}>StayNests PG Owner Web Preview</Text>
+                <View style={styles.webToggleGroup}>
+                  <TouchableOpacity
+                    style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
+                    onPress={() => setWebDeviceMode('MOBILE')}
+                  >
+                    <Text style={[styles.webToggleBtnText, webDeviceMode === 'MOBILE' && styles.webToggleBtnTextActive]}>
+                      📱 Mobile (420px)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.webToggleBtn, webDeviceMode === 'DESKTOP' && styles.webToggleBtnActive]}
+                    onPress={() => setWebDeviceMode('DESKTOP')}
+                  >
+                    <Text style={[styles.webToggleBtnText, webDeviceMode === 'DESKTOP' && styles.webToggleBtnTextActive]}>
+                      💻 Full Web (1200px)
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            <View
+              style={[
+                styles.container,
+                Platform.OS === 'web' && webDeviceMode === 'MOBILE' && styles.mobileFrameWeb,
+                Platform.OS === 'web' && webDeviceMode === 'DESKTOP' && styles.desktopFrameWeb,
+              ]}
+            >
+              <LoginScreen />
+            </View>
+          </View>
+        </SafeAreaView>
+      );
+    }
+
+    // 2. If new owner -> Show 1-time Owner & First Property Setup
+    // Stays mounted until onComplete is called by the wizard (finishing or skipping)
+    if (onboardingSessionActive && !registrationSkipped) {
+      return (
+        <OwnerRegistrationScreen
+          onComplete={(createdProp) => {
+            if (createdProp) {
+              setSelectedProperty(createdProp);
+            }
+            setOnboardingSessionActive(false);
+            setRegistrationSkipped(true);
+          }}
+        />
+      );
+    }
+
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <RNStatusBar barStyle="dark-content" />
+        <StatusBar style="dark" />
+        <View style={styles.webOuterWrapper}>
+          {/* On Web: Switcher bar to toggle between Mobile Frame & Full Desktop Width */}
+          {Platform.OS === 'web' && (
+            <View style={styles.webTopBar}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 14 }}>⚙️</Text>
+                <Text style={styles.webTopBarTitle}>Screen Mode:</Text>
+              </View>
+              <View style={styles.webToggleGroup}>
+                <TouchableOpacity
+                  style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
+                  onPress={() => setWebDeviceMode('MOBILE')}
+                >
+                  <Text style={[styles.webToggleBtnText, webDeviceMode === 'MOBILE' && styles.webToggleBtnTextActive]}>
+                    📱 Mobile (420px)
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.webToggleBtn, webDeviceMode === 'DESKTOP' && styles.webToggleBtnActive]}
+                  onPress={() => setWebDeviceMode('DESKTOP')}
+                >
+                  <Text style={[styles.webToggleBtnText, webDeviceMode === 'DESKTOP' && styles.webToggleBtnTextActive]}>
+                    💻 Full Web (1200px)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          <View
+            style={[
+              styles.container,
+              Platform.OS === 'web' && webDeviceMode === 'MOBILE' && styles.mobileFrameWeb,
+              Platform.OS === 'web' && webDeviceMode === 'DESKTOP' && styles.desktopFrameWeb,
+            ]}
+          >
+            <GlassBackground>
+            {/* Trial Countdown / Expired Banner on Home */}
+            {currentTab === 'dashboard' && (isTrialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 5 && subState.autopayStatus !== 'ACTIVE')) && (
+              <TouchableOpacity
+                style={[styles.trialBanner, isTrialExpired ? styles.trialBannerExpired : styles.trialBannerWarning]}
+                onPress={() => setShowTrialPaywall(true)}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.trialBannerText} numberOfLines={2}>
+                  {isTrialExpired
+                    ? '🔒 30-Day Free Trial Ended • Rooms, Tenants & Wallet locked'
+                    : `⏳ Free Trial ends in ${subState?.trialDaysLeft} day${subState?.trialDaysLeft === 1 ? '' : 's'} • Activate ₹149/mo AutoPay`}
+                </Text>
+                <View style={styles.trialBannerBtn}>
+                  <Text style={styles.trialBannerBtnText}>{isTrialExpired ? 'Unlock ₹149/mo' : 'Activate'}</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+
+            {/* Tab 1: Dashboard (Fast Persistent Pane — Always Available) */}
+            <View style={[styles.tabPane, currentTab === 'dashboard' ? styles.tabPaneActive : styles.tabPaneHidden]}>
+              <DashboardScreen
+                resetTrigger={dashboardResetTrigger}
+                selectedPropertyId={selectedProperty?.id}
+                onSelectPropertyForRooms={handleOpenProperty}
+                onActivePropertyChange={handleActivePropertyChange}
+                onNavigateTab={(tab) => {
+                  if (tab === 'rooms') navigateTab('properties');
+                  else if (tab === 'tenants') navigateTab('tenants');
+                  else if (tab === 'finance') navigateTab('management');
+                  else if (tab === 'profile') navigateTab('profile');
+                }}
+              />
+            </View>
+
+            {/* Tab 2: Properties (Locked after 30-day trial expiry until Pro ₹149/mo active) */}
+            <View style={[styles.tabPane, currentTab === 'properties' ? styles.tabPaneActive : styles.tabPaneHidden]}>
+              {isTrialExpired ? (
+                <View style={styles.trialLockScreen}>
+                  <View style={styles.trialLockIconCircle}>
+                    <Text style={{ fontSize: 32 }}>🔒</Text>
+                  </View>
+                  <Text style={styles.trialLockTitle}>Rooms & Flats Locked</Text>
+                  <Text style={styles.trialLockSub}>
+                    Your 30-day free trial has ended. Your properties, rooms & beds are safely saved — activate StayNests Pro (₹149/mo) to unlock full access.
+                  </Text>
+                  <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
+                    <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.trialLockBackBtn} onPress={() => navigateTab('dashboard', true)}>
+                    <Text style={styles.trialLockBackText}>← Back to Home</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <PropertiesScreen
+                  initialProperty={selectedProperty}
+                  onActivePropertyChange={handleActivePropertyChange}
+                  onBackToDashboard={() => navigateTab('dashboard', true)}
+                />
+              )}
+            </View>
+
+            {/* Tab 3: Tenants (Locked after 30-day trial expiry until Pro ₹149/mo active) */}
+            <View style={[styles.tabPane, currentTab === 'tenants' ? styles.tabPaneActive : styles.tabPaneHidden]}>
+              {isTrialExpired ? (
+                <View style={styles.trialLockScreen}>
+                  <View style={styles.trialLockIconCircle}>
+                    <Text style={{ fontSize: 32 }}>🔒</Text>
+                  </View>
+                  <Text style={styles.trialLockTitle}>Tenant List & Reminders Locked</Text>
+                  <Text style={styles.trialLockSub}>
+                    Your 30-day free trial has ended. All your tenant records & rent history are safely saved — activate StayNests Pro (₹149/mo) to view tenants & send WhatsApp reminders.
+                  </Text>
+                  <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
+                    <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.trialLockBackBtn} onPress={() => navigateTab('dashboard', true)}>
+                    <Text style={styles.trialLockBackText}>← Back to Home</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TenantsScreen
+                  selectedPropertyId={selectedProperty?.id}
+                  onActivePropertyChange={handleActivePropertyChange}
+                  onNavigateToProfile={() => navigateTab('profile')}
+                  onBack={() => navigateTab('dashboard', true)}
+                />
+              )}
+            </View>
+
+            {/* Tab 4: Management (Locked after 30-day trial expiry until Pro ₹149/mo active) */}
+            <View style={[styles.tabPane, currentTab === 'management' ? styles.tabPaneActive : styles.tabPaneHidden]}>
+              {isTrialExpired ? (
+                <View style={styles.trialLockScreen}>
+                  <View style={styles.trialLockIconCircle}>
+                    <Text style={{ fontSize: 32 }}>🔒</Text>
+                  </View>
+                  <Text style={styles.trialLockTitle}>Wallet & Finance Locked</Text>
+                  <Text style={styles.trialLockSub}>
+                    Your 30-day free trial has ended. Activate StayNests Pro (₹149/mo) to unlock expenses, P&L reports & rent ledger.
+                  </Text>
+                  <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
+                    <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.trialLockBackBtn} onPress={() => navigateTab('dashboard', true)}>
+                    <Text style={styles.trialLockBackText}>← Back to Home</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <ManagementScreen
+                  selectedPropertyId={selectedProperty?.id}
+                  onActivePropertyChange={handleActivePropertyChange}
+                  onBackToDashboard={() => navigateTab('dashboard', true)}
+                />
+              )}
+            </View>
+
+            {/* Tab 5: Profile (PG Owner Account & Settings) */}
+            <View style={[styles.tabPane, currentTab === 'profile' ? styles.tabPaneActive : styles.tabPaneHidden]}>
+              <ProfileScreen
+                selectedPropertyId={selectedProperty?.id}
+                onActivePropertyChange={handleActivePropertyChange}
+                onBackToDashboard={() => navigateTab('dashboard', true)}
+                onNavigateTab={(tab) => navigateTab(tab)}
+              />
+            </View>
+
+            {/* ─── FLOATING GLASS BOTTOM NAVIGATION DOCK ─── */}
+            <View style={[styles.bottomNavWrapper, GLASS_TOKENS.webBlur20]}>
+              <View style={styles.bottomNavInner}>
+                {/* Tab 1: Dashboard / Home */}
+                <TouchableOpacity
+                  style={styles.bottomNavItem}
+                  onPress={() => navigateTab('dashboard', true)}
+                  activeOpacity={0.8}
+                >
+                  {currentTab === 'dashboard' && <View style={styles.navActiveTopLine} />}
+                  <NavHomeIcon
+                    color={currentTab === 'dashboard' ? '#ea580c' : '#4b5563'}
+                    filled={currentTab === 'dashboard'}
+                  />
+                  <Text style={[styles.bottomNavLabel, currentTab === 'dashboard' && styles.bottomNavLabelActive]}>
+                    {t('nav.home')}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Tab 2: Properties */}
+                <TouchableOpacity
+                  style={styles.bottomNavItem}
+                  onPress={() => navigateTab('properties')}
+                  activeOpacity={0.8}
+                >
+                  {currentTab === 'properties' && <View style={styles.navActiveTopLine} />}
+                  <NavBuildingIcon color={currentTab === 'properties' ? '#ea580c' : '#4b5563'} />
+                  <Text style={[styles.bottomNavLabel, currentTab === 'properties' && styles.bottomNavLabelActive]}>
+                    {isTrialExpired ? `🔒 Properties` : 'Properties'}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Tab 3: Tenants */}
+                <TouchableOpacity
+                  style={styles.bottomNavItem}
+                  onPress={() => navigateTab('tenants')}
+                  activeOpacity={0.8}
+                >
+                  {currentTab === 'tenants' && <View style={styles.navActiveTopLine} />}
+                  <NavTenantsIcon color={currentTab === 'tenants' ? '#ea580c' : '#4b5563'} />
+                  <Text style={[styles.bottomNavLabel, currentTab === 'tenants' && styles.bottomNavLabelActive]}>
+                    {isTrialExpired ? `🔒 ${t('nav.tenants')}` : t('nav.tenants')}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Tab 4: Finance */}
+                <TouchableOpacity
+                  style={styles.bottomNavItem}
+                  onPress={() => navigateTab('management')}
+                  activeOpacity={0.8}
+                >
+                  {currentTab === 'management' && <View style={styles.navActiveTopLine} />}
+                  <NavWalletIcon color={currentTab === 'management' ? '#ea580c' : '#4b5563'} />
+                  <Text style={[styles.bottomNavLabel, currentTab === 'management' && styles.bottomNavLabelActive]}>
+                    {isTrialExpired ? `🔒 Finance` : 'Finance'}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Tab 5: User Profile */}
+                <TouchableOpacity
+                  style={styles.bottomNavItem}
+                  onPress={() => navigateTab('profile')}
+                  activeOpacity={0.8}
+                >
+                  {currentTab === 'profile' && <View style={styles.navActiveTopLine} />}
+                  <NavUserIcon color={currentTab === 'profile' ? '#ea580c' : '#4b5563'} />
+                  <Text style={[styles.bottomNavLabel, currentTab === 'profile' && styles.bottomNavLabelActive]}>
+                    {t('nav.profile')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            </GlassBackground>
+          </View>
+        </View>
+        <SubscriptionPaywallModal
+          visible={showTrialPaywall}
+          reason={isTrialExpired ? 'TRIAL_EXPIRED' : 'UPGRADE'}
+          trialExpired={isTrialExpired}
+          onClose={() => setShowTrialPaywall(false)}
+          onActivated={(nextState) => {
+            setSubState({ ...nextState, hasFullAccess: true, trialExpired: false });
+            setShowTrialPaywall(false);
+          }}
+        />
+        <Modal
+          visible={showPermissionsModal}
+          transparent
+          statusBarTranslucent={false}
+          animationType="fade"
+          onRequestClose={() => setShowPermissionsModal(false)}
+        >
+          <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+            <View style={{ width: '100%', maxWidth: 400, backgroundColor: '#ffffff', borderRadius: 24, padding: 22, borderWidth: 1, borderColor: '#fed7aa' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
+                <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa', alignItems: 'center', justifyContent: 'center' }}>
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+                    <Path d="M12 2.5L4.5 5.5V11.5C4.5 16.5 7.7 20.8 12 22C16.3 20.8 19.5 16.5 19.5 11.5V5.5L12 2.5Z" stroke="#ea580c" strokeWidth={2} strokeLinejoin="round" />
+                    <Path d="M9 12L11 14L15.5 9.5" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  </Svg>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>
+                    Allow StayNests Permissions
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
+                    One-time setup for your owner account
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18, marginBottom: 14 }}>
+                StayNests uses these permissions only when you upload photos, message tenants, or call residents:
+              </Text>
+              <View style={{ gap: 10, marginBottom: 18 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff7ed', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#ffedd5' }}>
+                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fed7aa' }}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                      <Rect x={3} y={5} width={18} height={14} rx={3} stroke="#ea580c" strokeWidth={2} />
+                      <Circle cx={8.5} cy={10} r={1.5} fill="#ea580c" />
+                      <Path d="M21 15L16.5 10.5L7 19" stroke="#f97316" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>Photos & Media Upload</Text>
+                    <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Upload PG building photos, room photos, and profile pictures.</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#f0fdf4', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#dcfce7' }}>
+                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#bbf7d0' }}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                      <Path d="M4 6C4 4.9 4.9 4 6 4H18C19.1 4 20 4.9 20 6V14C20 15.1 19.1 16 18 16H9L4 20V6Z" stroke="#16a34a" strokeWidth={2} strokeLinejoin="round" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>WhatsApp Messages & Reminders</Text>
+                    <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Send rent due reminders and payment receipts to tenants.</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#eff6ff', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#dbeafe' }}>
+                  <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#bfdbfe' }}>
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                      <Path d="M5 4H9L11 9L8.5 10.5C9.6 12.7 11.3 14.4 13.5 15.5L15 13L20 15V19C20 20.1 19.1 21 18 21C10.8 21 3 13.2 3 6C3 4.9 3.9 4 5 4Z" stroke="#2563eb" strokeWidth={2} strokeLinejoin="round" />
+                    </Svg>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>1-Tap Resident Calls</Text>
+                    <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Call tenants directly from Dues and Tenants screens.</Text>
+                  </View>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={{ backgroundColor: '#ea580c', borderRadius: 14, paddingVertical: 13, alignItems: 'center' }}
+                onPress={() => void handleAllowAppPermissions()}
+                activeOpacity={0.85}
+              >
+                <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>Allow & Continue</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ marginTop: 8, paddingVertical: 8, alignItems: 'center' }}
+                onPress={() => void handleAllowAppPermissions()}
+              >
+                <Text style={{ color: '#64748b', fontSize: 12, fontWeight: '600' }}>Not Now</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      </SafeAreaView>
+    );
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <RNStatusBar barStyle="dark-content" />
-      <StatusBar style="dark" />
-      <View style={styles.webOuterWrapper}>
-        {/* On Web: Switcher bar to toggle between Mobile Frame & Full Desktop Width */}
-        {Platform.OS === 'web' && (
-          <View style={styles.webTopBar}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 14 }}>⚙️</Text>
-              <Text style={styles.webTopBarTitle}>Screen Mode:</Text>
-            </View>
-            <View style={styles.webToggleGroup}>
-              <TouchableOpacity
-                style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
-                onPress={() => setWebDeviceMode('MOBILE')}
-              >
-                <Text style={[styles.webToggleBtnText, webDeviceMode === 'MOBILE' && styles.webToggleBtnTextActive]}>
-                  📱 Mobile (420px)
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.webToggleBtn, webDeviceMode === 'DESKTOP' && styles.webToggleBtnActive]}
-                onPress={() => setWebDeviceMode('DESKTOP')}
-              >
-                <Text style={[styles.webToggleBtnText, webDeviceMode === 'DESKTOP' && styles.webToggleBtnTextActive]}>
-                  💻 Full Web (1200px)
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
+    <View style={{ flex: 1, backgroundColor: '#ffffff' }}>
+      {renderMainContent()}
+      {(hydrating || bootSplash) && (
         <View
           style={[
-            styles.container,
-            Platform.OS === 'web' && webDeviceMode === 'MOBILE' && styles.mobileFrameWeb,
-            Platform.OS === 'web' && webDeviceMode === 'DESKTOP' && styles.desktopFrameWeb,
+            StyleSheet.absoluteFill,
+            { zIndex: 9999, elevation: 9999, backgroundColor: '#FFFFFF' },
           ]}
         >
-          <GlassBackground>
-          {/* Trial Countdown / Expired Banner on Home */}
-          {currentTab === 'dashboard' && (isTrialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 5 && subState.autopayStatus !== 'ACTIVE')) && (
-            <TouchableOpacity
-              style={[styles.trialBanner, isTrialExpired ? styles.trialBannerExpired : styles.trialBannerWarning]}
-              onPress={() => setShowTrialPaywall(true)}
-              activeOpacity={0.88}
-            >
-              <Text style={styles.trialBannerText} numberOfLines={2}>
-                {isTrialExpired
-                  ? '🔒 30-Day Free Trial Ended • Rooms, Tenants & Wallet locked'
-                  : `⏳ Free Trial ends in ${subState?.trialDaysLeft} day${subState?.trialDaysLeft === 1 ? '' : 's'} • Activate ₹149/mo AutoPay`}
-              </Text>
-              <View style={styles.trialBannerBtn}>
-                <Text style={styles.trialBannerBtnText}>{isTrialExpired ? 'Unlock ₹149/mo' : 'Activate'}</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-
-          {/* Tab 1: Dashboard (Fast Persistent Pane — Always Available) */}
-          <View style={[styles.tabPane, currentTab === 'dashboard' ? styles.tabPaneActive : styles.tabPaneHidden]}>
-            <DashboardScreen
-              resetTrigger={dashboardResetTrigger}
-              selectedPropertyId={selectedProperty?.id}
-              onSelectPropertyForRooms={handleOpenProperty}
-              onActivePropertyChange={handleActivePropertyChange}
-              onNavigateTab={(tab) => {
-                if (tab === 'rooms') setCurrentTab('properties');
-                else if (tab === 'tenants') setCurrentTab('tenants');
-                else if (tab === 'finance') setCurrentTab('management');
-                else if (tab === 'profile') setCurrentTab('profile');
-              }}
-            />
-          </View>
-
-          {/* Tab 2: Properties (Locked after 30-day trial expiry until Pro ₹149/mo active) */}
-          <View style={[styles.tabPane, currentTab === 'properties' ? styles.tabPaneActive : styles.tabPaneHidden]}>
-            {isTrialExpired ? (
-              <View style={styles.trialLockScreen}>
-                <View style={styles.trialLockIconCircle}>
-                  <Text style={{ fontSize: 32 }}>🔒</Text>
-                </View>
-                <Text style={styles.trialLockTitle}>Rooms & Flats Locked</Text>
-                <Text style={styles.trialLockSub}>
-                  Your 30-day free trial has ended. Your properties, rooms & beds are safely saved — activate StayNests Pro (₹149/mo) to unlock full access.
-                </Text>
-                <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
-                  <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.trialLockBackBtn} onPress={() => setCurrentTab('dashboard')}>
-                  <Text style={styles.trialLockBackText}>← Back to Home</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <PropertiesScreen
-                initialProperty={selectedProperty}
-                onActivePropertyChange={handleActivePropertyChange}
-                onBackToDashboard={() => setCurrentTab('dashboard')}
-              />
-            )}
-          </View>
-
-          {/* Tab 3: Tenants (Locked after 30-day trial expiry until Pro ₹149/mo active) */}
-          <View style={[styles.tabPane, currentTab === 'tenants' ? styles.tabPaneActive : styles.tabPaneHidden]}>
-            {isTrialExpired ? (
-              <View style={styles.trialLockScreen}>
-                <View style={styles.trialLockIconCircle}>
-                  <Text style={{ fontSize: 32 }}>🔒</Text>
-                </View>
-                <Text style={styles.trialLockTitle}>Tenant List & Reminders Locked</Text>
-                <Text style={styles.trialLockSub}>
-                  Your 30-day free trial has ended. All your tenant records & rent history are safely saved — activate StayNests Pro (₹149/mo) to view tenants & send WhatsApp reminders.
-                </Text>
-                <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
-                  <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.trialLockBackBtn} onPress={() => setCurrentTab('dashboard')}>
-                  <Text style={styles.trialLockBackText}>← Back to Home</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TenantsScreen
-                selectedPropertyId={selectedProperty?.id}
-                onActivePropertyChange={handleActivePropertyChange}
-                onNavigateToProfile={() => setCurrentTab('profile')}
-                onBack={() => setCurrentTab('dashboard')}
-              />
-            )}
-          </View>
-
-          {/* Tab 4: Management (Locked after 30-day trial expiry until Pro ₹149/mo active) */}
-          <View style={[styles.tabPane, currentTab === 'management' ? styles.tabPaneActive : styles.tabPaneHidden]}>
-            {isTrialExpired ? (
-              <View style={styles.trialLockScreen}>
-                <View style={styles.trialLockIconCircle}>
-                  <Text style={{ fontSize: 32 }}>🔒</Text>
-                </View>
-                <Text style={styles.trialLockTitle}>Wallet & Finance Locked</Text>
-                <Text style={styles.trialLockSub}>
-                  Your 30-day free trial has ended. Activate StayNests Pro (₹149/mo) to unlock expenses, P&L reports & rent ledger.
-                </Text>
-                <TouchableOpacity style={styles.trialLockCta} onPress={() => setShowTrialPaywall(true)} activeOpacity={0.85}>
-                  <Text style={styles.trialLockCtaText}>Unlock Full App — ₹149/mo →</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.trialLockBackBtn} onPress={() => setCurrentTab('dashboard')}>
-                  <Text style={styles.trialLockBackText}>← Back to Home</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <ManagementScreen
-                selectedPropertyId={selectedProperty?.id}
-                onActivePropertyChange={handleActivePropertyChange}
-                onBackToDashboard={() => setCurrentTab('dashboard')}
-              />
-            )}
-          </View>
-
-          {/* Tab 5: Profile (PG Owner Account & Settings) */}
-          <View style={[styles.tabPane, currentTab === 'profile' ? styles.tabPaneActive : styles.tabPaneHidden]}>
-            <ProfileScreen
-              selectedPropertyId={selectedProperty?.id}
-              onActivePropertyChange={handleActivePropertyChange}
-              onBackToDashboard={() => setCurrentTab('dashboard')}
-              onNavigateTab={(tab) => setCurrentTab(tab)}
-            />
-          </View>
-
-          {/* ─── FLOATING GLASS BOTTOM NAVIGATION DOCK ─── */}
-          <View style={[styles.bottomNavWrapper, GLASS_TOKENS.webBlur20]}>
-            <View style={styles.bottomNavInner}>
-              {/* Tab 1: Dashboard / Home */}
-              <TouchableOpacity
-                style={styles.bottomNavItem}
-                onPress={() => {
-                  setCurrentTab('dashboard');
-                  setDashboardResetTrigger((prev) => prev + 1);
-                  emitScrollToTop('dashboard');
-                }}
-                activeOpacity={0.8}
-              >
-                {currentTab === 'dashboard' && <View style={styles.navActiveTopLine} />}
-                <NavHomeIcon
-                  color={currentTab === 'dashboard' ? '#ea580c' : '#4b5563'}
-                  filled={currentTab === 'dashboard'}
-                />
-                <Text style={[styles.bottomNavLabel, currentTab === 'dashboard' && styles.bottomNavLabelActive]}>
-                  {t('nav.home')}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Tab 2: Properties */}
-              <TouchableOpacity
-                style={styles.bottomNavItem}
-                onPress={() => {
-                  setCurrentTab('properties');
-                  emitScrollToTop('properties');
-                }}
-                activeOpacity={0.8}
-              >
-                {currentTab === 'properties' && <View style={styles.navActiveTopLine} />}
-                <NavBuildingIcon color={currentTab === 'properties' ? '#ea580c' : '#4b5563'} />
-                <Text style={[styles.bottomNavLabel, currentTab === 'properties' && styles.bottomNavLabelActive]}>
-                  {isTrialExpired ? `🔒 Properties` : 'Properties'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Tab 3: Tenants */}
-              <TouchableOpacity
-                style={styles.bottomNavItem}
-                onPress={() => {
-                  setCurrentTab('tenants');
-                  emitScrollToTop('tenants');
-                }}
-                activeOpacity={0.8}
-              >
-                {currentTab === 'tenants' && <View style={styles.navActiveTopLine} />}
-                <NavTenantsIcon color={currentTab === 'tenants' ? '#ea580c' : '#4b5563'} />
-                <Text style={[styles.bottomNavLabel, currentTab === 'tenants' && styles.bottomNavLabelActive]}>
-                  {isTrialExpired ? `🔒 ${t('nav.tenants')}` : t('nav.tenants')}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Tab 4: Finance */}
-              <TouchableOpacity
-                style={styles.bottomNavItem}
-                onPress={() => {
-                  setCurrentTab('management');
-                  emitScrollToTop('management');
-                }}
-                activeOpacity={0.8}
-              >
-                {currentTab === 'management' && <View style={styles.navActiveTopLine} />}
-                <NavWalletIcon color={currentTab === 'management' ? '#ea580c' : '#4b5563'} />
-                <Text style={[styles.bottomNavLabel, currentTab === 'management' && styles.bottomNavLabelActive]}>
-                  {isTrialExpired ? `🔒 Finance` : 'Finance'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Tab 5: User Profile */}
-              <TouchableOpacity
-                style={styles.bottomNavItem}
-                onPress={() => {
-                  setCurrentTab('profile');
-                  emitScrollToTop('profile');
-                }}
-                activeOpacity={0.8}
-              >
-                {currentTab === 'profile' && <View style={styles.navActiveTopLine} />}
-                <NavUserIcon color={currentTab === 'profile' ? '#ea580c' : '#4b5563'} />
-                <Text style={[styles.bottomNavLabel, currentTab === 'profile' && styles.bottomNavLabelActive]}>
-                  {t('nav.profile')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-          </GlassBackground>
+          <BrandLoader
+            variant="fullScreen"
+            message={hydrating ? 'Loading StayNests...' : 'Welcome to StayNests'}
+          />
         </View>
-      </View>
-      <SubscriptionPaywallModal
-        visible={showTrialPaywall}
-        reason={isTrialExpired ? 'TRIAL_EXPIRED' : 'UPGRADE'}
-        trialExpired={isTrialExpired}
-        onClose={() => setShowTrialPaywall(false)}
-        onActivated={(nextState) => {
-          setSubState({ ...nextState, hasFullAccess: true, trialExpired: false });
-          setShowTrialPaywall(false);
-        }}
-      />
-      <Modal
-        visible={showPermissionsModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowPermissionsModal(false)}
-      >
-        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
-          <View style={{ width: '100%', maxWidth: 400, backgroundColor: '#ffffff', borderRadius: 24, padding: 22, borderWidth: 1, borderColor: '#fed7aa' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
-              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa', alignItems: 'center', justifyContent: 'center' }}>
-                <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-                  <Path d="M12 2.5L4.5 5.5V11.5C4.5 16.5 7.7 20.8 12 22C16.3 20.8 19.5 16.5 19.5 11.5V5.5L12 2.5Z" stroke="#ea580c" strokeWidth={2} strokeLinejoin="round" />
-                  <Path d="M9 12L11 14L15.5 9.5" stroke="#ea580c" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                </Svg>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>
-                  Allow StayNests Permissions
-                </Text>
-                <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 1 }}>
-                  One-time setup for your owner account
-                </Text>
-              </View>
-            </View>
-            <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18, marginBottom: 14 }}>
-              StayNests uses these permissions only when you upload photos, message tenants, or call residents:
-            </Text>
-            <View style={{ gap: 10, marginBottom: 18 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff7ed', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#ffedd5' }}>
-                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fed7aa' }}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Rect x={3} y={5} width={18} height={14} rx={3} stroke="#ea580c" strokeWidth={2} />
-                    <Circle cx={8.5} cy={10} r={1.5} fill="#ea580c" />
-                    <Path d="M21 15L16.5 10.5L7 19" stroke="#f97316" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                  </Svg>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>Photos & Media Upload</Text>
-                  <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Upload PG building photos, room photos, and profile pictures.</Text>
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#f0fdf4', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#dcfce7' }}>
-                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#bbf7d0' }}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Path d="M4 6C4 4.9 4.9 4 6 4H18C19.1 4 20 4.9 20 6V14C20 15.1 19.1 16 18 16H9L4 20V6Z" stroke="#16a34a" strokeWidth={2} strokeLinejoin="round" />
-                  </Svg>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>WhatsApp Messages & Reminders</Text>
-                  <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Send rent due reminders and payment receipts to tenants.</Text>
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#eff6ff', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#dbeafe' }}>
-                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#bfdbfe' }}>
-                  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-                    <Path d="M5 4H9L11 9L8.5 10.5C9.6 12.7 11.3 14.4 13.5 15.5L15 13L20 15V19C20 20.1 19.1 21 18 21C10.8 21 3 13.2 3 6C3 4.9 3.9 4 5 4Z" stroke="#2563eb" strokeWidth={2} strokeLinejoin="round" />
-                  </Svg>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>1-Tap Resident Calls</Text>
-                  <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>Call tenants directly from Dues and Tenants screens.</Text>
-                </View>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={{ backgroundColor: '#ea580c', borderRadius: 14, paddingVertical: 13, alignItems: 'center' }}
-              onPress={() => void handleAllowAppPermissions()}
-              activeOpacity={0.85}
-            >
-              <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800' }}>Allow & Continue</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{ marginTop: 8, paddingVertical: 8, alignItems: 'center' }}
-              onPress={() => void handleAllowAppPermissions()}
-            >
-              <Text style={{ color: '#64748b', fontSize: 12, fontWeight: '600' }}>Not Now</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+      )}
+    </View>
   );
 };
 
@@ -798,8 +824,8 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#ffffff',
-    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 28) : 0,
-    paddingBottom: Platform.OS === 'android' ? 24 : (Platform.OS === 'ios' ? 14 : 0),
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 30) : 0,
+    paddingBottom: Platform.OS === 'android' ? 30 : (Platform.OS === 'ios' ? 14 : 0),
   },
   webOuterWrapper: {
     flex: 1,

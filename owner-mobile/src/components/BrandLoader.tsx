@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-const STAYNESTS_LOGO = require('../../assets/logo.png');
+const STAYNESTS_LOGO = require('../../assets/icon.png');
 
 export const BRAND_LOADER_COLORS = {
   primary: '#F97316',
@@ -203,9 +203,10 @@ const OrbitingOrangeSpinner: React.FC<{ size?: number }> = ({ size = 216 }) => {
       >
         <Image
           source={STAYNESTS_LOGO}
+          fadeDuration={0}
           style={{
-            width: Math.round(size * 0.66),
-            height: Math.round(size * 0.66),
+            width: Math.round(size * 0.68),
+            height: Math.round(size * 0.68),
             borderRadius: Math.round(size * 0.18),
           }}
           resizeMode="contain"

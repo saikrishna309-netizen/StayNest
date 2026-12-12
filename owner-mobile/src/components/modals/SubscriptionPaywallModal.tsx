@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,9 @@ import {
   Linking,
   SafeAreaView,
   Platform,
+  StatusBar as RNStatusBar,
 } from 'react-native';
+import { safeStorage } from '../../utils/safeStorage';
 import {
   AutoPayApp,
   BackendSubscriptionPlan,
@@ -23,6 +25,8 @@ import {
   SubscriptionState,
 } from '../../services/subscriptionService';
 import { GooglePayLogo, PhonePeLogo, PaytmLogo, CardPaymentLogo } from '../PaymentLogos';
+
+const PENDING_AUTOPAY_KEY = '@staynest_pending_autopay_v1';
 
 interface SubscriptionPaywallModalProps {
   visible: boolean;
@@ -48,6 +52,21 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   const [processingPayment, setProcessingPayment] = useState(false);
   const [pendingSubscriptionId, setPendingSubscriptionId] = useState<string | null>(null);
   const [pendingShortUrl, setPendingShortUrl] = useState<string | null>(null);
+  const appStateRef = useRef(AppState.currentState);
+  const pollingInFlightRef = useRef(false);
+
+  const persistPendingAutoPay = async (subscriptionId: string | null, shortUrl: string | null) => {
+    try {
+      if (!subscriptionId) {
+        await safeStorage.removeItem(PENDING_AUTOPAY_KEY);
+      } else {
+        await safeStorage.setItem(
+          PENDING_AUTOPAY_KEY,
+          JSON.stringify({ subscriptionId, shortUrl, createdAt: Date.now() })
+        );
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -61,6 +80,20 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
         setSelectedPlanId(defaultProPlus.id);
       }
     });
+    // Restore pending Razorpay session if user switched out to Chrome/UPI app and returned
+    void safeStorage
+      .getItem(PENDING_AUTOPAY_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.subscriptionId && (!parsed.createdAt || Date.now() - parsed.createdAt < 30 * 60_000)) {
+          setPendingSubscriptionId((prev) => prev || parsed.subscriptionId);
+          setPendingShortUrl((prev) => prev || parsed.shortUrl || null);
+        } else {
+          void safeStorage.removeItem(PENDING_AUTOPAY_KEY);
+        }
+      })
+      .catch(() => {});
   }, [visible, reason]);
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0] || null;
@@ -78,21 +111,34 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
     subIdOverride?: string | null,
     silent = false,
     paymentId?: string,
-    signature?: string
+    signature?: string,
+    maxAttempts = 1
   ) => {
     const targetId = subIdOverride ?? pendingSubscriptionId;
-    if (!targetId) return;
+    if (!targetId || pollingInFlightRef.current) return;
+    pollingInFlightRef.current = true;
     setVerifying(true);
     setProcessingPayment(true);
     try {
-      const { verified, cancelled, paymentReceived, state } = await verifyAndSyncSubscription(
-        targetId,
-        paymentId,
-        signature
-      );
+      let lastResult: Awaited<ReturnType<typeof verifyAndSyncSubscription>> | null = null;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (attempt > 0) {
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        const res = await verifyAndSyncSubscription(targetId, paymentId, signature);
+        lastResult = res;
+        if (res.verified || res.cancelled) {
+          break;
+        }
+      }
+
+      if (!lastResult) return;
+      const { verified, cancelled, paymentReceived, state } = lastResult;
+
       if (verified) {
         setPendingSubscriptionId(null);
         setPendingShortUrl(null);
+        await persistPendingAutoPay(null, null);
         onActivated?.(state);
         onClose();
         Alert.alert(
@@ -104,6 +150,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
       } else if (cancelled) {
         setPendingSubscriptionId(null);
         setPendingShortUrl(null);
+        await persistPendingAutoPay(null, null);
         onActivated?.(state);
         Alert.alert(
           'Plan Not Activated',
@@ -116,6 +163,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
         );
       }
     } finally {
+      pollingInFlightRef.current = false;
       setVerifying(false);
       setProcessingPayment(false);
     }
@@ -124,8 +172,11 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   useEffect(() => {
     if (!visible || !pendingSubscriptionId) return;
     const sub = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'active') {
-        void handleVerifyNow(pendingSubscriptionId, true);
+      const prev = appStateRef.current;
+      appStateRef.current = nextAppState;
+      // Poll Razorpay status cleanly up to 3 times when returning from Chrome / UPI app
+      if ((prev === 'inactive' || prev === 'background') && nextAppState === 'active') {
+        void handleVerifyNow(pendingSubscriptionId, false, undefined, undefined, 3);
       }
     });
     return () => sub.remove();
@@ -164,6 +215,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
         ondismiss: () => {
           setPendingSubscriptionId(null);
           setPendingShortUrl(null);
+          void persistPendingAutoPay(null, null);
           Alert.alert(
             'Plan Not Activated',
             'Razorpay checkout was closed without completing payment. Your plan was not activated.'
@@ -199,6 +251,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
       const subId = state.subscriptionId || null;
       setPendingSubscriptionId(subId);
       setPendingShortUrl(shortUrl || null);
+      await persistPendingAutoPay(subId, shortUrl || null);
 
       if (isWeb && razorpayKeyId && subId) {
         const openedInApp = await openWebRazorpayCheckout(razorpayKeyId, subId);
@@ -227,8 +280,8 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
   };
 
   return (
-    <Modal visible={visible} transparent={false} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+    <Modal visible={visible} transparent={false} statusBarTranslucent={false} animationType="slide" onRequestClose={onClose}>
+      <SafeAreaView style={styles.modalSafeArea}>
         <View style={styles.sheet}>
           <View style={styles.headerRow}>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -468,6 +521,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                   onPress={() => {
                     setPendingSubscriptionId(null);
                     setPendingShortUrl(null);
+                    void persistPendingAutoPay(null, null);
                     Alert.alert(
                       'Plan Not Activated',
                       'Payment was cancelled or not completed. Your plan has not been activated.'
@@ -541,6 +595,12 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
 };
 
 const styles = StyleSheet.create({
+  modalSafeArea: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 34) + 10 : 0,
+    paddingBottom: Platform.OS === 'android' ? 32 : 0,
+  },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.55)',

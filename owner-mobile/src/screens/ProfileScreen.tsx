@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   Linking,
   SafeAreaView,
+  RefreshControl,
 } from 'react-native';
 import { safeStorage } from '../utils/safeStorage';
 import { fastDataCache } from '../services/dataCache';
@@ -60,6 +61,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onActivePropertyChange,
 }) => {
   const mainScrollRef = useRef<any>(null);
+  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => onScrollToTop('profile', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const { user, updateProfile, logout } = useAuth();
   const { language, setLanguage, t, languageOptions } = useLanguage();
@@ -243,78 +245,98 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [isEditingUpi, setIsEditingUpi] = useState(false);
 
   // Load custom profile, banner & live properties from safeStorage / API
-  useEffect(() => {
-    const loadSavedProfileAndProperties = async () => {
-      try {
-        const savedData = await safeStorage.getItem('@staynest_owner_custom_profile');
-        if (savedData) {
-          const parsed = JSON.parse(savedData);
-          if (parsed.fullName) setFullName(parsed.fullName);
-          if (parsed.email) setEmail(parsed.email);
-          if (parsed.phone) setPhone(parsed.phone);
-          if (parsed.location) setLocation(parsed.location);
-          if (parsed.avatarUrl) setAvatarUrl(parsed.avatarUrl);
-          if (parsed.bannerUrl) setBannerUrl(parsed.bannerUrl);
-        }
-        // Always hydrate avatar & banner from backend so photos persist across logout/login
-        try {
-          const remotePhotos = await apiClient<{ avatarUrl?: string; bannerUrl?: string }>('/owner/profile-photos');
-          if (remotePhotos?.avatarUrl) setAvatarUrl(remotePhotos.avatarUrl);
-          if (remotePhotos?.bannerUrl) setBannerUrl(remotePhotos.bannerUrl);
-        } catch {}
-        const savedPayout = await getOwnerPayoutDetails();
-        if (savedPayout.upiId) {
-          setUpiId(savedPayout.upiId);
-          setUpiVerified(savedPayout.upiVerified);
-        }
-        if (savedPayout.accountHolderName) setAccountHolderName(savedPayout.accountHolderName);
-        if (savedPayout.bankName) setBankName(savedPayout.bankName);
-        if (savedPayout.accountNumber) setAccountNumber(savedPayout.accountNumber);
-        if (savedPayout.ifscCode) setIfscCode(savedPayout.ifscCode);
-      } catch (e) {
-        console.log('Error loading saved profile:', e);
+  const loadSavedProfileAndProperties = async () => {
+    try {
+      const savedData = await safeStorage.getItem('@staynest_owner_custom_profile');
+      if (savedData) {
+        const parsed = JSON.parse(savedData);
+        if (parsed.fullName) setFullName(parsed.fullName);
+        if (parsed.email) setEmail(parsed.email);
+        if (parsed.phone) setPhone(parsed.phone);
+        if (parsed.location) setLocation(parsed.location);
+        if (parsed.avatarUrl) setAvatarUrl(parsed.avatarUrl);
+        if (parsed.bannerUrl) setBannerUrl(parsed.bannerUrl);
       }
-
+      // Always hydrate avatar & banner from backend so photos persist across logout/login
       try {
-        const propRes = await apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] }));
-        let loadedProps: Property[] = propRes.content || [];
+        const remotePhotos = await apiClient<{ avatarUrl?: string; bannerUrl?: string }>('/owner/profile-photos');
+        if (remotePhotos?.avatarUrl) setAvatarUrl(remotePhotos.avatarUrl);
+        if (remotePhotos?.bannerUrl) setBannerUrl(remotePhotos.bannerUrl);
+      } catch {}
+      const savedPayout = await getOwnerPayoutDetails();
+      if (savedPayout.upiId) {
+        setUpiId(savedPayout.upiId);
+        setUpiVerified(savedPayout.upiVerified);
+      }
+      if (savedPayout.accountHolderName) setAccountHolderName(savedPayout.accountHolderName);
+      if (savedPayout.bankName) setBankName(savedPayout.bankName);
+      if (savedPayout.accountNumber) setAccountNumber(savedPayout.accountNumber);
+      if (savedPayout.ifscCode) setIfscCode(savedPayout.ifscCode);
+    } catch (e) {
+      console.log('Error loading saved profile:', e);
+    }
 
-        // Merge custom properties saved in safeStorage / localStorage
-        try {
-          const customPropsRaw = await safeStorage.getItem('@staynest_custom_properties');
-          if (customPropsRaw) {
-            const parsedCustom: Property[] = JSON.parse(customPropsRaw);
-            if (Array.isArray(parsedCustom) && parsedCustom.length > 0) {
-              const seenIds = new Set(loadedProps.map((p) => p.id));
-              const uniqueCustom = parsedCustom.filter((p) => p?.id && !seenIds.has(p.id));
-              loadedProps = [...loadedProps, ...uniqueCustom];
-            }
+    try {
+      const propRes = await apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] }));
+      let loadedProps: Property[] = propRes.content || [];
+
+      // Merge custom properties saved in safeStorage / localStorage
+      try {
+        const customPropsRaw = await safeStorage.getItem('@staynest_custom_properties');
+        if (customPropsRaw) {
+          const parsedCustom: Property[] = JSON.parse(customPropsRaw);
+          if (Array.isArray(parsedCustom) && parsedCustom.length > 0) {
+            const seenIds = new Set(loadedProps.map((p) => p.id));
+            const uniqueCustom = parsedCustom.filter((p) => p?.id && !seenIds.has(p.id));
+            loadedProps = [...loadedProps, ...uniqueCustom];
           }
-        } catch {}
-
-        setProperties(loadedProps);
-
-        const activeId =
-          selectedPropertyId ||
-          (typeof window !== 'undefined' && window.localStorage
-            ? window.localStorage.getItem('staynest_active_property_id')
-            : '') ||
-          loadedProps[0]?.id;
-        const activeProp = loadedProps.find((p) => p.id === activeId) || loadedProps[0];
-        if (activeProp) {
-          setPgName(activeProp.name);
-          const floors = getInitialFloorsForProperty(activeProp.id);
-          const roomsCount = floors.reduce((s, f) => s + f.rooms.length, 0);
-          const bedsCount = floors.reduce(
-            (s, f) => s + f.rooms.reduce((rs, r) => rs + r.beds.length, 0),
-            0
-          );
-          setPropStats({ floors: floors.length, rooms: roomsCount, beds: bedsCount });
         }
       } catch {}
-    };
-    loadSavedProfileAndProperties();
+
+      setProperties(loadedProps);
+
+      const activeId =
+        selectedPropertyId ||
+        (typeof window !== 'undefined' && window.localStorage
+          ? window.localStorage.getItem('staynest_active_property_id')
+          : '') ||
+        loadedProps[0]?.id;
+      const activeProp = loadedProps.find((p) => p.id === activeId) || loadedProps[0];
+      if (activeProp) {
+        setPgName(activeProp.name);
+        const floors = getInitialFloorsForProperty(activeProp.id);
+        const roomsCount = floors.reduce((s, f) => s + f.rooms.length, 0);
+        const bedsCount = floors.reduce(
+          (s, f) => s + f.rooms.reduce((rs, r) => rs + r.beds.length, 0),
+          0
+        );
+        setPropStats({ floors: floors.length, rooms: roomsCount, beds: bedsCount });
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    void loadSavedProfileAndProperties();
   }, [selectedPropertyId]);
+
+  const handlePullRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        syncSubscriptionFromServer()
+          .then((s) => {
+            setSubState(s);
+            setIsSubscriptionActive(isProActive(s));
+          })
+          .catch(() => {}),
+        fetchSubscriptionTransactions().then(setSubTransactions).catch(() => {}),
+        loadOwnerKyc(),
+        loadSavedProfileAndProperties(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     const activeProp = properties.find((p) => p.id === selectedPropertyId) || properties[0];
@@ -504,7 +526,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      <ScrollView ref={mainScrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={mainScrollRef}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handlePullRefresh}
+            colors={['#ea580c']}
+            tintColor="#ea580c"
+          />
+        }
+      >
         {/* ─── 1. TOP APP BAR ─── */}
         <View style={styles.topBar}>
           <Image

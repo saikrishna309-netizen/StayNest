@@ -10,6 +10,7 @@ import {
   ScrollView,
   SafeAreaView,
   Platform,
+  StatusBar as RNStatusBar,
   Linking,
   KeyboardAvoidingView,
 } from 'react-native';
@@ -207,7 +208,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" statusBarTranslucent={false} onRequestClose={onClose}>
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -502,7 +503,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FAF7F4',
-    paddingBottom: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 34) + 6 : 0,
+    paddingBottom: Platform.OS === 'android' ? 32 : 10,
   },
   header: {
     backgroundColor: '#ffffff',
