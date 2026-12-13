@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TextInput,
   ScrollView,
   StyleSheet,
+  Platform,
 } from 'react-native';
 
 export interface MatrixUnit {
@@ -112,6 +113,8 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
   submitting = false,
 }) => {
   const [activeTypePicker, setActiveTypePicker] = useState<{ floorIdx: number; unitId: string } | null>(null);
+  const matrixScrollRef = useRef<any>(null);
+  const floorYRef = useRef<Record<number, number>>({});
   const typeOptions = propertyMode === 'RENTAL' ? RENTAL_UNIT_TYPES : PG_UNIT_TYPES;
 
   const totalUnits = floors.reduce((sum, f) => sum + f.units.length, 0);
@@ -218,6 +221,9 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
       ],
     };
     onChangeFloors([...floors, newFloor]);
+    setTimeout(() => {
+      matrixScrollRef.current?.scrollToEnd({ animated: true });
+    }, 90);
   };
 
   const handleUpdateUnit = (floorIdx: number, unitId: string, patch: Partial<MatrixUnit>) => {
@@ -266,9 +272,22 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
         </Text>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 410 }}>
+      <ScrollView
+        ref={matrixScrollRef}
+        showsVerticalScrollIndicator={false}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 200 }}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+      >
         {floors.map((floor, fIdx) => (
-          <View key={floor.floor_number} style={styles.floorCard}>
+          <View
+            key={floor.floor_number}
+            style={styles.floorCard}
+            onLayout={(e) => {
+              floorYRef.current[floor.floor_number] = e.nativeEvent.layout.y;
+            }}
+          >
             {/* Floor Header */}
             <View style={styles.floorHeaderRow}>
               <Text style={styles.floorTitle}>{floor.label}</Text>
@@ -353,6 +372,14 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                             keyboardType="numeric"
                             placeholder="9500"
                             placeholderTextColor="#cbd5e1"
+                            onFocus={() => {
+                              const y = floorYRef.current[floor.floor_number];
+                              if (typeof y === 'number') {
+                                setTimeout(() => {
+                                  matrixScrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+                                }, 140);
+                              }
+                            }}
                             onChangeText={(val) => {
                               const cleaned = val.replace(/\D/g, '');
                               const num = cleaned ? parseInt(cleaned, 10) : 0;
@@ -373,6 +400,14 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
                             keyboardType="numeric"
                             placeholder="9500"
                             placeholderTextColor="#cbd5e1"
+                            onFocus={() => {
+                              const y = floorYRef.current[floor.floor_number];
+                              if (typeof y === 'number') {
+                                setTimeout(() => {
+                                  matrixScrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+                                }, 140);
+                              }
+                            }}
                             onChangeText={(val) => {
                               const cleaned = val.replace(/\D/g, '');
                               const num = cleaned ? parseInt(cleaned, 10) : 0;
@@ -433,26 +468,34 @@ export const FloorUnitMatrixBuilder: React.FC<FloorUnitMatrixBuilderProps> = ({
         </TouchableOpacity>
       </ScrollView>
 
-      {/* Primary CTA */}
-      <TouchableOpacity
-        style={[styles.generateCtaBtn, (submitting || totalUnits === 0) && { opacity: 0.65 }]}
-        onPress={onSubmit}
-        disabled={submitting || totalUnits === 0}
-        activeOpacity={0.85}
-      >
-        <Text style={styles.generateCtaText}>
-          {submitting
-            ? 'Saving Property...'
-            : `Generate ${totalUnits} ${propertyMode === 'PG' ? 'Rooms' : 'Units'} & Save Property`}
-        </Text>
-      </TouchableOpacity>
+      {/* Primary CTA (stays cleanly above Android nav bar) */}
+      <View style={styles.footerWrap}>
+        <TouchableOpacity
+          style={[styles.generateCtaBtn, (submitting || totalUnits === 0) && { opacity: 0.65 }]}
+          onPress={onSubmit}
+          disabled={submitting || totalUnits === 0}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.generateCtaText}>
+            {submitting
+              ? 'Saving Property...'
+              : `Generate ${totalUnits} ${propertyMode === 'PG' ? 'Rooms' : 'Units'} & Save Property`}
+          </Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
     width: '100%',
+  },
+  footerWrap: {
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'android' ? 12 : 4,
+    backgroundColor: 'transparent',
   },
   headerRow: {
     flexDirection: 'row',

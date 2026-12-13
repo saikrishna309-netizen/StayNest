@@ -60,36 +60,92 @@ export const parseGoogleComponents = (
 };
 
 /**
- * Requests foreground location permission via expo-location (when installed) or browser/native geolocation,
- * returning GPS coordinates with Accuracy.Balanced, or prompting Settings if denied.
+ * Requests foreground location permission via expo-location (native Android/iOS) or browser geolocation (Web),
+ * checks if device GPS services are enabled, and fetches coordinates with high->balanced accuracy fallback.
  */
 export const requestBalancedGpsCoordinates = async (): Promise<{ latitude: number; longitude: number } | null> => {
-  try {
-    // Dynamic require so builds succeed even when expo-location is not installed in Expo Go/Web
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const ExpoLocation = Platform.OS !== 'web' ? require('expo-location') : null;
-    if (ExpoLocation?.requestForegroundPermissionsAsync && ExpoLocation?.getCurrentPositionAsync) {
-      const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
+  if (Platform.OS !== 'web') {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const ExpoLocation = require('expo-location');
+      if (ExpoLocation?.requestForegroundPermissionsAsync) {
+        const { status } = await ExpoLocation.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert(
+            'Location Permission Required',
+            'Please allow Location access in Settings to fetch your exact PG address automatically.',
+            [
+              { text: 'Enter Manually', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+            ]
+          );
+          return null;
+        }
+
+        if (ExpoLocation.hasServicesEnabledAsync) {
+          const servicesEnabled = await ExpoLocation.hasServicesEnabledAsync().catch(() => true);
+          if (!servicesEnabled) {
+            Alert.alert(
+              'Turn On Device Location (GPS)',
+              'Phone Location/GPS is currently turned OFF. Turn on Location in your phone Quick Settings or Settings and tap again.',
+              [
+                { text: 'Enter Manually', style: 'cancel' },
+                { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
+              ]
+            );
+            return null;
+          }
+        }
+
+        // 1. Try fresh accurate fix (Balanced works fast both indoors & outdoors on Android Fused Location)
+        try {
+          const pos = await Promise.race([
+            ExpoLocation.getCurrentPositionAsync({
+              accuracy: ExpoLocation.Accuracy?.Balanced ?? 3,
+            }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 9000)),
+          ]);
+          if (pos?.coords?.latitude && pos?.coords?.longitude) {
+            return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+          }
+        } catch {}
+
+        // 2. Fallback to Low / Network cell+WiFi accuracy if indoor GPS lock timed out
+        try {
+          const lowPos = await Promise.race([
+            ExpoLocation.getCurrentPositionAsync({
+              accuracy: ExpoLocation.Accuracy?.Low ?? 2,
+            }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+          ]);
+          if (lowPos?.coords?.latitude && lowPos?.coords?.longitude) {
+            return { latitude: lowPos.coords.latitude, longitude: lowPos.coords.longitude };
+          }
+        } catch {}
+
+        // 3. Fallback to most recent system cached fix
+        if (ExpoLocation.getLastKnownPositionAsync) {
+          try {
+            const last = await ExpoLocation.getLastKnownPositionAsync({ maxAge: 300000 });
+            if (last?.coords?.latitude && last?.coords?.longitude) {
+              return { latitude: last.coords.latitude, longitude: last.coords.longitude };
+            }
+          } catch {}
+        }
+
         Alert.alert(
-          'Location Permission Denied',
-          'Please allow Location access in Settings to auto-fill your PG address, or enter your address manually.',
+          'Unable to Fetch GPS Fix',
+          'Could not get a live GPS signal right now. Move near a window or search your street/area in the search bar above.',
           [
-            { text: 'Enter Manually', style: 'cancel' },
+            { text: 'OK', style: 'cancel' },
             { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) },
           ]
         );
         return null;
       }
-      const pos = await ExpoLocation.getCurrentPositionAsync({
-        accuracy: ExpoLocation.Accuracy?.Balanced ?? 3,
-      });
-      if (pos?.coords?.latitude && pos?.coords?.longitude) {
-        return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-      }
+    } catch {
+      // Fall through to browser/Android fallback
     }
-  } catch {
-    // Fall through to standard geolocation API
   }
 
   if (Platform.OS === 'android') {
@@ -121,14 +177,14 @@ export const requestBalancedGpsCoordinates = async (): Promise<{ latitude: numbe
 
   try {
     return await getPositionWithOptions({
-      enableHighAccuracy: false,
-      timeout: 5000,
+      enableHighAccuracy: true,
+      timeout: 7000,
       maximumAge: 30000,
     });
   } catch {
     Alert.alert(
       'Unable to Fetch GPS',
-      'Could not read your device location. Please enter your address manually below.',
+      'Could not read your device location. Please turn on GPS or search your street/colony above.',
       Platform.OS !== 'web'
         ? [
             { text: 'Enter Manually', style: 'cancel' },
@@ -218,14 +274,14 @@ export const reverseGeocodeCoords = async (
   }
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 2000);
+  const timer = setTimeout(() => ctrl.abort(), 4500);
 
   const nomHeaders: Record<string, string> = { 'Accept-Language': 'en' };
   if (Platform.OS !== 'web') {
-    nomHeaders['User-Agent'] = 'StayNests-Owner-App/1.0';
+    nomHeaders['User-Agent'] = 'StayNests-Owner-App/1.0 (contact@staynests.com)';
   }
 
-  // 1. Run Nominatim, Photon, and BigDataCloud concurrently so actual street address is fetched fast
+  // 1. Run Nominatim, Photon, and BigDataCloud concurrently so actual street/colony address is fetched reliably
   const [nomResult, photonResult, bdcResult] = await Promise.allSettled([
     fetch(
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
@@ -242,24 +298,28 @@ export const reverseGeocodeCoords = async (
   ]);
   clearTimeout(timer);
 
-  // Parse Nominatim details if available (richest Indian street/house/pincode)
+  // Parse Nominatim details if available (richest Indian street/house/colony/pincode)
   if (nomResult.status === 'fulfilled' && nomResult.value) {
     const nom = nomResult.value;
     const addr = nom?.address || {};
-    const streetParts = [
-      addr.building || addr.house_number,
-      addr.road || addr.street,
-      addr.suburb || addr.neighbourhood || addr.residential,
+    const rawParts = [
+      addr.house_number || addr.building || addr.amenity || addr.shop,
+      addr.road || addr.street || addr.pedestrian || addr.footway,
+      addr.residential || addr.neighbourhood || addr.quarter || addr.suburb,
     ].filter(Boolean);
+    const streetParts = Array.from(new Set(rawParts.map((s: any) => String(s).trim()).filter(Boolean)));
 
     if (streetParts.length > 0) {
       result.addressLine = streetParts.join(', ');
+    } else if (nom.display_name) {
+      result.addressLine = String(nom.display_name).split(',').slice(0, 3).map((x: string) => x.trim()).filter(Boolean).join(', ');
     }
-    if (addr.suburb || addr.neighbourhood || addr.subdistrict) {
-      result.locality = String(addr.suburb || addr.neighbourhood || addr.subdistrict).trim();
+    const locStr = addr.suburb || addr.neighbourhood || addr.quarter || addr.residential || addr.city_district || addr.subdistrict;
+    if (locStr) {
+      result.locality = String(locStr).trim();
     }
-    if (addr.city || addr.town || addr.village || addr.county) {
-      result.cityName = String(addr.city || addr.town || addr.village || addr.county).trim();
+    if (addr.city || addr.town || addr.village || addr.state_district || addr.county) {
+      result.cityName = String(addr.city || addr.town || addr.village || addr.state_district || addr.county).trim();
     }
     if (addr.state) {
       result.stateName = String(addr.state).trim();

@@ -11,12 +11,15 @@ import {
   RefreshControl,
   Modal,
   Platform,
+  KeyboardAvoidingView,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { apiClient } from '../api/client';
 import { safeStorage } from '../utils/safeStorage';
+import { fastDataCache } from '../services/dataCache';
 import { logActivity } from '../services/activityLogService';
-import { onScrollToTop } from '../utils/appEvents';
+import { onScrollToTop, onDataChanged, emitDataChanged, onOpenAddExpense } from '../utils/appEvents';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentInvoice, Expense, Property, Tenant } from '../types';
@@ -121,16 +124,31 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   useEffect(() => {
     loadFinanceData();
 
+    const unsubData = onDataChanged(() => {
+      void loadFinanceData(true);
+    });
+    const unsubOpenExp = onOpenAddExpense(() => {
+      setShowExpenseForm(true);
+      setTimeout(() => mainScrollRef.current?.scrollTo({ y: 0, animated: true }), 80);
+    });
+
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       const handleExpenseAdded = () => loadFinanceData(true);
       window.addEventListener('staynest_expense_added', handleExpenseAdded);
       window.addEventListener('storage', handleExpenseAdded);
 
-  return () => {
+      return () => {
+        unsubData();
+        unsubOpenExp();
         window.removeEventListener('staynest_expense_added', handleExpenseAdded);
         window.removeEventListener('storage', handleExpenseAdded);
       };
     }
+
+    return () => {
+      unsubData();
+      unsubOpenExp();
+    };
   }, []);
 
   const handleRefresh = async () => {
@@ -157,6 +175,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
       setMonthlyBills(billsRes || []);
 
       let customTenantsList: Tenant[] = [];
+      let cachedTenantsList: Tenant[] = [];
       try {
         const storedCustomTenants = await safeStorage.getItem('@staynest_custom_tenants');
         if (storedCustomTenants) {
@@ -167,77 +186,116 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
         }
       } catch {}
 
-      let loadedTenants = mergePortfolioTenants(tenRes.content || [], customTenantsList);
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const cachedT = window.localStorage.getItem('staynest_cached_tenants');
-          const parsedT = cachedT ? JSON.parse(cachedT) : [];
-          loadedTenants = loadedTenants.map((lt) => {
+      try {
+        const safeCachedT = await safeStorage.getItem('@staynest_cached_tenants');
+        const webCachedT =
+          !safeCachedT && typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem('staynest_cached_tenants')
+            : null;
+        const rawCached = safeCachedT || webCachedT;
+        if (rawCached) {
+          const parsedCached = JSON.parse(rawCached);
+          if (Array.isArray(parsedCached)) cachedTenantsList = parsedCached;
+        }
+      } catch {}
+
+      const apiAndMockIds = [
+        ...(tenRes.content || []),
+        ...customTenantsList,
+        ...cachedTenantsList,
+      ];
+      const paidOverrides: Record<string, boolean> = {};
+      await Promise.all(
+        apiAndMockIds.map(async (lt) => {
+          try {
             const cleanPhone = lt.phone ? lt.phone.replace(/[^0-9]/g, '') : '';
-            const isPaidDirect =
-              window.localStorage.getItem(`staynest_paid_${lt.id}`) === 'PAID' ||
-              (cleanPhone ? window.localStorage.getItem(`staynest_paid_${cleanPhone}`) === 'PAID' : false);
-            const match = Array.isArray(parsedT)
-              ? parsedT.find((p: any) => p.id === lt.id || p.phone === lt.phone || p.fullName === lt.fullName)
-              : null;
-            if (isPaidDirect || (match && match.rentStatus === 'PAID')) {
-              return { ...lt, rentStatus: 'PAID' as const, outstandingPaise: 0 };
+            const safeById = await safeStorage.getItem(`@staynest_paid_${lt.id}`);
+            const safeByPhone = cleanPhone ? await safeStorage.getItem(`@staynest_paid_${cleanPhone}`) : null;
+            const webById =
+              typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(`staynest_paid_${lt.id}`)
+                : null;
+            const webByPhone =
+              cleanPhone && typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(`staynest_paid_${cleanPhone}`)
+                : null;
+            const cachedMatch = cachedTenantsList.find(
+              (p: any) => p.id === lt.id || (p.phone && p.phone === lt.phone)
+            );
+            if (
+              safeById === 'PAID' ||
+              safeByPhone === 'PAID' ||
+              webById === 'PAID' ||
+              webByPhone === 'PAID' ||
+              (cachedMatch && cachedMatch.rentStatus === 'PAID')
+            ) {
+              paidOverrides[lt.id] = true;
             }
-            return lt;
-          });
-        } catch {}
-      }
+          } catch {}
+        })
+      );
+
+      const loadedTenants = mergePortfolioTenants(
+        tenRes.content || [],
+        customTenantsList,
+        paidOverrides,
+        cachedTenantsList
+      );
       setTenants(loadedTenants);
 
       let loadedExpenses = expRes.content || [];
 
-      // Merge localStorage cached & custom expenses without dropping backend expenses
+      const mergeExpenseRaw = (rawJson: string | null) => {
+        if (!rawJson) return;
+        try {
+          const parsed = JSON.parse(rawJson);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const existingIds = new Set(loadedExpenses.map((e) => e.id));
+            const newItems = parsed.filter((e: any) => e?.id && !existingIds.has(e.id));
+            loadedExpenses = [...newItems, ...loadedExpenses];
+          }
+        } catch {}
+      };
+
+      const safeCachedExp = await safeStorage.getItem('@staynest_cached_expenses').catch(() => null);
+      const safeCustomExp = await safeStorage.getItem('@staynest_custom_expenses').catch(() => null);
+      mergeExpenseRaw(safeCachedExp);
+      mergeExpenseRaw(safeCustomExp);
+
       if (typeof window !== 'undefined' && window.localStorage) {
-        const cachedExp = window.localStorage.getItem('staynest_cached_expenses');
-        if (cachedExp) {
-          try {
-            const parsed = JSON.parse(cachedExp);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              const existingIds = new Set(loadedExpenses.map((e) => e.id));
-              const newItems = parsed.filter((e: any) => e?.id && !existingIds.has(e.id));
-              loadedExpenses = [...newItems, ...loadedExpenses];
-            }
-          } catch {}
-        }
-
-        // Merge custom electricity and added expenses
-        const customExp = window.localStorage.getItem('staynest_custom_expenses');
-        if (customExp) {
-          try {
-            const parsedCustom = JSON.parse(customExp);
-            if (Array.isArray(parsedCustom) && parsedCustom.length > 0) {
-              const existingIds = new Set(loadedExpenses.map((e) => e.id));
-              const newItems = parsedCustom.filter((e: any) => !existingIds.has(e.id));
-              loadedExpenses = [...newItems, ...loadedExpenses];
-            }
-          } catch {}
-        }
-
-        const cachedBills = window.localStorage.getItem('staynest_fixed_bills');
-        if (cachedBills) {
-          try {
-            const parsedB = JSON.parse(cachedBills);
-            if (Array.isArray(parsedB) && parsedB.length > 0) {
-              setFixedBills(parsedB);
-            }
-          } catch {}
-        }
-
-        const cachedPnl = window.localStorage.getItem('staynest_historical_monthly_pnl');
-        if (cachedPnl) {
-          try {
-            const parsedP = JSON.parse(cachedPnl);
-            if (Array.isArray(parsedP) && parsedP.length > 0) {
-              setCustomPastMonths(parsedP);
-            }
-          } catch {}
-        }
+        if (!safeCachedExp) mergeExpenseRaw(window.localStorage.getItem('staynest_cached_expenses'));
+        if (!safeCustomExp) mergeExpenseRaw(window.localStorage.getItem('staynest_custom_expenses'));
       }
+
+      try {
+        const safeBills = await safeStorage.getItem('@staynest_fixed_bills');
+        const webBills =
+          !safeBills && typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem('staynest_fixed_bills')
+            : null;
+        const billsRaw = safeBills || webBills;
+        if (billsRaw) {
+          const parsedB = JSON.parse(billsRaw);
+          if (Array.isArray(parsedB) && parsedB.length > 0) {
+            setFixedBills(parsedB);
+          }
+        }
+      } catch {}
+
+      try {
+        const safePnl = await safeStorage.getItem('@staynest_historical_monthly_pnl');
+        const webPnl =
+          !safePnl && typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem('staynest_historical_monthly_pnl')
+            : null;
+        const pnlRaw = safePnl || webPnl;
+        if (pnlRaw) {
+          const parsedP = JSON.parse(pnlRaw);
+          if (Array.isArray(parsedP) && parsedP.length > 0) {
+            setCustomPastMonths(parsedP);
+          }
+        }
+      } catch {}
 
       setInvoices(invRes.content || []);
       setExpenses(loadedExpenses);
@@ -309,6 +367,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
       const updated = [newExp, ...expenses];
       setExpenses(updated);
+      await safeStorage.setItem('@staynest_cached_expenses', JSON.stringify(updated)).catch(() => {});
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem('staynest_cached_expenses', JSON.stringify(updated));
       }
@@ -319,6 +378,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
         subtitle: category.toUpperCase(),
         amountRupees: parsedAmount,
       });
+      fastDataCache.invalidateAll();
+      emitDataChanged();
 
       showGlassSuccess({
         title: 'Expense Recorded',
@@ -377,9 +438,12 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
       const updatedList = expenses.map((e) => (e.id === editingExpense.id ? updatedExpense : e));
       setExpenses(updatedList);
+      await safeStorage.setItem('@staynest_cached_expenses', JSON.stringify(updatedList)).catch(() => {});
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem('staynest_cached_expenses', JSON.stringify(updatedList));
       }
+      fastDataCache.invalidateAll();
+      emitDataChanged();
 
       showGlassSuccess({
         title: 'Expense Updated',
@@ -405,9 +469,12 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
         const filtered = expenses.filter((e) => e.id !== expenseId);
         setExpenses(filtered);
+        await safeStorage.setItem('@staynest_cached_expenses', JSON.stringify(filtered)).catch(() => {});
         if (typeof window !== 'undefined' && window.localStorage) {
           window.localStorage.setItem('staynest_cached_expenses', JSON.stringify(filtered));
         }
+        fastDataCache.invalidateAll();
+        emitDataChanged();
 
         setEditingExpense(null);
         Alert.alert('✓ Deleted', 'Expense record removed from ledger');
@@ -432,10 +499,12 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   const handleToggleBillStatus = (billId: string) => {
     const updated = fixedBills.map((b) => (b.id === billId ? { ...b, isPaidThisMonth: !b.isPaidThisMonth } : b));
     setFixedBills(updated);
+    void safeStorage.setItem('@staynest_fixed_bills', JSON.stringify(updated)).catch(() => {});
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem('staynest_fixed_bills', JSON.stringify(updated));
-      window.dispatchEvent(new Event('staynest_expense_added'));
     }
+    fastDataCache.invalidateAll();
+    emitDataChanged();
   };
 
   // Fixed Bills Calculations (Monthly & Yearly)
@@ -469,6 +538,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
     const updated = [newEntry, ...customPastMonths.filter((m) => m.month !== fullMonthName)];
     setCustomPastMonths(updated);
+    void safeStorage.setItem('@staynest_historical_monthly_pnl', JSON.stringify(updated)).catch(() => {});
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem('staynest_historical_monthly_pnl', JSON.stringify(updated));
     }
@@ -488,10 +558,11 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
     const doDelete = () => {
       const updated = customPastMonths.filter((m) => m.id !== id);
       setCustomPastMonths(updated);
+      void safeStorage.setItem('@staynest_historical_monthly_pnl', JSON.stringify(updated)).catch(() => {});
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem('staynest_historical_monthly_pnl', JSON.stringify(updated));
       }
-      setSelectedBarMonth('Nov 2026');
+      setSelectedBarMonth(new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }));
       Alert.alert('Deleted', `Historical record for ${monthName} removed.`);
     };
 
@@ -646,7 +717,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
     : null;
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
       {/* ─── 1. TOP HEADER ─── */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
@@ -675,10 +746,16 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
           </View>
           <TouchableOpacity
             style={styles.addBtn}
-            onPress={() => setShowExpenseForm(!showExpenseForm)}
+            onPress={() => {
+              const next = !showExpenseForm;
+              setShowExpenseForm(next);
+              if (next) {
+                setTimeout(() => mainScrollRef.current?.scrollTo({ y: 0, animated: true }), 60);
+              }
+            }}
             activeOpacity={0.8}
           >
-            <Text style={styles.addBtnText}>+ Log Expense</Text>
+            <Text style={styles.addBtnText}>{showExpenseForm ? 'Close Form' : '+ Log Expense'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -818,7 +895,84 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
           />
         }
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
+        {/* ─── LOG EXPENSE / OPERATION BOX (DOCKED AT TOP WHEN ACTIVE) ─── */}
+        {showExpenseForm && (
+          <View style={styles.formCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={styles.formTitle}>Log Operational Expense</Text>
+              <TouchableOpacity onPress={() => setShowExpenseForm(false)}>
+                <Text style={{ fontSize: 14, color: '#64748b', fontWeight: '800' }}>✕ Close</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+              {STANDARD_EXPENSES.map((tpl) => (
+                <TouchableOpacity
+                  key={`top-tpl-${tpl.category}`}
+                  style={[
+                    styles.templateChip,
+                    category === tpl.category && styles.templateChipActive,
+                  ]}
+                  onPress={() => handleSelectTemplate(tpl)}
+                >
+                  <Text
+                    style={[
+                      styles.templateChipText,
+                      category === tpl.category && styles.templateChipTextActive,
+                    ]}
+                  >
+                    {tpl.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.label}>TITLE / DESCRIPTION</Text>
+            <TextInput
+              style={styles.input}
+              value={title}
+              onChangeText={setTitle}
+              placeholder="e.g. BESCOM Electricity Bill"
+            />
+
+            <View style={styles.row}>
+              <View style={styles.col}>
+                <Text style={styles.label}>AMOUNT (₹)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={amountRupees}
+                  onChangeText={setAmountRupees}
+                  keyboardType="numeric"
+                  placeholder="3500"
+                />
+              </View>
+              <View style={styles.col}>
+                <Text style={styles.label}>CATEGORY</Text>
+                <TextInput
+                  style={styles.input}
+                  value={category}
+                  onChangeText={setCategory}
+                  placeholder="ELECTRICITY"
+                />
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.saveBtn, submittingExpense && { opacity: 0.6 }]}
+              onPress={handleCreateExpense}
+              disabled={submittingExpense}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.saveBtnText}>
+                {submittingExpense ? 'Saving...' : 'Add Expense Record'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* ─── 2. INTERACTIVE MONTHLY PROFIT & LOSS GRAPH ─── */}
         <View style={styles.chartCard}>
           <View style={styles.chartHeaderRow}>
@@ -1134,8 +1288,8 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
 
         {/* ─── 4. QUICK ADD STANDARD EXPENSES TEMPLATES ─── */}
         <View style={styles.quickExpensesCard}>
-          <Text style={styles.quickExpensesTitle}>⚡ QUICK ADD OPERATIONAL EXPENSE</Text>
-          <Text style={styles.quickExpensesSub}>Tap any template to pre-fill expense amount & category:</Text>
+          <Text style={styles.quickExpensesTitle}>QUICK ADD OPERATIONAL EXPENSE</Text>
+          <Text style={styles.quickExpensesSub}>Tap any template to open the Log Operational Expense form:</Text>
           <View style={styles.templatesGrid}>
             {STANDARD_EXPENSES.map((tpl) => (
               <TouchableOpacity
@@ -1144,7 +1298,10 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
                   styles.templateChip,
                   category === tpl.category && showExpenseForm && styles.templateChipActive,
                 ]}
-                onPress={() => handleSelectTemplate(tpl)}
+                onPress={() => {
+                  handleSelectTemplate(tpl);
+                  setTimeout(() => mainScrollRef.current?.scrollTo({ y: 0, animated: true }), 60);
+                }}
               >
                 <Text
                   style={[
@@ -1158,59 +1315,6 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
             ))}
           </View>
         </View>
-
-        {/* ─── 5. LOG EXPENSE FORM ─── */}
-        {showExpenseForm && (
-          <View style={styles.formCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={styles.formTitle}>Log Operational Expense</Text>
-              <TouchableOpacity onPress={() => setShowExpenseForm(false)}>
-                <Text style={{ fontSize: 14, color: '#64748b', fontWeight: '800' }}>✕ Close</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.label}>TITLE / DESCRIPTION</Text>
-            <TextInput
-              style={styles.input}
-              value={title}
-              onChangeText={setTitle}
-              placeholder="e.g. BESCOM Electricity Bill"
-            />
-
-            <View style={styles.row}>
-              <View style={styles.col}>
-                <Text style={styles.label}>AMOUNT (₹)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={amountRupees}
-                  onChangeText={setAmountRupees}
-                  keyboardType="numeric"
-                  placeholder="3500"
-                />
-              </View>
-              <View style={styles.col}>
-                <Text style={styles.label}>CATEGORY</Text>
-                <TextInput
-                  style={styles.input}
-                  value={category}
-                  onChangeText={setCategory}
-                  placeholder="ELECTRICITY"
-                />
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.saveBtn, submittingExpense && { opacity: 0.6 }]}
-              onPress={handleCreateExpense}
-              disabled={submittingExpense}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.saveBtnText}>
-                {submittingExpense ? 'Saving...' : 'Add Expense Record'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
 
         {/* ─── 6. RECENT EXPENSES FOR SELECTED MONTH ─── */}
         <View style={{ marginTop: 24, marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1287,9 +1391,10 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
         visible={!!editingExpense}
         transparent
         animationType="fade"
+        statusBarTranslucent={false}
         onRequestClose={() => setEditingExpense(null)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={styles.modalCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View>
@@ -1359,11 +1464,11 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
                 disabled={deletingExpense}
                 activeOpacity={0.8}
               >
-                <Text style={styles.modalDeleteBtnText}>🗑️ Delete</Text>
+                <Text style={styles.modalDeleteBtnText}>Delete</Text>
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ─── MODAL: ADD HISTORICAL / PAST MONTH DATA (REQUIREMENT 1) ─── */}
@@ -1371,9 +1476,10 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
         visible={showAddPastMonthModal}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setShowAddPastMonthModal(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={styles.modalCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View>
@@ -1484,7 +1590,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
               <Text style={styles.savePastMonthBtnText}>✓ Save Historical Month Record</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       <MonthYearPickerModal
         visible={showMonthYearPicker}
@@ -1492,7 +1598,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
         onSelect={setSelectedMonth}
         onClose={() => setShowMonthYearPicker(false)}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -1503,7 +1609,7 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: 'transparent',
-    paddingTop: 50,
+    paddingTop: Platform.OS === 'android' ? Math.max((RNStatusBar.currentHeight || 0) + 8, 22) : 50,
     paddingBottom: 14,
     paddingHorizontal: 16,
     borderBottomWidth: 1,

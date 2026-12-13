@@ -135,11 +135,30 @@ export const computeOccupancyMetrics = (
   };
 };
 
+export const getTenantDepositDueRupees = (t: any): number => {
+  if (!t) return 0;
+  if (typeof t.depositDuePaise === 'number') {
+    return Math.max(0, Math.round(t.depositDuePaise / 100));
+  }
+  const expPaise =
+    typeof t.expectedDepositPaise === 'number'
+      ? t.expectedDepositPaise
+      : typeof t.securityDepositPaise === 'number'
+        ? t.securityDepositPaise
+        : typeof t.depositPaise === 'number'
+          ? t.depositPaise
+          : 0;
+  if (expPaise > 0 && typeof t.depositPaidPaise === 'number') {
+    return Math.max(0, Math.round((expPaise - t.depositPaidPaise) / 100));
+  }
+  return 0;
+};
+
 /**
  * Compute rent collection metrics for Dashboard & Tenant Management.
  * - Expected Rent = sum of monthly rent for all active tenants
  * - Collected Rent = sum of verified payments / paid rent for that month
- * - Pending Due = Expected Rent - Collected Rent
+ * - Pending Due = Unpaid Rent + Unpaid Electricity + Unpaid Deposit/Advance (excluded from Collection)
  * - Collection Rate = Expected Rent === 0 ? 0 : Math.round((Collected / Expected) * 100)
  * - Rent Due Count = exact count of active tenants where Due Pending > 0
  */
@@ -279,10 +298,11 @@ export const computeCollectionMetrics = (
       const total = billForMonth.totalPayable || billForMonth.baseRent || 0;
       const paid = Math.max(0, billForMonth.paidAmount || 0);
       const due = Math.max(0, total - paid);
+      const depositDue = getTenantDepositDueRupees(t);
       expectedRent += total;
       collectedRent += paid;
-      pendingDue += due;
-      if (due > 0) rentDueCount += 1;
+      pendingDue += due + depositDue;
+      if (due + depositDue > 0) rentDueCount += 1;
       return;
     }
 
@@ -319,9 +339,10 @@ export const computeCollectionMetrics = (
           : baseRent;
     const rentPaid = Math.max(0, baseRent - rentDue);
 
+    const depositDue = getTenantDepositDueRupees(t);
     const totalExpected = baseRent + elecBill;
     const totalPaid = rentPaid + elecPaid;
-    const totalDue = rentDue + elecDue;
+    const totalDue = rentDue + elecDue + depositDue;
 
     expectedRent += totalExpected;
     collectedRent += totalPaid;
@@ -480,25 +501,78 @@ export const computeMonthlyInvoiceTotal = ({
 
 /**
  * Merges API tenants, default portfolio tenants, locally onboarded custom tenants,
- * and cached payment statuses into one consistent tenant list.
+ * and cached payment/deposit overrides into one consistent tenant list across Home, Tenants, and Finance.
  */
 export const mergePortfolioTenants = (
   apiTenants: Tenant[],
-  customTenants: Tenant[] = []
+  customTenants: Tenant[] = [],
+  paidOverrides?: Record<string, boolean>,
+  cachedTenants: Tenant[] = []
 ): Tenant[] => {
+  const customById = new Map<string, any>(customTenants.map((c) => [c.id, c]));
+  const cachedById = new Map<string, any>(cachedTenants.map((c) => [c.id, c]));
   const existingPhones = new Set(apiTenants.map((t) => t.phone));
   const existingIds = new Set(apiTenants.map((t) => t.id));
+
+  const enrichedApi: Tenant[] = apiTenants.map((t: any) => {
+    const customMatch = customById.get(t.id);
+    const cachedMatch = cachedById.get(t.id);
+    const localMeta = customMatch || cachedMatch;
+    if (!localMeta) {
+      if (paidOverrides && paidOverrides[t.id] === true) {
+        return { ...t, rentStatus: 'PAID', outstandingPaise: 0 };
+      }
+      return t;
+    }
+    const merged: any = {
+      ...t,
+      depositDuePaise:
+        typeof localMeta.depositDuePaise === 'number' ? localMeta.depositDuePaise : t.depositDuePaise,
+      expectedDepositPaise:
+        typeof localMeta.expectedDepositPaise === 'number'
+          ? localMeta.expectedDepositPaise
+          : t.expectedDepositPaise,
+      depositPaidPaise:
+        typeof localMeta.depositPaidPaise === 'number'
+          ? localMeta.depositPaidPaise
+          : t.depositPaidPaise,
+      electricityBillPaise:
+        typeof localMeta.electricityBillPaise === 'number'
+          ? localMeta.electricityBillPaise
+          : t.electricityBillPaise,
+      electricityPaidPaise:
+        typeof localMeta.electricityPaidPaise === 'number'
+          ? localMeta.electricityPaidPaise
+          : t.electricityPaidPaise,
+      electricityDuePaise:
+        typeof localMeta.electricityDuePaise === 'number'
+          ? localMeta.electricityDuePaise
+          : t.electricityDuePaise,
+      stayStatus: localMeta.stayStatus === 'TERMINATED' ? 'TERMINATED' : t.stayStatus,
+      aadhaarNumber: t.aadhaarNumber || localMeta.aadhaarNumber,
+      aadhaarFrontUrl: t.aadhaarFrontUrl || localMeta.aadhaarFrontUrl,
+      aadhaarBackUrl: t.aadhaarBackUrl || localMeta.aadhaarBackUrl,
+      kycStatus: t.kycStatus || localMeta.kycStatus,
+    };
+    if (customMatch && typeof customMatch._localPaymentUpdatedAt === 'number') {
+      merged.outstandingPaise = customMatch.outstandingPaise;
+      merged.rentStatus = customMatch.rentStatus;
+    } else if (paidOverrides && paidOverrides[t.id] === true) {
+      merged.rentStatus = 'PAID';
+      merged.outstandingPaise = 0;
+    }
+    return merged;
+  });
+
   let merged: Tenant[] = [
-    ...apiTenants,
+    ...enrichedApi,
     ...DEFAULT_PORTFOLIO_TENANTS.filter((mt) => !existingPhones.has(mt.phone) && !existingIds.has(mt.id)),
   ];
 
   if (customTenants.length > 0) {
-    const cIds = new Set(customTenants.map((c) => c.id));
-    merged = [
-      ...customTenants,
-      ...merged.filter((lt) => !cIds.has(lt.id)),
-    ];
+    const mergedIds = new Set(merged.map((m) => m.id));
+    const offlineOnlyCustom = customTenants.filter((c) => !mergedIds.has(c.id));
+    merged = [...offlineOnlyCustom, ...merged];
   }
 
   return merged.map((t) => ({

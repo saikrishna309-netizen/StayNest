@@ -116,7 +116,7 @@ class FastDataCache {
       'invoices',
       this.invoices,
       (e) => { this.invoices = e; },
-      async () => (await apiClient<{ content: RentInvoice[] }>('/owner/invoices')).content || [],
+      async () => (await apiClient<{ content: RentInvoice[] }>('/owner/rent-invoices')).content || [],
       forceRefresh,
       []
     );

@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   SafeAreaView,
   ScrollView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +18,7 @@ import {
 } from 'react-native';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { MaintenanceIssue, Property } from '../../types';
+import { getInitialFloorsForProperty, isValidUuid } from '../../services/propertyDataService';
 import { safeStorage } from '../../utils/safeStorage';
 import { showGlassSuccess } from '../glass/GlassSuccessModal';
 import { pickImageFromDevice } from '../../utils/imagePicker';
@@ -27,6 +30,7 @@ interface LogIssueModalProps {
   properties: Property[];
   initialPropertyId?: string;
   initialSelectedIssueId?: string | null;
+  initialViewMode?: 'FORM' | 'HISTORY';
   onIssueLogged?: () => void;
 }
 
@@ -147,9 +151,10 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
   properties,
   initialPropertyId,
   initialSelectedIssueId,
+  initialViewMode,
   onIssueLogged,
 }) => {
-  const [viewMode, setViewMode] = useState<'FORM' | 'HISTORY'>('FORM');
+  const [viewMode, setViewMode] = useState<'FORM' | 'HISTORY'>(initialViewMode || 'FORM');
   const [selectedIssueDetail, setSelectedIssueDetail] = useState<MaintenanceIssue | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
     initialPropertyId || properties[0]?.id || 'prop-pg-1'
@@ -169,20 +174,111 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
   const [handledBy, setHandledBy] = useState<string>('Assign later');
   const [submitting, setSubmitting] = useState(false);
   const [issuesList, setIssuesList] = useState<MaintenanceIssue[]>([]);
+  const [propertyRooms, setPropertyRooms] = useState<string[]>([]);
+  const [loadingRooms, setLoadingRooms] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<'ALL' | 'OPEN' | 'RESOLVED'>('ALL');
+  const formScrollRef = useRef<any>(null);
 
   useEffect(() => {
     if (initialPropertyId) {
       setSelectedPropertyId(initialPropertyId);
+    } else if (properties[0]?.id && !selectedPropertyId) {
+      setSelectedPropertyId(properties[0].id);
     }
-  }, [initialPropertyId]);
+  }, [initialPropertyId, properties]);
+
+  const loadPropertyRooms = async (propId: string) => {
+    if (!propId) {
+      setPropertyRooms([]);
+      return;
+    }
+    setLoadingRooms(true);
+    try {
+      const roomLabels = new Set<string>();
+      const addRoomList = (roomsArr?: any[]) => {
+        if (!Array.isArray(roomsArr)) return;
+        roomsArr.forEach((r) => {
+          const num = String(r?.roomNumber || r?.number || '').trim();
+          if (num) {
+            roomLabels.add(/^room\s+/i.test(num) ? num : `Room ${num}`);
+          }
+        });
+      };
+
+      // 1. Live backend property details if UUID
+      if (isValidUuid(propId)) {
+        try {
+          const detail = await apiClient<Property>(`/owner/properties/${propId}`);
+          addRoomList(detail?.rooms);
+        } catch {
+          // fallback below
+        }
+      }
+
+      // 2. Also read from passed property object & locally cached floors
+      const matchedProp = properties.find((p) => p.id === propId);
+      addRoomList(matchedProp?.rooms);
+
+      let cachedFloorsRaw: string | null = await safeStorage.getItem(`@staynest_floors_${propId}`).catch(() => null);
+      if (!cachedFloorsRaw && typeof window !== 'undefined' && window.localStorage) {
+        cachedFloorsRaw = window.localStorage.getItem(`staynest_floors_${propId}`);
+      }
+      if (cachedFloorsRaw) {
+        try {
+          const floorsParsed = JSON.parse(cachedFloorsRaw);
+          if (Array.isArray(floorsParsed)) {
+            floorsParsed.forEach((f: any) => addRoomList(f?.rooms));
+          }
+        } catch {}
+      }
+
+      // 3. Only if non-UUID default/demo prop had no saved rooms, use modular fallback
+      if (roomLabels.size === 0 && !isValidUuid(propId)) {
+        const modFloors = getInitialFloorsForProperty(propId);
+        modFloors.forEach((f) => addRoomList(f.rooms));
+      }
+
+      const sorted = Array.from(roomLabels).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+      );
+      setPropertyRooms(sorted);
+    } finally {
+      setLoadingRooms(false);
+    }
+  };
 
   useEffect(() => {
     if (visible) {
       setSelectedIssueDetail(null);
-      setViewMode(initialSelectedIssueId ? 'HISTORY' : 'FORM');
+      setHistoryFilter('ALL');
+      setViewMode(initialViewMode || (initialSelectedIssueId ? 'HISTORY' : 'FORM'));
       void loadIssues(initialSelectedIssueId);
+      if (selectedPropertyId) {
+        void loadPropertyRooms(selectedPropertyId);
+      }
     }
-  }, [visible, initialSelectedIssueId]);
+  }, [visible, initialSelectedIssueId, initialViewMode]);
+
+  useEffect(() => {
+    if (visible && selectedPropertyId) {
+      void loadPropertyRooms(selectedPropertyId);
+    }
+  }, [selectedPropertyId]);
+
+  const dynamicLocationOptions = useMemo(() => {
+    const commonAreas = ['Common Area', 'Corridor', 'Kitchen', 'Washroom', 'Terrace', 'Main Gate / Parking'];
+    const baseRooms = propertyRooms.length > 0 ? propertyRooms : LOCATION_OPTIONS.filter((l) => l.startsWith('Room '));
+    const q = customLocation.trim().toLowerCase();
+    const all = [...baseRooms, ...commonAreas];
+    if (!q) return all;
+    return all.filter((opt) => opt.toLowerCase().includes(q));
+  }, [propertyRooms, customLocation]);
+
+  const filteredIssues = useMemo(() => {
+    if (historyFilter === 'OPEN') return issuesList.filter((i) => i.status !== 'RESOLVED');
+    if (historyFilter === 'RESOLVED') return issuesList.filter((i) => i.status === 'RESOLVED');
+    return issuesList;
+  }, [issuesList, historyFilter]);
 
   const loadIssues = async (targetDetailId?: string | null) => {
     try {
@@ -227,6 +323,7 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
           : [];
         merged = [...merged, ...localOnly];
       }
+      merged.sort((a, b) => new Date(b.reportedDate || 0).getTime() - new Date(a.reportedDate || 0).getTime());
       await safeStorage.setItem('@staynest_maintenance_issues', JSON.stringify(merged));
       setIssuesList(merged);
       if (targetDetailId) {
@@ -338,29 +435,49 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
   const isFormValid = selectedOption.trim().length > 0;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent={false} onRequestClose={onClose}>
       <SafeAreaView style={styles.safeRoot}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
         >
           {/* Top Header */}
           <View style={styles.header}>
             <TouchableOpacity
-              onPress={() => (viewMode === 'HISTORY' ? setViewMode('FORM') : onClose())}
+              onPress={() => {
+                Keyboard.dismiss();
+                if (viewMode === 'HISTORY' && !initialViewMode) {
+                  setViewMode('FORM');
+                } else {
+                  onClose();
+                }
+              }}
               style={styles.backCircle}
               activeOpacity={0.75}
             >
-              <Text style={styles.backCircleText}>‹</Text>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                <Path d="M15 18l-6-6 6-6" stroke="#111827" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>{viewMode === 'FORM' ? 'Log issue' : 'Logged issues'}</Text>
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.headerTitle}>{viewMode === 'FORM' ? 'Log issue' : 'Maintenance Issues'}</Text>
+              {viewMode === 'HISTORY' && (
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#6B7280', marginTop: 1 }}>
+                  {issuesList.filter((i) => i.status !== 'RESOLVED').length} Open • {issuesList.length} Total
+                </Text>
+              )}
+            </View>
             <TouchableOpacity
-              onPress={() => setViewMode((m) => (m === 'FORM' ? 'HISTORY' : 'FORM'))}
+              onPress={() => {
+                Keyboard.dismiss();
+                setViewMode((m) => (m === 'FORM' ? 'HISTORY' : 'FORM'));
+              }}
               style={styles.historyPill}
               activeOpacity={0.8}
             >
               <Text style={styles.historyPillText}>
-                {viewMode === 'FORM' ? `Issues (${issuesList.length})` : '+ New'}
+                {viewMode === 'FORM' ? `All (${issuesList.length})` : '+ Log New'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -368,10 +485,12 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
           {viewMode === 'FORM' ? (
             <View style={{ flex: 1 }}>
               <ScrollView
+                ref={formScrollRef}
                 style={{ flex: 1 }}
-                contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+                contentContainerStyle={{ padding: 16, paddingBottom: 140 }}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
               >
                 {/* Property */}
                 <Text style={styles.label}>Property</Text>
@@ -493,14 +612,17 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
                 </TouchableOpacity>
               </ScrollView>
 
-              {/* Sticky Bottom CTA */}
+              {/* Docked Bottom CTA above Android navigation buttons & keyboard */}
               <View style={styles.stickyFooter}>
                 <TouchableOpacity
                   style={[
                     styles.submitPillBtn,
                     !isFormValid && styles.submitPillDisabled,
                   ]}
-                  onPress={handleLogIssue}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    void handleLogIssue();
+                  }}
                   disabled={submitting}
                   activeOpacity={0.88}
                 >
@@ -516,18 +638,52 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
             /* LOGGED ISSUES LIST */
             <ScrollView
               style={{ flex: 1, backgroundColor: '#F8F9FA' }}
-              contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+              contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
               showsVerticalScrollIndicator={false}
             >
-              {issuesList.length === 0 ? (
+              {/* Filter Tabs with Exact Counts */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                {([
+                  { key: 'ALL', label: `All (${issuesList.length})` },
+                  { key: 'OPEN', label: `Open (${issuesList.filter((i) => i.status !== 'RESOLVED').length})` },
+                  { key: 'RESOLVED', label: `Resolved (${issuesList.filter((i) => i.status === 'RESOLVED').length})` },
+                ] as const).map((tab) => {
+                  const active = historyFilter === tab.key;
+                  return (
+                    <TouchableOpacity
+                      key={tab.key}
+                      onPress={() => setHistoryFilter(tab.key)}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 8,
+                        borderRadius: 99,
+                        backgroundColor: active ? '#0F172A' : '#FFFFFF',
+                        borderWidth: 1,
+                        borderColor: active ? '#0F172A' : '#E5E7EB',
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : '#475569' }}>
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {filteredIssues.length === 0 ? (
                 <View style={styles.emptyCard}>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>No issues logged yet</Text>
+                  <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFF7ED', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+                      <Path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" stroke="#EA580C" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                    </Svg>
+                  </View>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>No issues in this view</Text>
                   <Text style={{ fontSize: 13, color: '#6B7280', marginTop: 4, textAlign: 'center' }}>
-                    Tap &quot;+ New&quot; above to log an electrical, plumbing, appliance, internet, or housekeeping issue.
+                    Tap &quot;+ Log New&quot; above to log an electrical, plumbing, appliance, internet, or housekeeping issue.
                   </Text>
                 </View>
               ) : (
-                issuesList.map((iss) => {
+                filteredIssues.map((iss) => {
                   const sec = ISSUE_SECTIONS.find((s) => s.key === iss.issueCategory) || ISSUE_SECTIONS[0];
                   const isResolved = iss.status === 'RESOLVED';
                   return (
@@ -786,45 +942,88 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
           </View>
         </Modal>
 
-        {/* ─── BOTTOM SHEET: WHERE / LOCATION ─── */}
+        {/* ─── BOTTOM SHEET: WHERE / LOCATION (DYNAMIC PROPERTY ROOMS) ─── */}
         <Modal
           visible={showWhereSheet}
           transparent
           animationType="slide"
+          statusBarTranslucent={false}
           onRequestClose={() => setShowWhereSheet(false)}
         >
-          <View style={styles.sheetBackdrop}>
-            <View style={styles.sheetCard}>
+          <KeyboardAvoidingView style={styles.sheetBackdrop} behavior="padding">
+            <View style={[styles.sheetCard, { maxHeight: '82%' }]}>
+              <View style={styles.sheetHandle} />
               <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>Select location</Text>
-                <TouchableOpacity onPress={() => setShowWhereSheet(false)}>
-                  <Text style={{ fontSize: 18, color: '#6B7280' }}>✕</Text>
+                <View>
+                  <Text style={styles.sheetTitle}>Select room / location</Text>
+                  <Text style={{ fontSize: 11, color: '#6B7280', fontWeight: '600', marginTop: 2 }}>
+                    {loadingRooms
+                      ? 'Loading property rooms...'
+                      : `${propertyRooms.length} room${propertyRooms.length === 1 ? '' : 's'} loaded for ${currentPropObj?.name || 'property'}`}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setShowWhereSheet(false);
+                  }}
+                >
+                  <Text style={{ fontSize: 18, color: '#6B7280', fontWeight: '700' }}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <TextInput
-                style={[styles.textArea, { minHeight: 44, marginBottom: 12 }]}
-                value={customLocation}
-                onChangeText={setCustomLocation}
-                placeholder="Or type Room / Flat number (e.g. 204)"
-                placeholderTextColor="#9CA3AF"
-              />
-              <View style={styles.chipWrap}>
-                {LOCATION_OPTIONS.map((loc) => (
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                <TextInput
+                  style={[styles.textArea, { flex: 1, minHeight: 44, paddingVertical: 10 }]}
+                  value={customLocation}
+                  onChangeText={setCustomLocation}
+                  placeholder="Search or type Room / Flat (e.g. 204)"
+                  placeholderTextColor="#9CA3AF"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    Keyboard.dismiss();
+                    if (customLocation.trim()) {
+                      setLocationWhere(customLocation.trim());
+                    }
+                    setShowWhereSheet(false);
+                  }}
+                />
+                {customLocation.trim().length > 0 && (
                   <TouchableOpacity
-                    key={loc}
-                    style={[styles.issueChip, locationWhere === loc && styles.issueChipActive]}
+                    style={{ backgroundColor: '#FF6B00', paddingHorizontal: 14, paddingVertical: 11, borderRadius: 12 }}
                     onPress={() => {
-                      setLocationWhere(loc);
-                      setCustomLocation('');
+                      Keyboard.dismiss();
+                      setLocationWhere(customLocation.trim());
                       setShowWhereSheet(false);
                     }}
                   >
-                    <Text style={[styles.issueChipText, locationWhere === loc && styles.issueChipTextActive]}>{loc}</Text>
+                    <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>Use</Text>
                   </TouchableOpacity>
-                ))}
+                )}
               </View>
+              <ScrollView
+                style={{ maxHeight: 300 }}
+                showsVerticalScrollIndicator={true}
+                keyboardShouldPersistTaps="handled"
+              >
+                <View style={styles.chipWrap}>
+                  {dynamicLocationOptions.map((loc) => (
+                    <TouchableOpacity
+                      key={loc}
+                      style={[styles.issueChip, locationWhere === loc && styles.issueChipActive]}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setLocationWhere(loc);
+                        setCustomLocation('');
+                        setShowWhereSheet(false);
+                      }}
+                    >
+                      <Text style={[styles.issueChipText, locationWhere === loc && styles.issueChipTextActive]}>{loc}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
 
         {/* ─── BOTTOM SHEET: HANDLED BY ─── */}
@@ -864,7 +1063,12 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-  safeRoot: { flex: 1, backgroundColor: '#FFFFFF' },
+  safeRoot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    paddingTop: Platform.OS === 'android' ? Math.max((RNStatusBar.currentHeight || 0) + 6, 18) : 0,
+    paddingBottom: Platform.OS === 'android' ? 18 : 0,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -953,13 +1157,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stickyFooter: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: Platform.OS === 'android' ? 16 : 12,
     borderTopWidth: 1,
     borderTopColor: '#F3F4F6',
   },
@@ -982,7 +1183,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
-    paddingBottom: 28,
+    paddingBottom: Platform.OS === 'android' ? 32 : 28,
   },
   sheetHandle: {
     width: 36,

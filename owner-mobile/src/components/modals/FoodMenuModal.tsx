@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,10 +11,28 @@ import {
   Platform,
   SafeAreaView,
   StatusBar,
+  KeyboardAvoidingView,
+  Keyboard,
   Linking,
 } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Property, DailyFoodMenu } from '../../types';
+
+interface MealSlotItem {
+  id: string;
+  name: string;
+  timing: string;
+  tag: string;
+  items: string;
+  icon: 'sunny-outline' | 'restaurant-outline' | 'cafe-outline' | 'moon-outline';
+}
+
+const DEFAULT_MEAL_SLOTS = (menu: DailyFoodMenu): MealSlotItem[] => [
+  { id: 'breakfast', name: 'Morning Breakfast', timing: '7:30 AM – 9:30 AM', tag: 'Pure Veg Homestyle', items: menu.breakfast || '', icon: 'sunny-outline' },
+  { id: 'lunch', name: 'Afternoon Lunch', timing: '12:30 PM – 2:30 PM', tag: 'Traditional Full Thali', items: menu.lunch || '', icon: 'restaurant-outline' },
+  { id: 'snacks', name: 'High Tea & Snacks', timing: '5:00 PM – 6:30 PM', tag: 'Fresh Brew & Crisps', items: menu.snacks || '', icon: 'cafe-outline' },
+  { id: 'dinner', name: 'Night Dinner', timing: '7:30 PM – 10:00 PM', tag: "Chef's Warm Dinner", items: menu.dinner || '', icon: 'moon-outline' },
+];
 
 const Ionicons: React.FC<{ name: string; size?: number; color?: string }> = ({
   name,
@@ -127,12 +145,17 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
   // Menu data & availability flag
   const [hasMenu, setHasMenu] = useState(false);
   const [weeklyMenu, setWeeklyMenu] = useState<Record<DayOfWeek, DailyFoodMenu>>(DEFAULT_WEEKLY_MENU);
+  const [weeklySlots, setWeeklySlots] = useState<Record<DayOfWeek, MealSlotItem[]>>(() => {
+    const map: any = {};
+    DAYS_OF_WEEK.forEach((d) => {
+      map[d] = DEFAULT_MEAL_SLOTS(DEFAULT_WEEKLY_MENU[d]);
+    });
+    return map;
+  });
   const [isEditing, setIsEditing] = useState(false);
-  const [editBreakfast, setEditBreakfast] = useState('');
-  const [editLunch, setEditLunch] = useState('');
-  const [editSnacks, setEditSnacks] = useState('');
-  const [editDinner, setEditDinner] = useState('');
+  const [editSlots, setEditSlots] = useState<MealSlotItem[]>(DEFAULT_MEAL_SLOTS(DEFAULT_WEEKLY_MENU.Monday));
   const [saving, setSaving] = useState(false);
+  const bookScrollRef = useRef<any>(null);
 
   useEffect(() => {
     if (initialPropertyId) {
@@ -147,12 +170,9 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
   }, [visible, selectedPropertyId]);
 
   useEffect(() => {
-    const curr = weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay];
-    setEditBreakfast(curr.breakfast || '');
-    setEditLunch(curr.lunch || '');
-    setEditSnacks(curr.snacks || '');
-    setEditDinner(curr.dinner || '');
-  }, [selectedDay, weeklyMenu]);
+    const slots = weeklySlots[selectedDay] || DEFAULT_MEAL_SLOTS(weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay]);
+    setEditSlots(slots.map((s) => ({ ...s })));
+  }, [selectedDay, weeklyMenu, weeklySlots]);
 
   const loadMenu = async () => {
     try {
@@ -161,11 +181,22 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
       setHasMenu(isEnabled === 'true');
 
       const menuKey = `@staynest_food_menu_${selectedPropertyId}`;
-      const stored = await safeStorage.getItem(menuKey);
-      if (stored) {
-        setWeeklyMenu(JSON.parse(stored));
+      const slotsKey = `@staynest_food_menu_slots_${selectedPropertyId}`;
+      const [stored, storedSlots] = await Promise.all([
+        safeStorage.getItem(menuKey),
+        safeStorage.getItem(slotsKey),
+      ]);
+      const parsedMenu: Record<DayOfWeek, DailyFoodMenu> = stored ? JSON.parse(stored) : DEFAULT_WEEKLY_MENU;
+      setWeeklyMenu(parsedMenu);
+
+      if (storedSlots) {
+        setWeeklySlots(JSON.parse(storedSlots));
       } else {
-        setWeeklyMenu(DEFAULT_WEEKLY_MENU);
+        const initSlots: any = {};
+        DAYS_OF_WEEK.forEach((d) => {
+          initSlots[d] = DEFAULT_MEAL_SLOTS(parsedMenu[d] || DEFAULT_WEEKLY_MENU[d]);
+        });
+        setWeeklySlots(initSlots);
       }
     } catch {
       setHasMenu(false);
@@ -174,28 +205,40 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
   };
 
   const handleSaveDayMenu = async () => {
+    Keyboard.dismiss();
     setSaving(true);
     try {
+      const cleanedSlots = editSlots
+        .map((s) => ({ ...s, name: s.name.trim() || 'Meal', timing: s.timing.trim(), items: s.items.trim() }))
+        .filter((s) => s.name || s.items);
+      const finalSlots = cleanedSlots.length > 0 ? cleanedSlots : DEFAULT_MEAL_SLOTS(DEFAULT_WEEKLY_MENU[selectedDay]).slice(0, 2);
+
+      const getById = (id: string) => finalSlots.find((s) => s.id === id)?.items || '';
       const updated: Record<DayOfWeek, DailyFoodMenu> = {
         ...weeklyMenu,
         [selectedDay]: {
-          breakfast: editBreakfast.trim(),
-          lunch: editLunch.trim(),
-          snacks: editSnacks.trim(),
-          dinner: editDinner.trim(),
+          breakfast: getById('breakfast'),
+          lunch: getById('lunch'),
+          snacks: getById('snacks'),
+          dinner: getById('dinner'),
         },
       };
+      const updatedAllSlots = {
+        ...weeklySlots,
+        [selectedDay]: finalSlots,
+      };
       setWeeklyMenu(updated);
+      setWeeklySlots(updatedAllSlots);
       setHasMenu(true);
 
-      const menuKey = `@staynest_food_menu_${selectedPropertyId}`;
-      await safeStorage.setItem(menuKey, JSON.stringify(updated));
-
-      const enabledKey = `@staynest_food_menu_enabled_${selectedPropertyId}`;
-      await safeStorage.setItem(enabledKey, 'true');
+      await Promise.all([
+        safeStorage.setItem(`@staynest_food_menu_${selectedPropertyId}`, JSON.stringify(updated)),
+        safeStorage.setItem(`@staynest_food_menu_slots_${selectedPropertyId}`, JSON.stringify(updatedAllSlots)),
+        safeStorage.setItem(`@staynest_food_menu_enabled_${selectedPropertyId}`, 'true'),
+      ]);
 
       setIsEditing(false);
-      const alertMsg = `✓ ${selectedDay}'s food menu published to Restaurant Book!`;
+      const alertMsg = `✓ ${selectedDay}'s food menu (${finalSlots.length} meal${finalSlots.length === 1 ? '' : 's'}) published!`;
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
         window.alert(alertMsg);
       } else {
@@ -208,12 +251,56 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
     }
   };
 
+  const applyMealCountPreset = (count: 2 | 3 | 4) => {
+    const def = DEFAULT_WEEKLY_MENU[selectedDay];
+    const allDefaults = DEFAULT_MEAL_SLOTS(def);
+    if (count === 2) {
+      setEditSlots([allDefaults[0], allDefaults[3]]);
+    } else if (count === 3) {
+      setEditSlots([allDefaults[0], allDefaults[1], allDefaults[3]]);
+    } else {
+      setEditSlots(allDefaults);
+    }
+  };
+
   const handleAutofillDefault = () => {
     const def = DEFAULT_WEEKLY_MENU[selectedDay];
-    setEditBreakfast(def.breakfast);
-    setEditLunch(def.lunch);
-    setEditSnacks(def.snacks);
-    setEditDinner(def.dinner);
+    const defMap: Record<string, string> = {
+      breakfast: def.breakfast,
+      lunch: def.lunch,
+      snacks: def.snacks,
+      dinner: def.dinner,
+    };
+    setEditSlots((prev) =>
+      prev.map((slot) => ({
+        ...slot,
+        items: defMap[slot.id] || slot.items || 'Fresh Home Cooked Meal',
+      }))
+    );
+  };
+
+  const handleRemoveMealSlot = (slotId: string) => {
+    if (editSlots.length <= 1) {
+      Alert.alert('Minimum 1 Meal Required', 'Keep at least 1 meal time in the menu, or tap Unpublish below.');
+      return;
+    }
+    setEditSlots((prev) => prev.filter((s) => s.id !== slotId));
+  };
+
+  const handleAddCustomMealSlot = () => {
+    const idx = editSlots.length + 1;
+    setEditSlots((prev) => [
+      ...prev,
+      {
+        id: `custom-${Date.now()}`,
+        name: `Meal ${idx}`,
+        timing: '6:00 PM – 7:00 PM',
+        tag: 'Custom Timing',
+        items: '',
+        icon: 'restaurant-outline',
+      },
+    ]);
+    setTimeout(() => bookScrollRef.current?.scrollToEnd({ animated: true }), 120);
   };
 
   const handleDisableMenu = async () => {
@@ -235,26 +322,22 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
 
   const handleShareMenuWhatsApp = () => {
     try {
-      const dayMenu = weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay];
+      const activeSlots = weeklySlots[selectedDay] || DEFAULT_MEAL_SLOTS(weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay]);
       const propName = currentPropObj?.name || 'StayNests PG';
+      const mealLines: string[] = [];
+      activeSlots.forEach((slot) => {
+        mealLines.push(`🍽️ *${slot.name} (${slot.timing}):*`);
+        mealLines.push(`${slot.items || 'Not scheduled'}`);
+        mealLines.push('');
+      });
       const text = [
         '━━━━━━━━━━━━━━━━━━━━',
         `🍽️ *${propName.toUpperCase()} - DAILY FOOD MENU*`,
         `📅 *Day: ${selectedDay}*`,
         '━━━━━━━━━━━━━━━━━━━━',
-        '🌅 *Morning Breakfast (7:30 AM - 9:30 AM):*',
-        `${dayMenu.breakfast || 'Not scheduled'}`,
-        '',
-        '🍛 *Afternoon Lunch (12:30 PM - 2:30 PM):*',
-        `${dayMenu.lunch || 'Not scheduled'}`,
-        '',
-        '☕ *High Tea & Evening Snacks (5:00 PM - 6:30 PM):*',
-        `${dayMenu.snacks || 'Not scheduled'}`,
-        '',
-        '🌙 *Night Dinner (7:30 PM - 10:00 PM):*',
-        `${dayMenu.dinner || 'Not scheduled'}`,
+        ...mealLines,
         '━━━━━━━━━━━━━━━━━━━━',
-        'Enjoy your meals! ✨ Managed via StayNests',
+        'Enjoy your meals! ✨ Managed via StayNests (https://staynests.com)',
       ].join('\n');
 
       const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -265,11 +348,16 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
   };
 
   const currentPropObj = properties.find((p) => p.id === selectedPropertyId) || properties[0];
-  const activeDayMenu = weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay];
+  const activeDaySlots = weeklySlots[selectedDay] || DEFAULT_MEAL_SLOTS(weeklyMenu[selectedDay] || DEFAULT_WEEKLY_MENU[selectedDay]);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent={false} onRequestClose={onClose}>
       <SafeAreaView style={styles.container}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+        >
         {/* Header Bar */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
@@ -423,7 +511,14 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
             </View>
 
             {/* Restaurant Book Content Body */}
-            <ScrollView style={styles.bookBody} contentContainerStyle={{ paddingBottom: 40 }}>
+            <ScrollView
+              ref={bookScrollRef}
+              style={styles.bookBody}
+              contentContainerStyle={{ paddingBottom: 220 }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              automaticallyAdjustKeyboardInsets={true}
+            >
               <View style={styles.restaurantBookPage}>
                 {/* Day Header */}
                 <View style={styles.bookPageHeader}>
@@ -431,143 +526,152 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
                   <View style={styles.todayBadge}>
                     <Text style={styles.bookCuisineSubtitle}>
                       {selectedDay === dayNames[todayIndex]
-                        ? 'Serving Today • Homestyle Dining'
-                        : 'Homestyle PG Dining Schedule'}
+                        ? `Serving Today • ${(isEditing ? editSlots : activeDaySlots).length} Meal Timings`
+                        : `Homestyle PG Dining • ${(isEditing ? editSlots : activeDaySlots).length} Meal Timings`}
                     </Text>
                   </View>
                 </View>
+
+                {isEditing && (
+                  <View style={{ marginTop: 12, marginBottom: 4 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', marginBottom: 6 }}>
+                      QUICK MEAL PRESETS (OR REMOVE INDIVIDUAL MEALS BELOW)
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      {([
+                        { c: 2 as const, label: '2 Meals (Bfast & Dinner)' },
+                        { c: 3 as const, label: '3 Meals' },
+                        { c: 4 as const, label: '4 Meals' },
+                      ]).map((p) => {
+                        const sel = editSlots.length === p.c;
+                        return (
+                          <TouchableOpacity
+                            key={p.c}
+                            onPress={() => applyMealCountPreset(p.c)}
+                            style={{
+                              flex: p.c === 2 ? 1.7 : 1,
+                              paddingVertical: 7,
+                              paddingHorizontal: 8,
+                              borderRadius: 10,
+                              borderWidth: 1,
+                              borderColor: sel ? '#ea580c' : '#fed7aa',
+                              backgroundColor: sel ? '#fff7ed' : '#ffffff',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: sel ? '#ea580c' : '#475569' }} numberOfLines={1}>
+                              {p.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
 
                 <View style={styles.bookOrnamentalLine} />
 
-                {/* 1. MORNING BREAKFAST */}
-                <View style={styles.courseSection}>
-                  <View style={styles.courseHeader}>
-                    <View style={styles.courseTitleRow}>
-                      <View style={styles.courseIconBadge}>
-                        <Ionicons name="sunny-outline" size={16} color="#ea580c" />
+                {(isEditing ? editSlots : activeDaySlots).map((slot, sIdx) => {
+                  const list = isEditing ? editSlots : activeDaySlots;
+                  return (
+                    <React.Fragment key={slot.id}>
+                      <View style={styles.courseSection}>
+                        <View style={styles.courseHeader}>
+                          <View style={styles.courseTitleRow}>
+                            <View style={styles.courseIconBadge}>
+                              <Ionicons name={slot.icon || 'restaurant-outline'} size={16} color="#ea580c" />
+                            </View>
+                            {isEditing ? (
+                              <TextInput
+                                style={[styles.courseTitle, { flex: 1, borderBottomWidth: 1, borderBottomColor: '#fed7aa', paddingVertical: 2 }]}
+                                value={slot.name}
+                                onChangeText={(v) =>
+                                  setEditSlots((prev) => prev.map((x) => (x.id === slot.id ? { ...x, name: v } : x)))
+                                }
+                                placeholder="Meal Title"
+                              />
+                            ) : (
+                              <Text style={styles.courseTitle}>{slot.name}</Text>
+                            )}
+                          </View>
+
+                          {!isEditing ? (
+                            <View style={styles.courseTimeBadge}>
+                              <Text style={styles.courseTimeText}>{slot.timing}</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              onPress={() => handleRemoveMealSlot(slot.id)}
+                              style={{ backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#dc2626' }}>Remove</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        {isEditing ? (
+                          <View style={{ marginBottom: 8 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#64748b', marginBottom: 4 }}>
+                              TIMING (EDITABLE)
+                            </Text>
+                            <TextInput
+                              style={[styles.courseInput, { minHeight: 38, paddingVertical: 7, marginBottom: 8, borderColor: '#cbd5e1' }]}
+                              value={slot.timing}
+                              onChangeText={(v) =>
+                                setEditSlots((prev) => prev.map((x) => (x.id === slot.id ? { ...x, timing: v } : x)))
+                              }
+                              placeholder="e.g. 8:00 AM – 10:00 AM"
+                              returnKeyType="done"
+                            />
+                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#64748b', marginBottom: 4 }}>
+                              MENU ITEMS
+                            </Text>
+                            <TextInput
+                              style={styles.courseInput}
+                              value={slot.items}
+                              onChangeText={(v) =>
+                                setEditSlots((prev) => prev.map((x) => (x.id === slot.id ? { ...x, items: v } : x)))
+                              }
+                              onFocus={() =>
+                                setTimeout(() => {
+                                  bookScrollRef.current?.scrollTo({ y: sIdx * 170, animated: true });
+                                }, 140)
+                              }
+                              multiline
+                              placeholder="Enter food items served..."
+                            />
+                          </View>
+                        ) : (
+                          <>
+                            <View style={styles.dietBadgeRow}>
+                              <Text style={styles.dietBadgeGreen}>{slot.tag}</Text>
+                            </View>
+                            <Text style={styles.dishNamesText}>{slot.items || 'No dishes scheduled'}</Text>
+                          </>
+                        )}
                       </View>
-                      <Text style={styles.courseTitle}>Morning Breakfast</Text>
-                    </View>
-                    <View style={styles.courseTimeBadge}>
-                      <Text style={styles.courseTimeText}>7:30 AM – 9:30 AM</Text>
-                    </View>
-                  </View>
-                  <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgeGreen}>Pure Veg Homestyle</Text>
-                  </View>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.courseInput}
-                      value={editBreakfast}
-                      onChangeText={setEditBreakfast}
-                      multiline
-                      placeholder="e.g. Idli, Medu Vada, Sambar & Filter Coffee"
-                    />
-                  ) : (
-                    <Text style={styles.dishNamesText}>
-                      {activeDayMenu.breakfast || 'No dishes scheduled'}
-                    </Text>
-                  )}
-                </View>
+                      {sIdx < list.length - 1 && <View style={styles.courseDivider} />}
+                    </React.Fragment>
+                  );
+                })}
 
-                <View style={styles.courseDivider} />
-
-                {/* 2. AFTERNOON LUNCH */}
-                <View style={styles.courseSection}>
-                  <View style={styles.courseHeader}>
-                    <View style={styles.courseTitleRow}>
-                      <View style={styles.courseIconBadge}>
-                        <Ionicons name="restaurant-outline" size={16} color="#ea580c" />
-                      </View>
-                      <Text style={styles.courseTitle}>Afternoon Lunch</Text>
-                    </View>
-                    <View style={styles.courseTimeBadge}>
-                      <Text style={styles.courseTimeText}>12:30 PM – 2:30 PM</Text>
-                    </View>
-                  </View>
-                  <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgeGreen}>Traditional Full Thali</Text>
-                  </View>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.courseInput}
-                      value={editLunch}
-                      onChangeText={setEditLunch}
-                      multiline
-                      placeholder="e.g. Steamed Rice, Dal Tadka, Paneer Masala, Curd & Papad"
-                    />
-                  ) : (
-                    <Text style={styles.dishNamesText}>
-                      {activeDayMenu.lunch || 'No dishes scheduled'}
-                    </Text>
-                  )}
-                </View>
-
-                <View style={styles.courseDivider} />
-
-                {/* 3. HIGH TEA & EVENING SNACKS */}
-                <View style={styles.courseSection}>
-                  <View style={styles.courseHeader}>
-                    <View style={styles.courseTitleRow}>
-                      <View style={styles.courseIconBadge}>
-                        <Ionicons name="cafe-outline" size={16} color="#ea580c" />
-                      </View>
-                      <Text style={styles.courseTitle}>High Tea & Snacks</Text>
-                    </View>
-                    <View style={styles.courseTimeBadge}>
-                      <Text style={styles.courseTimeText}>5:00 PM – 6:30 PM</Text>
-                    </View>
-                  </View>
-                  <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgeOrange}>Fresh Brew & Crisps</Text>
-                  </View>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.courseInput}
-                      value={editSnacks}
-                      onChangeText={setEditSnacks}
-                      multiline
-                      placeholder="e.g. Crispy Onion Pakoda & Masala Chai"
-                    />
-                  ) : (
-                    <Text style={styles.dishNamesText}>
-                      {activeDayMenu.snacks || 'No dishes scheduled'}
-                    </Text>
-                  )}
-                </View>
-
-                <View style={styles.courseDivider} />
-
-                {/* 4. NIGHT DINNER */}
-                <View style={styles.courseSection}>
-                  <View style={styles.courseHeader}>
-                    <View style={styles.courseTitleRow}>
-                      <View style={styles.courseIconBadge}>
-                        <Ionicons name="moon-outline" size={16} color="#ea580c" />
-                      </View>
-                      <Text style={styles.courseTitle}>Night Dinner</Text>
-                    </View>
-                    <View style={styles.courseTimeBadge}>
-                      <Text style={styles.courseTimeText}>7:30 PM – 10:00 PM</Text>
-                    </View>
-                  </View>
-                  <View style={styles.dietBadgeRow}>
-                    <Text style={styles.dietBadgePurple}>Chef's Warm Dinner</Text>
-                  </View>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.courseInput}
-                      value={editDinner}
-                      onChangeText={setEditDinner}
-                      multiline
-                      placeholder="e.g. Soft Phulkas, Paneer Butter Masala, Jeera Rice & Sweet"
-                    />
-                  ) : (
-                    <Text style={styles.dishNamesText}>
-                      {activeDayMenu.dinner || 'No dishes scheduled'}
-                    </Text>
-                  )}
-                </View>
+                {isEditing && (
+                  <TouchableOpacity
+                    onPress={handleAddCustomMealSlot}
+                    style={{
+                      marginTop: 10,
+                      borderWidth: 1.5,
+                      borderStyle: 'dashed',
+                      borderColor: '#fdba74',
+                      borderRadius: 10,
+                      paddingVertical: 10,
+                      alignItems: 'center',
+                      backgroundColor: '#fff7ed',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ea580c' }}>+ Add Another Meal Timing</Text>
+                  </TouchableOpacity>
+                )}
 
                 <View style={styles.bookOrnamentalLine} />
 
@@ -636,6 +740,7 @@ export const FoodMenuModal: React.FC<FoodMenuModalProps> = ({
             </ScrollView>
           </View>
         )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
@@ -645,6 +750,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#ffffff',
+    paddingBottom: Platform.OS === 'android' ? 30 : 0,
   },
   header: {
     flexDirection: 'row',

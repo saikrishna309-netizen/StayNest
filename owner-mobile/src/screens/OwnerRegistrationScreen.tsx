@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   SafeAreaView,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useAuth } from '../context/AuthContext';
@@ -277,10 +278,33 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
         style={styles.container}
       >
+        {step >= 2 ? (
+          <View style={styles.wizardFullContainer}>
+            <View style={styles.wizardHeaderCompact}>
+              <View style={styles.badgeRow}>
+                <View style={styles.badgePill}>
+                  <Text style={styles.badgeText}>WELCOME TO STAYNEST</Text>
+                </View>
+                <Text style={styles.stepBadge}>Step 2 of 2 • Property</Text>
+              </View>
+              <Text style={styles.title}>Add Your First Property</Text>
+            </View>
+            <View style={[styles.card, { flex: 1, paddingBottom: 8 }]}>
+              <PropertyCreationWizard
+                showSkipButton
+                onSkip={handleSkipOnboarding}
+                onCreated={async (createdProp) => {
+                  await updateProfile(fullName.trim(), email.trim(), true).catch(() => {});
+                  onComplete(createdProp);
+                }}
+              />
+            </View>
+          </View>
+        ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -295,28 +319,19 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                   <Text style={styles.badgeText}>WELCOME TO STAYNEST</Text>
                 </View>
                 <Text style={styles.stepBadge}>
-                  {step === 1 ? 'Step 1 of 2 • Owner' : 'Step 2 of 2 • Property'}
+                  Step 1 of 2 • Owner
                 </Text>
               </View>
               <Text style={styles.title}>
-                {step === 1
-                  ? 'Complete Your Owner Profile'
-                  : step === 2
-                    ? 'Add Your First Property'
-                    : 'Configure Floors & Rooms'}
+                Complete Your Owner Profile
               </Text>
               <Text style={styles.subtitle}>
-                {step === 1
-                  ? 'Enter your basic details to set up your owner account.'
-                  : step === 2
-                    ? 'Enter your PG or rental building details.'
-                    : 'Set up your floors, rooms, and beds to start managing residents.'}
+                Enter your basic details to set up your owner account.
               </Text>
             </View>
 
             {/* Step 1: Owner Basic Details */}
-            {step === 1 && (
-              <>
+            <>
                 <View style={styles.verifiedPhoneBox}>
                   <View>
                     <Text style={styles.verifiedPhoneLabel}>VERIFIED MOBILE NUMBER</Text>
@@ -366,22 +381,10 @@ export const OwnerRegistrationScreen: React.FC<OwnerRegistrationScreenProps> = (
                     <Text style={styles.buttonText}>Next: Property Details →</Text>
                   )}
                 </TouchableOpacity>
-              </>
-            )}
-
-            {/* Step 2 & 3: Unified Generic Property Creation Wizard */}
-            {step >= 2 && (
-              <PropertyCreationWizard
-                showSkipButton
-                onSkip={handleSkipOnboarding}
-                onCreated={async (createdProp) => {
-                  await updateProfile(fullName.trim(), email.trim(), true).catch(() => {});
-                  onComplete(createdProp);
-                }}
-              />
-            )}
+            </>
           </View>
         </ScrollView>
+        )}
       </KeyboardAvoidingView>
 
       <BrandLoader
@@ -413,11 +416,22 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#FAF7F4',
-    paddingBottom: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 34) : 0,
+    paddingBottom: Platform.OS === 'android' ? 28 : 10,
   },
   container: {
     flex: 1,
     backgroundColor: '#FAF7F4',
+  },
+  wizardFullContainer: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  wizardHeaderCompact: {
+    marginBottom: 10,
+    paddingHorizontal: 4,
   },
   scrollContent: {
     flexGrow: 1,

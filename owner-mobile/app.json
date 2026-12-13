@@ -37,13 +37,20 @@
       },
       "package": "in.staynest.owner",
       "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION"
       ]
     },
     "plugins": [
-      "./plugins/withUpiQueries"
+      "./plugins/withUpiQueries",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "StayNests uses your location to auto-fill your PG or rental property address."
+        }
+      ]
     ],
     "extra": {
       "apiUrl": "https://staynest-6ylx.onrender.com/api/v1",

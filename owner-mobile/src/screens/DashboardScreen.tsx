@@ -47,7 +47,7 @@ import { QrCodeIcon } from '../components/icons/LucideIcons';
 import { buildResidentReportUrl } from '../services/reportUrlService';
 import { MonthYearPickerModal, formatMonthLabel } from '../components/modals/MonthYearPickerModal';
 import { PropertyCreationWizard } from '../components/PropertyCreationWizard';
-import { getAllMonthlyBills, MonthlyBillRecord } from '../services/monthlyBillService';
+import { getAllMonthlyBills, getMonthlyBill, saveMonthlyBill, MonthlyBillRecord } from '../services/monthlyBillService';
 import {
   canAddProperty,
   getSubscriptionState,
@@ -64,7 +64,7 @@ import { fastDataCache } from '../services/dataCache';
 import { safeStorage } from '../utils/safeStorage';
 import { pickMultipleImagesFromDevice } from '../utils/imagePicker';
 import { fetchCurrentPropertyLocation } from '../utils/locationHelper';
-import { emitDataChanged, onDataChanged, onScrollToTop } from '../utils/appEvents';
+import { emitDataChanged, emitOpenAddExpense, onDataChanged, onScrollToTop } from '../utils/appEvents';
 import { isValidUuid } from '../services/propertyDataService';
 import { buildRentReminderMessage, getOwnerPayoutDetails } from '../services/upiPaymentService';
 import {
@@ -77,6 +77,8 @@ import {
   computeCollectionMetrics,
   computeExpenseAndProfitMetrics,
   computeMonthlyInvoiceTotal,
+  getTenantDepositDueRupees,
+  mergePortfolioTenants,
   FixedMonthlyBill,
 } from '../services/financeSummaryService';
 import {
@@ -383,12 +385,50 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         )
       );
 
-      // 5. Persist to localStorage across all tabs and restarts
+      // 5. Persist across safeStorage + localStorage across all tabs and restarts
+      await safeStorage.setItem('@staynest_cached_tenants', JSON.stringify(updatedTenants)).catch(() => {});
+      await safeStorage.setItem(`@staynest_paid_${t.id}`, 'PAID').catch(() => {});
+      if (cleanPhone) await safeStorage.setItem(`@staynest_paid_${cleanPhone}`, 'PAID').catch(() => {});
+      try {
+        const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+        const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+        const updatedRecord: any = {
+          ...(updatedTenants.find((ut) => ut.id === t.id) || t),
+          rentStatus: 'PAID',
+          outstandingPaise: 0,
+          _localPaymentUpdatedAt: Date.now(),
+        };
+        const nextCustom = [updatedRecord, ...customList.filter((ct) => ct.id !== t.id)];
+        await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(nextCustom));
+      } catch {}
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem('staynest_cached_tenants', JSON.stringify(updatedTenants));
         window.localStorage.setItem(`staynest_paid_${t.id}`, 'PAID');
         window.localStorage.setItem(`staynest_paid_${cleanPhone}`, 'PAID');
       }
+      const existingGwBill = getMonthlyBill(monthlyBills, t.id, selectedMonth);
+      const gwTotal = existingGwBill?.totalPayable ?? totalRent;
+      await saveMonthlyBill({
+        id: existingGwBill?.id || `bill-${t.id}-${selectedMonth}`,
+        tenancyId: t.id,
+        propertyId: t.propertyId,
+        billingMonth: selectedMonth,
+        prevReading: existingGwBill?.prevReading ?? 0,
+        currReading: existingGwBill?.currReading ?? 0,
+        units: existingGwBill?.units ?? 0,
+        ratePerUnit: existingGwBill?.ratePerUnit ?? 8,
+        electricityAmount: existingGwBill?.electricityAmount ?? 0,
+        electricityPaid: existingGwBill?.electricityPaid ?? 0,
+        baseRent: existingGwBill?.baseRent ?? totalRent,
+        maintenanceAmount: existingGwBill?.maintenanceAmount ?? 0,
+        totalPayable: gwTotal,
+        paidAmount: gwTotal,
+        status: 'PAID',
+        isDirectAmount: existingGwBill?.isDirectAmount ?? true,
+        updatedAt: new Date().toISOString(),
+      }).then((b) => setMonthlyBills(b)).catch(() => {});
+      fastDataCache.invalidateAll();
+      emitDataChanged();
 
       // 6. Send automated WhatsApp confirmation receipt
       try {
@@ -560,6 +600,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [showElectricityModal, setShowElectricityModal] = useState(false);
   const [showLogIssueModal, setShowLogIssueModal] = useState(false);
   const [selectedIssueIdForModal, setSelectedIssueIdForModal] = useState<string | null>(null);
+  const [logIssueViewMode, setLogIssueViewMode] = useState<'FORM' | 'HISTORY'>('FORM');
   const [showFoodMenuModal, setShowFoodMenuModal] = useState(false);
   const [showVisitorLogModal, setShowVisitorLogModal] = useState(false);
   const [showRentalAgreementModal, setShowRentalAgreementModal] = useState(false);
@@ -1130,24 +1171,67 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }
       }
 
-      let loadedTenants = tRes || [];
+      const apiTenants = tRes || [];
+      let validCustomTenants: Tenant[] = [];
+      let cachedTenantsList: Tenant[] = [];
 
-      // Merge local custom onboarded tenants only if they belong to this owner
+      // Load local custom onboarded/updated tenants (belonging to this owner)
       try {
         const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
         if (storedCustomStr) {
           const currentOwnerId = user?.id;
           const customList: Tenant[] = JSON.parse(storedCustomStr);
-          const cIds = new Set(loadedTenants.map((lt) => lt.id));
-          const validCustom = customList.filter(
-            (c) => c?.id && !cIds.has(c.id) && (!c.ownerId || !currentOwnerId || c.ownerId === currentOwnerId)
+          validCustomTenants = customList.filter(
+            (c) => c?.id && (!c.ownerId || !currentOwnerId || c.ownerId === currentOwnerId)
           );
-          loadedTenants = [
-            ...validCustom,
-            ...loadedTenants,
-          ];
         }
       } catch {}
+
+      try {
+        const safeCachedStr = await safeStorage.getItem('@staynest_cached_tenants');
+        const webCachedStr =
+          !safeCachedStr && typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem('staynest_cached_tenants')
+            : null;
+        const rawCached = safeCachedStr || webCachedStr;
+        if (rawCached) {
+          const parsedC = JSON.parse(rawCached);
+          if (Array.isArray(parsedC)) cachedTenantsList = parsedC;
+        }
+      } catch {}
+
+      const paidOverrides: Record<string, boolean> = {};
+      await Promise.all(
+        [...apiTenants, ...validCustomTenants, ...cachedTenantsList].map(async (lt) => {
+          try {
+            const cleanPhone = lt.phone ? lt.phone.replace(/[^0-9]/g, '') : '';
+            const safeById = await safeStorage.getItem(`@staynest_paid_${lt.id}`);
+            const safeByPhone = cleanPhone ? await safeStorage.getItem(`@staynest_paid_${cleanPhone}`) : null;
+            const webById =
+              typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(`staynest_paid_${lt.id}`)
+                : null;
+            const webByPhone =
+              cleanPhone && typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(`staynest_paid_${cleanPhone}`)
+                : null;
+            const cachedMatch = cachedTenantsList.find(
+              (p: any) => p.id === lt.id || (p.phone && p.phone === lt.phone)
+            );
+            if (
+              safeById === 'PAID' ||
+              safeByPhone === 'PAID' ||
+              webById === 'PAID' ||
+              webByPhone === 'PAID' ||
+              (cachedMatch && cachedMatch.rentStatus === 'PAID')
+            ) {
+              paidOverrides[lt.id] = true;
+            }
+          } catch {}
+        })
+      );
+
+      let loadedTenants = mergePortfolioTenants(apiTenants, validCustomTenants, paidOverrides, cachedTenantsList);
 
       // Auto-recover occupied flats/rooms from cached floors so no previously added tenant disappears
       try {
@@ -1208,58 +1292,46 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         active: t.stayStatus === 'TERMINATED' ? false : true,
         stayStatus: t.stayStatus === 'TERMINATED' ? 'TERMINATED' : 'ACTIVE',
       }));
-      // Merge local payment updates to ensure paid tenants stay marked as PAID across all tabs
-      if (typeof window !== 'undefined' && window.localStorage) {
-        const cached = window.localStorage.getItem('staynest_cached_tenants');
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed)) {
-              loadedTenants = loadedTenants.map((lt) => {
-                const cleanPhone = lt.phone ? lt.phone.replace(/[^0-9]/g, '') : '';
-                const isPaidDirect =
-                  window.localStorage.getItem(`staynest_paid_${lt.id}`) === 'PAID' ||
-                  window.localStorage.getItem(`staynest_paid_${cleanPhone}`) === 'PAID';
-                const match = parsed.find(
-                  (p: any) => p.id === lt.id || p.phone === lt.phone || p.fullName === lt.fullName
-                );
-                if (isPaidDirect || (match && match.rentStatus === 'PAID')) {
-                  return { ...lt, rentStatus: 'PAID' as const, outstandingPaise: 0 };
-                }
-                return lt;
-              });
-            }
-          } catch {}
-        }
-      }
       setTenants(loadedTenants);
       setInvoices(invRes || []);
 
-      // Merge local custom expenses if any
+      // Merge local cached & custom expenses via safeStorage + localStorage
       let allExpenses = expRes || [];
-      if (typeof window !== 'undefined' && window.localStorage) {
+      const mergeExpJson = (rawExp: string | null) => {
+        if (!rawExp) return;
         try {
-          const customExp = JSON.parse(window.localStorage.getItem('staynest_custom_expenses') || '[]');
-          if (Array.isArray(customExp) && customExp.length > 0) {
+          const parsedExp = JSON.parse(rawExp);
+          if (Array.isArray(parsedExp) && parsedExp.length > 0) {
             const existingExpIds = new Set(allExpenses.map((e) => e.id));
-            const newExp = customExp.filter((e: any) => !existingExpIds.has(e.id));
+            const newExp = parsedExp.filter((e: any) => e?.id && !existingExpIds.has(e.id));
             allExpenses = [...newExp, ...allExpenses];
           }
         } catch {}
+      };
+      const safeCachedExp = await safeStorage.getItem('@staynest_cached_expenses').catch(() => null);
+      const safeCustomExp = await safeStorage.getItem('@staynest_custom_expenses').catch(() => null);
+      mergeExpJson(safeCachedExp);
+      mergeExpJson(safeCustomExp);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        if (!safeCachedExp) mergeExpJson(window.localStorage.getItem('staynest_cached_expenses'));
+        if (!safeCustomExp) mergeExpJson(window.localStorage.getItem('staynest_custom_expenses'));
       }
       setExpenses(allExpenses);
 
-      if (typeof window !== 'undefined' && window.localStorage) {
-        try {
-          const cachedBills = window.localStorage.getItem('staynest_fixed_bills');
-          if (cachedBills) {
-            const parsedBills = JSON.parse(cachedBills);
-            if (Array.isArray(parsedBills)) {
-              setFixedBills(parsedBills);
-            }
+      try {
+        const safeBillsStr = await safeStorage.getItem('@staynest_fixed_bills');
+        const webBillsStr =
+          !safeBillsStr && typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem('staynest_fixed_bills')
+            : null;
+        const billsRaw = safeBillsStr || webBillsStr;
+        if (billsRaw) {
+          const parsedBills = JSON.parse(billsRaw);
+          if (Array.isArray(parsedBills)) {
+            setFixedBills(parsedBills);
           }
-        } catch {}
-      }
+        }
+      } catch {}
 
       // Fast parallel rooms map
       const roomsMap: Record<string, Room[]> = {};
@@ -1506,7 +1578,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     !selectedPropId ? true : e.propertyId ? e.propertyId === selectedPropId : isPrimaryProp
   );
   const propFixedBills = fixedBills.filter((b: any) =>
-    !selectedPropId ? true : b.propertyId ? b.propertyId === selectedPropId : isPrimaryProp
+    !selectedPropId || !b.propertyId ? true : b.propertyId === selectedPropId
   );
 
   const expenseProfitMetrics = computeExpenseAndProfitMetrics({
@@ -1580,7 +1652,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   // Due members in front (sorted so residents with pending rent, deposit, or electricity show first)
   const isTenantPending = (t: Tenant) => {
     const rentDue = t.rentStatus !== 'PAID' || (typeof t.outstandingPaise === 'number' && t.outstandingPaise > 0);
-    const depositDue = typeof (t as any).depositDuePaise === 'number' && (t as any).depositDuePaise > 0;
+    const depositDue = getTenantDepositDueRupees(t) > 0;
     const elecDue = typeof t.electricityDuePaise === 'number' && t.electricityDuePaise > 0;
     return rentDue || depositDue || elecDue;
   };
@@ -1817,99 +1889,168 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setEditTenantPhone(tenant.phone || '');
     setEditEmergencyContact(tenant.emergencyContact || '');
     const rentAmount = tenant.monthlyRentPaise
-      ? String(tenant.monthlyRentPaise / 100)
+      ? String(Math.round(tenant.monthlyRentPaise / 100))
       : '8500';
+    const currentRentDue = typeof tenant.outstandingPaise === 'number'
+      ? Math.round(tenant.outstandingPaise / 100)
+      : tenant.rentStatus === 'PAID'
+        ? 0
+        : Number(rentAmount);
+    const depositDueRupees = getTenantDepositDueRupees(tenant);
+    const totalPendingRupees = currentRentDue + depositDueRupees;
     setEditMonthlyRent(rentAmount);
     setShiftNewRent(rentAmount);
-    setManualPayAmount(rentAmount);
+    setManualPayAmount(totalPendingRupees > 0 ? String(totalPendingRupees) : rentAmount);
     setManualPayMode('UPI');
     setManualPayNotes('Paid in full');
   };
 
-  // Handle Recording Manual Rent Payment
+  // Handle Recording Manual Rent / Deposit Payment (Synced across Home, Tenants & Finance)
   const handleRecordManualPayment = async () => {
     if (!selectedTenantForAction) return;
 
     setRecordingPayment(true);
+    const targetTenant = selectedTenantForAction;
     try {
-      const amountPaise = Number(manualPayAmount || 8500) * 100;
-      await apiClient(`/owner/tenants/${selectedTenantForAction.id}/payments`, {
+      const baseRent = targetTenant.monthlyRentPaise ? Math.round(targetTenant.monthlyRentPaise / 100) : 8500;
+      const existingBill = getMonthlyBill(monthlyBills, targetTenant.id, selectedMonth);
+      const totalRent = existingBill?.totalPayable ?? baseRent;
+      const currentPaid = existingBill
+        ? existingBill.paidAmount || 0
+        : targetTenant.rentStatus === 'PAID'
+          ? totalRent
+          : Math.max(
+              0,
+              totalRent -
+                (typeof targetTenant.outstandingPaise === 'number'
+                  ? Math.round(targetTenant.outstandingPaise / 100)
+                  : totalRent)
+            );
+      const currentRentDue = Math.max(0, totalRent - currentPaid);
+      const currentDepositDue = selectedMonth > new Date().toISOString().slice(0, 7) ? 0 : getTenantDepositDueRupees(targetTenant);
+      const payAmount = Math.max(0, Number(manualPayAmount || currentRentDue || currentDepositDue || baseRent));
+
+      const rentPaymentApplied = Math.min(payAmount, currentRentDue > 0 ? currentRentDue : payAmount);
+      const leftoverForDeposit = Math.max(0, payAmount - (currentRentDue > 0 ? currentRentDue : 0));
+      const newDepositDue = Math.max(0, currentDepositDue - leftoverForDeposit);
+      const newRentDue = Math.max(0, currentRentDue - rentPaymentApplied);
+      const newTotalPaid = Math.min(totalRent, currentPaid + rentPaymentApplied);
+      const newStatus: 'PAID' | 'PARTIALLY_PAID' | 'DUE' =
+        newRentDue === 0 ? 'PAID' : newTotalPaid > 0 ? 'PARTIALLY_PAID' : 'DUE';
+      const existingExpectedDepositPaise =
+        typeof (targetTenant as any).expectedDepositPaise === 'number'
+          ? (targetTenant as any).expectedDepositPaise
+          : currentDepositDue * 100;
+      const newDepositPaidPaise = Math.max(0, existingExpectedDepositPaise - newDepositDue * 100);
+
+      await apiClient(`/owner/tenants/${targetTenant.id}/payments`, {
         method: 'POST',
         body: JSON.stringify({
-          amountPaidPaise: amountPaise,
+          amountPaidPaise: payAmount * 100,
           paymentMethod: manualPayMode,
-          notes: manualPayNotes,
+          notes:
+            newRentDue + newDepositDue > 0
+              ? `${manualPayNotes ? `${manualPayNotes} • ` : ''}Paid ₹${payAmount}. Remaining ₹${newRentDue + newDepositDue} due.`
+              : manualPayNotes || 'Paid in full',
           paymentDate: new Date().toISOString().split('T')[0],
         }),
-      });
+      }).catch(() => {});
+
+      const updatedBillList = await saveMonthlyBill({
+        id: existingBill?.id || `bill-${targetTenant.id}-${selectedMonth}`,
+        tenancyId: targetTenant.id,
+        propertyId: targetTenant.propertyId,
+        billingMonth: selectedMonth,
+        prevReading: existingBill?.prevReading ?? 0,
+        currReading: existingBill?.currReading ?? 0,
+        units: existingBill?.units ?? 0,
+        ratePerUnit: existingBill?.ratePerUnit ?? 8,
+        electricityAmount: existingBill?.electricityAmount ?? 0,
+        electricityPaid: existingBill?.electricityPaid ?? 0,
+        baseRent: existingBill?.baseRent ?? totalRent,
+        maintenanceAmount: existingBill?.maintenanceAmount ?? 0,
+        totalPayable: totalRent,
+        paidAmount: newTotalPaid,
+        status: newStatus,
+        isDirectAmount: existingBill?.isDirectAmount ?? true,
+        updatedAt: new Date().toISOString(),
+      }).catch(() => monthlyBills);
+      setMonthlyBills(updatedBillList);
+
+      const isFutureMonth = selectedMonth > new Date().toISOString().slice(0, 7);
+      if (!isFutureMonth) {
+        const updatedTenantRecord: any = {
+          ...targetTenant,
+          outstandingPaise: newRentDue * 100,
+          rentStatus: newStatus,
+          ...(typeof (targetTenant as any).depositDuePaise === 'number' || currentDepositDue > 0
+            ? {
+                depositDuePaise: newDepositDue * 100,
+                depositPaidPaise: newDepositPaidPaise,
+                expectedDepositPaise: existingExpectedDepositPaise,
+              }
+            : {}),
+          _localPaymentUpdatedAt: Date.now(),
+        };
+        setTenants((prev) => prev.map((t) => (t.id === targetTenant.id ? updatedTenantRecord : t)));
+
+        try {
+          const cleanPhone = targetTenant.phone ? targetTenant.phone.replace(/[^0-9]/g, '') : '';
+          if (newRentDue === 0) {
+            await safeStorage.setItem(`@staynest_paid_${targetTenant.id}`, 'PAID');
+            if (cleanPhone) await safeStorage.setItem(`@staynest_paid_${cleanPhone}`, 'PAID');
+          } else {
+            await safeStorage.removeItem(`@staynest_paid_${targetTenant.id}`);
+            if (cleanPhone) await safeStorage.removeItem(`@staynest_paid_${cleanPhone}`);
+          }
+          if (typeof window !== 'undefined' && window.localStorage) {
+            if (newRentDue === 0) {
+              window.localStorage.setItem(`@staynest_paid_${targetTenant.id}`, 'PAID');
+              window.localStorage.setItem(`staynest_paid_${targetTenant.id}`, 'PAID');
+              if (cleanPhone) window.localStorage.setItem(`staynest_paid_${cleanPhone}`, 'PAID');
+            } else {
+              window.localStorage.removeItem(`@staynest_paid_${targetTenant.id}`);
+              if (cleanPhone) window.localStorage.removeItem(`@staynest_paid_${cleanPhone}`);
+            }
+          }
+          const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+          const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+          const nextCustom = [
+            updatedTenantRecord,
+            ...customList.filter((ct) => ct.id !== updatedTenantRecord.id),
+          ];
+          await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(nextCustom));
+        } catch {}
+      }
 
       await logActivity({
-        propertyId: selectedTenantForAction.propertyId || selectedPropId,
+        propertyId: targetTenant.propertyId || selectedPropId,
         type: 'RENT_PAID',
-        title: `Rent received from ${selectedTenantForAction.fullName}`,
-        subtitle: `${selectedTenantForAction.roomNumber ? `Room ${selectedTenantForAction.roomNumber} • ` : ''}${manualPayMode}`,
-        amountRupees: Number(manualPayAmount || 8500),
+        title: `Rent received from ${targetTenant.fullName}`,
+        subtitle: `${targetTenant.roomNumber ? `Room ${targetTenant.roomNumber} • ` : ''}${manualPayMode}`,
+        amountRupees: payAmount,
       });
-
-      const totalRent = selectedTenantForAction.monthlyRentPaise ? Math.round(selectedTenantForAction.monthlyRentPaise / 100) : 8500;
-      const currentDue = typeof selectedTenantForAction.outstandingPaise === 'number'
-        ? Math.round(selectedTenantForAction.outstandingPaise / 100)
-        : (selectedTenantForAction.rentStatus === 'PAID' ? 0 : totalRent);
-      const payAmount = Number(manualPayAmount || 8500);
-      const newDue = Math.max(0, currentDue - payAmount);
+      fastDataCache.invalidateAll();
+      emitDataChanged();
 
       const receipt: PaymentReceiptData = {
-        receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
-        tenantName: selectedTenantForAction.fullName,
-        tenantPhone: selectedTenantForAction.phone,
-        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNests PG',
-        roomNumber: selectedTenantForAction.roomNumber,
+        receiptNumber: generateReceiptNumber(targetTenant.id),
+        tenantName: targetTenant.fullName,
+        tenantPhone: targetTenant.phone,
+        propertyName: targetTenant.propertyName || activePropertyName || 'StayNests PG',
+        roomNumber: targetTenant.roomNumber,
         amountPaise: payAmount * 100,
         paymentMethod: manualPayMode,
         paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
         rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
-        outstandingBalancePaise: newDue * 100,
+        outstandingBalancePaise: (newRentDue + newDepositDue) * 100,
         ownerName: user?.fullName || 'Property Manager',
         ownerPhone: user?.phone || '+91 95156 14331',
       };
       setPendingReceiptData(receipt);
       setShowReceiptModal(true);
       setSelectedTenantForAction(null);
-      loadData();
-    } catch {
-      await logActivity({
-        propertyId: selectedTenantForAction.propertyId || selectedPropId,
-        type: 'RENT_PAID',
-        title: `Rent received from ${selectedTenantForAction.fullName}`,
-        subtitle: `${selectedTenantForAction.roomNumber ? `Room ${selectedTenantForAction.roomNumber} • ` : ''}${manualPayMode}`,
-        amountRupees: Number(manualPayAmount || 8500),
-      });
-
-      const totalRent = selectedTenantForAction.monthlyRentPaise ? Math.round(selectedTenantForAction.monthlyRentPaise / 100) : 8500;
-      const currentDue = typeof selectedTenantForAction.outstandingPaise === 'number'
-        ? Math.round(selectedTenantForAction.outstandingPaise / 100)
-        : (selectedTenantForAction.rentStatus === 'PAID' ? 0 : totalRent);
-      const payAmount = Number(manualPayAmount || 8500);
-      const newDue = Math.max(0, currentDue - payAmount);
-
-      const receipt: PaymentReceiptData = {
-        receiptNumber: generateReceiptNumber(selectedTenantForAction.id),
-        tenantName: selectedTenantForAction.fullName,
-        tenantPhone: selectedTenantForAction.phone,
-        propertyName: selectedTenantForAction.propertyName || activePropertyName || 'StayNests PG',
-        roomNumber: selectedTenantForAction.roomNumber,
-        amountPaise: payAmount * 100,
-        paymentMethod: manualPayMode,
-        paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-        rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
-        outstandingBalancePaise: newDue * 100,
-        ownerName: user?.fullName || 'Property Manager',
-        ownerPhone: user?.phone || '+91 95156 14331',
-      };
-      setPendingReceiptData(receipt);
-      setShowReceiptModal(true);
-      setSelectedTenantForAction(null);
-      loadData();
+      loadData(true, true);
     } finally {
       setRecordingPayment(false);
     }
@@ -2269,7 +2410,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       const fixedRent = fixedRentAmount || 8500;
       const rentPayingNow = Number(onboardRentPayingNow || 0);
       const rentDue = Math.max(0, fixedRent - rentPayingNow);
-      const depositPaying = Number(onboardDepositPayingNow || fixedDepositAmount || 2500);
+      const expectedDep = fixedDepositAmount || 2500;
+      const depositPaying =
+        onboardDepositPayingNow.trim() === ''
+          ? 0
+          : Math.max(0, Number(onboardDepositPayingNow) || 0);
+      const depDue = Math.max(0, expectedDep - depositPaying);
 
       // 1. Create tenant profile
       const newTenant = await apiClient<Tenant>('/owner/tenants', {
@@ -2338,7 +2484,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         }
       }
 
-      // Persist newly onboarded resident into safeStorage so it never vanishes
+      // Persist newly onboarded resident into safeStorage so it never vanishes (keep rentDue & depositDue separate)
       try {
         const fullNewTenant: Tenant = {
           ...newTenant,
@@ -2349,6 +2495,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           bedLabel: (propertyRoomsMap[selectedPropId] || []).flatMap((r) => r.beds || []).find((b) => b.id === selectedBedId)?.bedLabel || 'Bed 1',
           monthlyRentPaise: fixedRent * 100,
           outstandingPaise: rentDue * 100,
+          expectedDepositPaise: expectedDep * 100,
+          depositPaidPaise: depositPaying * 100,
+          depositDuePaise: depDue * 100,
           rentStatus: rentDue === 0 ? 'PAID' : (rentPayingNow > 0 ? 'PARTIALLY_PAID' : 'DUE'),
           active: true,
           stayStatus: 'ACTIVE',
@@ -2372,12 +2521,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           subtitle: `Room ${fullNewTenant.roomNumber || '101'} (${fullNewTenant.bedLabel || 'Bed 1'})`,
           amountRupees: rentPayingNow > 0 ? rentPayingNow : undefined,
         });
+        fastDataCache.invalidateAll();
         emitDataChanged();
       } catch {}
 
-      const alertMsg = rentDue > 0
-        ? `${onboardFullName} onboarded! Rent received: ₹${rentPayingNow.toLocaleString('en-IN')}. Remaining ₹${rentDue.toLocaleString('en-IN')} marked as DUE.`
-        : `${onboardFullName} successfully onboarded with full rent paid!`;
+      const totalOnboardingDue = rentDue + depDue;
+      const alertMsg =
+        totalOnboardingDue > 0
+          ? `${onboardFullName} onboarded! Received: ₹${rentPayingNow.toLocaleString('en-IN')} rent, ₹${depositPaying.toLocaleString('en-IN')} advance. Pending due: ₹${totalOnboardingDue.toLocaleString('en-IN')}.`
+          : `${onboardFullName} successfully onboarded with full rent & advance paid!`;
 
       showGlassSuccess({
         title: 'Tenant Created',
@@ -3322,10 +3474,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               Alert.alert('No Active Tenants', 'Add a tenant first before recording rent.');
             }
           }}
-          onAddExpense={() => (onNavigateTab ? onNavigateTab('finance') : null)}
-          onViewReports={() => setShowNeedToCollectModal(true)}
+          onAddExpense={() => {
+            emitOpenAddExpense();
+            if (onNavigateTab) onNavigateTab('finance');
+          }}
+          onViewReports={() => (onNavigateTab ? onNavigateTab('finance') : null)}
           onFoodMenu={() => setShowFoodMenuModal(true)}
-          onLogIssue={() => setShowLogIssueModal(true)}
+          onLogIssue={() => {
+            setSelectedIssueIdForModal(null);
+            setLogIssueViewMode('FORM');
+            setShowLogIssueModal(true);
+          }}
           onGatePass={() => setShowVisitorLogModal(true)}
           onPowerBill={() => setShowElectricityModal(true)}
           onAgreement={() => {
@@ -3359,39 +3518,63 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
         {/* ─── 4A. ACTIVE MAINTENANCE COMPLAINTS / LOG ISSUE SECTION ─── */}
         {(() => {
-          const activePropertyIssues = maintenanceIssues.filter((iss: any) => {
-            const matchesProp =
+          const allPropertyIssues = maintenanceIssues.filter((iss: any) => {
+            return (
               !iss.propertyId ||
               !selectedPropId ||
               iss.propertyId === selectedPropId ||
-              (selectedPropId === 'prop-pg-1' && iss.propertyId === 'staynest-pg-01');
-            return matchesProp && iss.status !== 'RESOLVED';
+              (selectedPropId === 'prop-pg-1' && iss.propertyId === 'staynest-pg-01')
+            );
           });
+          const activePropertyIssues = allPropertyIssues.filter((iss: any) => iss.status !== 'RESOLVED');
 
           return (
             <View style={styles.maintenanceSectionCard}>
               <View style={styles.maintenanceHeaderRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+                  onPress={() => {
+                    setSelectedIssueIdForModal(null);
+                    setLogIssueViewMode('HISTORY');
+                    setShowLogIssueModal(true);
+                  }}
+                  activeOpacity={0.8}
+                >
                   <View style={[styles.maintHeaderIconBox, activePropertyIssues.length > 0 ? styles.maintIconBoxAlert : styles.maintIconBoxOk]}>
-                    <Text style={{ fontSize: 16 }}>{activePropertyIssues.length > 0 ? '🛠️' : '🛡️'}</Text>
+                    {activePropertyIssues.length > 0 ? (
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                        <Path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" stroke="#EA580C" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                      </Svg>
+                    ) : (
+                      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+                        <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="#16A34A" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                        <Path d="m9 12 2 2 4-4" stroke="#16A34A" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                      </Svg>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.maintenanceSectionTitle}>
-                      {activePropertyIssues.length > 0
-                        ? `Maintenance Issues (${activePropertyIssues.length})`
+                      {allPropertyIssues.length > 0
+                        ? `Maintenance (${activePropertyIssues.length} Open / ${allPropertyIssues.length} Total)`
                         : 'Maintenance & Service Desk'}
                     </Text>
                     <Text style={styles.maintenanceSectionSub}>
                       {activePropertyIssues.length > 0
-                        ? 'Active tickets reported by residents'
-                        : 'Instant QR issue reporting is active'}
+                        ? 'Tap to view all issue logs'
+                        : allPropertyIssues.length > 0
+                          ? `${allPropertyIssues.length} resolved log(s) • Tap to view`
+                          : 'Instant QR issue reporting is active'}
                     </Text>
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.maintenanceLogBtn}
-                  onPress={() => setShowLogIssueModal(true)}
+                  onPress={() => {
+                    setSelectedIssueIdForModal(null);
+                    setLogIssueViewMode('FORM');
+                    setShowLogIssueModal(true);
+                  }}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.maintenanceLogBtnText}>+ Log Issue</Text>
@@ -3402,9 +3585,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <View style={styles.maintCleanCard}>
                   <View style={styles.maintCleanDot} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.maintCleanTitle}>✓ All Systems Operational • No Issues Pending</Text>
+                    <Text style={styles.maintCleanTitle}>✓ All Systems Operational • 0 Pending</Text>
                     <Text style={styles.maintCleanSub}>
-                      0 active complaints reported across rooms and facilities. Residents can scan the QR code to submit any issue.
+                      {allPropertyIssues.length > 0
+                        ? `${allPropertyIssues.length} past ticket(s) resolved. Tap above to review history.`
+                        : '0 active complaints reported across rooms and facilities. Residents can scan the QR code to submit any issue.'}
                     </Text>
                   </View>
                 </View>
@@ -3441,6 +3626,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           style={{ flex: 1, marginHorizontal: 8 }}
                           onPress={() => {
                             setSelectedIssueIdForModal(iss.id);
+                            setLogIssueViewMode('HISTORY');
                             setShowLogIssueModal(true);
                           }}
                           activeOpacity={0.75}
@@ -3450,7 +3636,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           </Text>
                           <Text style={styles.maintIssueDesc} numberOfLines={1}>
                             {iss.description || `Reported in ${isRentalMode ? 'Flat' : 'Room'} ${iss.roomNumber}`}
-                            {iss.photos?.length ? ` • 📷 ${iss.photos.length} photo(s)` : ''}
+                            {iss.photos?.length ? ` • ${iss.photos.length} photo(s)` : ''}
                           </Text>
                         </TouchableOpacity>
 
@@ -3465,17 +3651,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     );
                   })}
 
-                  {activePropertyIssues.length > 3 && (
-                    <TouchableOpacity
-                      style={styles.maintViewAllRow}
-                      onPress={() => setShowLogIssueModal(true)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.maintViewAllText}>
-                        View All {activePropertyIssues.length} Complaints ›
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={styles.maintViewAllRow}
+                    onPress={() => {
+                      setSelectedIssueIdForModal(null);
+                      setLogIssueViewMode('HISTORY');
+                      setShowLogIssueModal(true);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.maintViewAllText}>
+                      View All {allPropertyIssues.length} Maintenance Logs ›
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               )}
             </View>
@@ -4732,9 +4920,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         visible={showAllKycModal}
         transparent={false}
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setShowAllKycModal(false)}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+        <SafeAreaView
+          style={{
+            flex: 1,
+            backgroundColor: '#FFFFFF',
+            paddingTop: Platform.OS === 'android' ? Math.max((StatusBar.currentHeight || 0) + 8, 22) : 0,
+            paddingBottom: Platform.OS === 'android' ? 24 : 0,
+          }}
+        >
           {/* Top Bar */}
           <View
             style={{
@@ -4751,19 +4947,23 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <TouchableOpacity
               onPress={() => setShowAllKycModal(false)}
               style={{
-                width: 36,
-                height: 36,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
                 borderRadius: 18,
                 backgroundColor: '#F3F4F6',
-                alignItems: 'center',
-                justifyContent: 'center',
               }}
               activeOpacity={0.75}
             >
-              <Text style={{ fontSize: 22, color: '#111827', fontWeight: '600', lineHeight: 24 }}>‹</Text>
+              <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+                <Path d="M15 18l-6-6 6-6" stroke="#111827" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+              </Svg>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827' }}>Back</Text>
             </TouchableOpacity>
             <Text style={{ fontSize: 16, fontWeight: '700', color: '#1e293b', letterSpacing: -0.2 }}>Aadhaar Verification</Text>
-            <View style={{ width: 36 }} />
+            <View style={{ width: 66 }} />
           </View>
 
           {/* Two Toggle Buttons: Non-Verified First, then Verified */}
@@ -4928,9 +5128,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         visible={!!verifyingTenantKyc}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setVerifyingTenantKyc(null)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={styles.modalCard}>
             <View style={styles.modalHeaderRow}>
               <View>
@@ -5000,7 +5201,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ─── MODAL 9: IN-APP QR CODE SCANNER / PAYLOAD PARSER (REQUIREMENTS 2 & 4) ─── */}
@@ -5098,11 +5299,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         onClose={() => {
           setShowLogIssueModal(false);
           setSelectedIssueIdForModal(null);
+          setLogIssueViewMode('FORM');
           loadMaintenanceIssues();
         }}
         properties={properties}
         initialPropertyId={selectedPropId}
         initialSelectedIssueId={selectedIssueIdForModal}
+        initialViewMode={logIssueViewMode}
         onIssueLogged={loadMaintenanceIssues}
       />
 
@@ -5317,26 +5520,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         visible={showAddPgModal}
         presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setShowAddPgModal(false)}
       >
         <SafeAreaView style={styles.addPropScreenSafe}>
-          <AmbientOrangeBackground>
-            <View style={styles.addPropGlassSheet}>
-              <PropertyCreationWizard
-                title="Add New Property"
-                showHeader
-                onCancel={() => setShowAddPgModal(false)}
-                onCreated={async (createdProp) => {
-                  setShowAddPgModal(false);
-                  await loadData(true);
-                  if (createdProp?.id) {
-                    setSelectedPropId(createdProp.id);
-                    onActivePropertyChange?.(createdProp);
-                  }
-                }}
-              />
-            </View>
-          </AmbientOrangeBackground>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+            <AmbientOrangeBackground>
+              <View style={styles.addPropGlassSheet}>
+                <PropertyCreationWizard
+                  title="Add New Property"
+                  showHeader
+                  onCancel={() => setShowAddPgModal(false)}
+                  onCreated={async (createdProp) => {
+                    setShowAddPgModal(false);
+                    await loadData(true);
+                    if (createdProp?.id) {
+                      setSelectedPropId(createdProp.id);
+                      onActivePropertyChange?.(createdProp);
+                    }
+                  }}
+                />
+              </View>
+            </AmbientOrangeBackground>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
 

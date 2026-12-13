@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   StatusBar as RNStatusBar,
   Linking,
   KeyboardAvoidingView,
+  ActivityIndicator,
 } from 'react-native';
 import {
   GeocodedLocation,
@@ -21,6 +22,8 @@ import {
   searchAddressPlaces,
 } from '../../utils/locationHelper';
 import { BrandLoader } from '../BrandLoader';
+
+const NativeWebView: any = Platform.OS !== 'web' ? require('react-native-webview').WebView : null;
 
 interface LocationPickerModalProps {
   visible: boolean;
@@ -35,6 +38,89 @@ interface LocationPickerModalProps {
 const DEFAULT_SOUTH_ASIA_LAT = 17.385; // Hyderabad / South Central India metropolitan hub
 const DEFAULT_SOUTH_ASIA_LNG = 78.4867;
 const TILE_SIZE = 180;
+
+const buildInteractiveMapHtml = (initLat: number, initLng: number, initZoom: number) => `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #e2e8f0; }
+    .leaflet-control-attribution { display: none !important; }
+    .gps-pulse {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #2563eb; border: 2.5px solid #ffffff;
+      box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (function() {
+      if (typeof L === 'undefined') {
+        window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_ERROR' }));
+        return;
+      }
+      var map = L.map('map', {
+        center: [${initLat}, ${initLng}],
+        zoom: ${initZoom},
+        zoomControl: false,
+        attributionControl: false
+      });
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxZoom: 19
+      }).addTo(map);
+
+      var gpsMarker = null;
+      var moveTimer = null;
+      var skipNextMoveEnd = false;
+
+      map.on('movestart', function() {
+        window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'DRAG_START' }));
+      });
+
+      map.on('moveend', function() {
+        if (skipNextMoveEnd) {
+          skipNextMoveEnd = false;
+          return;
+        }
+        clearTimeout(moveTimer);
+        moveTimer = setTimeout(function() {
+          var c = map.getCenter();
+          window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'CENTER_MOVED',
+            lat: Number(c.lat.toFixed(6)),
+            lng: Number(c.lng.toFixed(6)),
+            zoom: map.getZoom()
+          }));
+        }, 320);
+      });
+
+      window.movePin = function(lat, lng, z, showGpsDot) {
+        skipNextMoveEnd = true;
+        map.setView([lat, lng], z || map.getZoom(), { animate: true });
+        if (showGpsDot) {
+          if (gpsMarker) map.removeLayer(gpsMarker);
+          gpsMarker = L.marker([lat, lng], {
+            icon: L.divIcon({ className: '', html: '<div class="gps-pulse"></div>', iconSize: [14, 14], iconAnchor: [7, 7] })
+          }).addTo(map);
+        }
+      };
+
+      window.zoomMap = function(delta) {
+        map.setZoom(Math.max(10, Math.min(19, map.getZoom() + delta)));
+      };
+
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'MAP_READY' }));
+    })();
+  </script>
+</body>
+</html>
+`;
 
 const latLonToTileFloat = (lat: number, lon: number, zoom: number) => {
   const n = Math.pow(2, zoom);
@@ -71,7 +157,8 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const [locating, setLocating] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [manualFallbackNotice, setManualFallbackNotice] = useState<string | null>(null);
-
+  const [mapPinMoving, setMapPinMoving] = useState(false);
+  const [webViewMapError, setWebViewMapError] = useState(false);
   const [addressLine, setAddressLine] = useState(initialAddress || '');
   const [locality, setLocality] = useState('');
   const [cityName, setCityName] = useState(initialCity || '');
@@ -79,6 +166,17 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
   const [pincode, setPincode] = useState('');
   const [mapBoxWidth, setMapBoxWidth] = useState(320);
   const searchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const webViewRef = useRef<any>(null);
+  const modalScrollRef = useRef<any>(null);
+  const reverseSeqRef = useRef(0);
+
+  const syncMapPin = (targetLat: number, targetLng: number, targetZoom = 17, isLiveGps = false) => {
+    if (Platform.OS !== 'web' && webViewRef.current?.injectJavaScript) {
+      webViewRef.current.injectJavaScript(
+        `window.movePin && window.movePin(${targetLat}, ${targetLng}, ${targetZoom}, ${isLiveGps ? 'true' : 'false'}); true;`
+      );
+    }
+  };
 
   const applyGeocoded = (loc: GeocodedLocation) => {
     setHasPin(true);
@@ -135,6 +233,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       setLat(Number(coords.latitude.toFixed(6)));
       setLng(Number(coords.longitude.toFixed(6)));
       setZoom(17);
+      syncMapPin(coords.latitude, coords.longitude, 17, true);
       const loc = await reverseGeocodeCoords(coords.latitude, coords.longitude);
       applyGeocoded(loc);
     } catch {
@@ -142,6 +241,39 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
     } finally {
       setLocating(false);
     }
+  };
+
+  const handleWebViewMessage = async (event: any) => {
+    try {
+      const msg = JSON.parse(event?.nativeEvent?.data || '{}');
+      if (msg.type === 'MAP_ERROR') {
+        setWebViewMapError(true);
+        return;
+      }
+      if (msg.type === 'DRAG_START') {
+        setMapPinMoving(true);
+        return;
+      }
+      if (msg.type === 'CENTER_MOVED' && typeof msg.lat === 'number' && typeof msg.lng === 'number') {
+        setMapPinMoving(false);
+        const seq = ++reverseSeqRef.current;
+        setHasPin(true);
+        setLat(Number(msg.lat.toFixed(6)));
+        setLng(Number(msg.lng.toFixed(6)));
+        if (typeof msg.zoom === 'number') setZoom(msg.zoom);
+        setLocating(true);
+        try {
+          const loc = await reverseGeocodeCoords(msg.lat, msg.lng);
+          if (seq === reverseSeqRef.current) {
+            applyGeocoded(loc);
+          }
+        } finally {
+          if (seq === reverseSeqRef.current) {
+            setLocating(false);
+          }
+        }
+      }
+    } catch {}
   };
 
   const handleSearch = (q: string) => {
@@ -212,7 +344,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
         >
           {/* Header */}
@@ -222,12 +354,13 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
             </TouchableOpacity>
             <View style={styles.headerCenter}>
               <Text style={styles.headerTitle}>Pick Property Location</Text>
-              <Text style={styles.headerSub}>Tap map, search, or fetch live GPS</Text>
+              <Text style={styles.headerSub}>Move map pin or tap Use Current Location</Text>
             </View>
             <View style={{ width: 34 }} />
           </View>
 
           <ScrollView
+            ref={modalScrollRef}
             style={{ flex: 1 }}
             contentContainerStyle={{ padding: 16, paddingBottom: 220 }}
             keyboardShouldPersistTaps="handled"
@@ -276,6 +409,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                       setCityName(c.name);
                       setStateName(c.state);
                       setZoom(15);
+                      syncMapPin(c.lat, c.lng, 15, false);
                       void reverseGeocodeCoords(c.lat, c.lng).then(applyGeocoded);
                     }}
                     activeOpacity={0.8}
@@ -305,6 +439,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                       setSearchResults([]);
                       setSearchQuery(item.addressLine || '');
                       setZoom(16);
+                      syncMapPin(item.latitude, item.longitude, 16, false);
                     }}
                   >
                     <Text style={styles.resultTitle} numberOfLines={1}>
@@ -318,66 +453,103 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               </View>
             )}
 
-            {/* Interactive OpenStreetMap Tile Canvas */}
+            {/* Interactive Zomato/Swiggy Style Pan & Pinch-Zoom Map */}
             <View
               style={styles.mapContainer}
               onLayout={(e) => setMapBoxWidth(e.nativeEvent.layout.width)}
             >
               <View style={{ width: '100%', height: mapHeight, overflow: 'hidden', position: 'relative', backgroundColor: '#e2e8f0' }}>
-                {mapReady && (
-                  <View
-                    pointerEvents="none"
-                    style={{
-                      position: 'absolute',
-                      left: gridLeft,
-                      top: gridTop,
-                      width: TILE_SIZE * 3,
-                      height: TILE_SIZE * 3,
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    {gridOffsets.map((dy) =>
-                      gridOffsets.map((dx) => {
-                        const tx = centerTileX + dx;
-                        const ty = centerTileY + dy;
-                        const uri = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
-                        return (
-                          <Image
-                            key={`${zoom}-${tx}-${ty}`}
-                            source={{ uri }}
-                            style={{ width: TILE_SIZE, height: TILE_SIZE }}
-                          />
-                        );
-                      })
+                {Platform.OS !== 'web' && NativeWebView && !webViewMapError ? (
+                  mapReady && (
+                    <NativeWebView
+                      ref={webViewRef}
+                      source={{ html: buildInteractiveMapHtml(lat, lng, zoom) }}
+                      style={{ flex: 1, backgroundColor: '#e2e8f0' }}
+                      originWhitelist={['*']}
+                      javaScriptEnabled
+                      domStorageEnabled
+                      nestedScrollEnabled
+                      onMessage={handleWebViewMessage}
+                      onError={() => setWebViewMapError(true)}
+                    />
+                  )
+                ) : (
+                  <>
+                    {mapReady && (
+                      <View
+                        pointerEvents="none"
+                        style={{
+                          position: 'absolute',
+                          left: gridLeft,
+                          top: gridTop,
+                          width: TILE_SIZE * 3,
+                          height: TILE_SIZE * 3,
+                          flexDirection: 'row',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        {gridOffsets.map((dy) =>
+                          gridOffsets.map((dx) => {
+                            const tx = centerTileX + dx;
+                            const ty = centerTileY + dy;
+                            const uri = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
+                            return (
+                              <Image
+                                key={`${zoom}-${tx}-${ty}`}
+                                source={{ uri }}
+                                style={{ width: TILE_SIZE, height: TILE_SIZE }}
+                              />
+                            );
+                          })
+                        )}
+                      </View>
                     )}
-                  </View>
+                    <TouchableOpacity
+                      activeOpacity={1}
+                      onPress={handleMapTap}
+                      style={[StyleSheet.absoluteFill, { zIndex: 10 }]}
+                    />
+                  </>
                 )}
 
-                {/* Center Pin */}
-                <View pointerEvents="none" style={styles.centerPinWrap}>
-                  <Text style={{ fontSize: 32 }}>📍</Text>
+                {/* Center Floating Pin Crosshair (exact Zomato/Swiggy pin style) */}
+                <View pointerEvents="none" style={[styles.centerPinWrap, mapPinMoving && { marginTop: -38 }]}>
+                  <View style={{ alignItems: 'center' }}>
+                    <View style={{ backgroundColor: '#0f172a', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginBottom: 4 }}>
+                      <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '800' }}>
+                        {mapPinMoving ? 'Release to set pin' : locating ? 'Fetching address...' : 'PG Pin'}
+                      </Text>
+                    </View>
+                    <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: '#ea580c', borderWidth: 3, borderColor: '#ffffff', shadowColor: '#0f172a', shadowOpacity: 0.35, shadowRadius: 6, elevation: 6 }} />
+                    <View style={{ width: 3, height: 10, backgroundColor: '#ea580c', marginTop: -2, borderRadius: 2 }} />
+                    <View style={{ width: 10, height: 4, borderRadius: 5, backgroundColor: 'rgba(15,23,42,0.28)', marginTop: 1 }} />
+                  </View>
                 </View>
-
-                {/* Pure touch capture layer on top with exact container coordinates */}
-                <TouchableOpacity
-                  activeOpacity={1}
-                  onPress={handleMapTap}
-                  style={[StyleSheet.absoluteFill, { zIndex: 10 }]}
-                />
               </View>
 
               {/* Map Overlay Controls */}
               <View style={styles.zoomCol}>
                 <TouchableOpacity
                   style={styles.zoomBtn}
-                  onPress={() => setZoom((z) => Math.min(18, z + 1))}
+                  onPress={() => {
+                    if (Platform.OS !== 'web' && !webViewMapError && webViewRef.current?.injectJavaScript) {
+                      webViewRef.current.injectJavaScript('window.zoomMap && window.zoomMap(1); true;');
+                    } else {
+                      setZoom((z) => Math.min(18, z + 1));
+                    }
+                  }}
                 >
                   <Text style={styles.zoomBtnText}>+</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.zoomBtn}
-                  onPress={() => setZoom((z) => Math.max(11, z - 1))}
+                  onPress={() => {
+                    if (Platform.OS !== 'web' && !webViewMapError && webViewRef.current?.injectJavaScript) {
+                      webViewRef.current.injectJavaScript('window.zoomMap && window.zoomMap(-1); true;');
+                    } else {
+                      setZoom((z) => Math.max(11, z - 1));
+                    }
+                  }}
                 >
                   <Text style={styles.zoomBtnText}>−</Text>
                 </TouchableOpacity>
@@ -388,14 +560,14 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                 onPress={handleUseCurrentGps}
                 disabled={locating}
                 activeOpacity={0.85}
-            >
-              {locating ? (
-                <BrandLoader variant="inline" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.gpsFloatingBtnText}>📍 Use Current Location</Text>
-              )}
-            </TouchableOpacity>
-          </View>
+              >
+                {locating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.gpsFloatingBtnText}>📍 Use Current Location</Text>
+                )}
+              </TouchableOpacity>
+            </View>
 
           {manualFallbackNotice ? (
             <View style={{ backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 10, padding: 10, marginBottom: 10 }}>
@@ -425,6 +597,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               style={styles.input}
               value={addressLine}
               onChangeText={setAddressLine}
+              onFocus={() => setTimeout(() => modalScrollRef.current?.scrollToEnd({ animated: true }), 140)}
               placeholder="House/Plot No, Street, Landmark"
               placeholderTextColor="#cbd5e1"
             />
@@ -434,6 +607,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               style={styles.input}
               value={locality}
               onChangeText={setLocality}
+              onFocus={() => setTimeout(() => modalScrollRef.current?.scrollToEnd({ animated: true }), 140)}
               placeholder="e.g. Madhapur"
               placeholderTextColor="#cbd5e1"
             />
@@ -445,6 +619,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   style={styles.input}
                   value={cityName}
                   onChangeText={setCityName}
+                  onFocus={() => setTimeout(() => modalScrollRef.current?.scrollToEnd({ animated: true }), 140)}
                   placeholder="e.g. Hyderabad"
                   placeholderTextColor="#cbd5e1"
                 />
@@ -455,6 +630,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                   style={styles.input}
                   value={pincode}
                   onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))}
+                  onFocus={() => setTimeout(() => modalScrollRef.current?.scrollToEnd({ animated: true }), 140)}
                   keyboardType="numeric"
                   maxLength={6}
                   placeholder="500081"
@@ -468,6 +644,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               style={[styles.input, { marginBottom: 0 }]}
               value={stateName}
               onChangeText={setStateName}
+              onFocus={() => setTimeout(() => modalScrollRef.current?.scrollToEnd({ animated: true }), 140)}
               placeholder="e.g. Telangana"
               placeholderTextColor="#cbd5e1"
             />
@@ -601,8 +778,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '50%',
     left: '50%',
-    marginLeft: -16,
-    marginTop: -32,
+    width: 110,
+    marginLeft: -55,
+    marginTop: -62,
+    alignItems: 'center',
   },
   zoomCol: {
     position: 'absolute',

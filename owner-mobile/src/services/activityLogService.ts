@@ -173,12 +173,35 @@ export const buildRecentActivities = ({
     }
   });
 
-  // 3. Tenant check-ins / paid tenants (fallback if no invoice row)
+  const rentNamesAlreadyLogged = new Set<string>();
+  const checkinNamesAlreadyLogged = new Set<string>();
+  const extractPersonName = (rawTitle: string): string =>
+    rawTitle
+      .toLowerCase()
+      .replace(/^rent (received from|cleared by|paid by|collected from)\s*/i, '')
+      .replace(/\s+(checked in|onboarded|added to.*|assigned to.*)$/i, '')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  collected.forEach((item) => {
+    if (item.type === 'RENT_PAID') {
+      const p = extractPersonName(item.title || '');
+      if (p) rentNamesAlreadyLogged.add(p);
+    } else if (item.type === 'TENANT_ADDED' || item.type === 'BED_ASSIGNED') {
+      const p = extractPersonName(item.title || '');
+      if (p) checkinNamesAlreadyLogged.add(p);
+    }
+  });
+
+  // 3. Tenant check-ins / paid tenants (fallback only when no explicit activity/invoice exists)
   tenants.forEach((t) => {
     if (!matchesProp(t.propertyId)) return;
     if (t.active === false || t.stayStatus === 'TERMINATED') return;
+    const normTenantName = extractPersonName(t.fullName || '');
     const roomInfo = t.roomNumber ? `Room ${t.roomNumber}${t.bedLabel ? ` (${t.bedLabel})` : ''}` : 'Assigned';
     if (t.rentStatus === 'PAID') {
+      if (normTenantName && rentNamesAlreadyLogged.has(normTenantName)) return;
       const rentAmt = t.monthlyRentPaise ? Math.round(t.monthlyRentPaise / 100) : 8500;
       collected.push({
         id: `t-paid-${t.id}`,
@@ -190,6 +213,7 @@ export const buildRecentActivities = ({
         timestamp: t.checkIn || t.createdAt || '2026-11-05T10:00:00.000Z',
       });
     } else if (t.checkIn || t.createdAt) {
+      if (normTenantName && checkinNamesAlreadyLogged.has(normTenantName)) return;
       collected.push({
         id: `t-join-${t.id}`,
         propertyId: t.propertyId,
@@ -223,17 +247,51 @@ export const buildRecentActivities = ({
       id: `iss-${iss.id}`,
       propertyId: iss.propertyId,
       type: 'ISSUE_LOGGED',
-      title: iss.title || 'Maintenance issue logged',
+      title: iss.selectedOption || iss.title || 'Maintenance issue logged',
       subtitle: `${iss.roomNumber ? `Room ${iss.roomNumber} • ` : ''}${iss.status || 'OPEN'}`,
-      timestamp: iss.createdAt || new Date().toISOString(),
+      timestamp: iss.reportedDate || iss.createdAt || new Date().toISOString(),
     });
   });
 
-  // Deduplicate by id, sort newest first, return top `limit`
-  const seen = new Set<string>();
+  // Deduplicate by id AND semantic signature (prevents double entries across local log, backend activities, invoices & tenants)
+  const seenIds = new Set<string>();
+  const seenSemantic = new Set<string>();
+
+  const buildSemanticKey = (item: ActivityLogItem): string => {
+    const dayKey = String(item.timestamp || '').slice(0, 10);
+    const propKey = String(item.propertyId || 'all');
+    const rawType = String(item.type || 'GENERAL');
+    const normTitle = String(item.title || '')
+      .toLowerCase()
+      .replace(/^issue:\s*/i, '')
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (rawType === 'RENT_PAID') {
+      const person = extractPersonName(item.title || '');
+      return `RENT_PAID|${propKey}|${person || normTitle}|${item.amountRupees || 0}|${dayKey}`;
+    }
+    if (rawType === 'TENANT_ADDED' || rawType === 'BED_ASSIGNED') {
+      const person = extractPersonName(item.title || '');
+      return `CHECKIN|${propKey}|${person || normTitle}|${dayKey}`;
+    }
+    if (rawType === 'EXPENSE_LOGGED') {
+      return `EXPENSE|${propKey}|${normTitle}|${item.amountRupees || 0}|${dayKey}`;
+    }
+    if (rawType === 'ISSUE_LOGGED' || rawType === 'MAINTENANCE_LOGGED') {
+      return `ISSUE|${propKey}|${normTitle}|${dayKey}`;
+    }
+    return `OTHER|${propKey}|${rawType}|${normTitle}|${item.amountRupees || 0}|${dayKey}`;
+  };
+
   const unique = collected.filter((item) => {
-    if (seen.has(item.id)) return false;
-    seen.add(item.id);
+    if (seenIds.has(item.id)) return false;
+    const semKey = buildSemanticKey(item);
+    if (seenSemantic.has(semKey)) return false;
+    seenIds.add(item.id);
+    seenSemantic.add(semKey);
     return true;
   });
 

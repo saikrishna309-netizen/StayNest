@@ -4003,11 +4003,16 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       <Modal
         visible={!!editingRoomDetails}
         transparent
+        statusBarTranslucent={false}
         animationType="slide"
         onRequestClose={() => setEditingRoomDetails(null)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 16 : 0}
+        >
+          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
             <Text style={styles.modalTitle}>
               Edit {isRentalMode ? 'Flat' : 'Room'} {editingRoomDetails?.room.roomNumber}
             </Text>
@@ -4016,7 +4021,12 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
             </Text>
 
             {editingRoomDetails && (
-              <ScrollView style={{ maxHeight: 400 }}>
+              <ScrollView
+                style={{ flexShrink: 1 }}
+                contentContainerStyle={{ paddingBottom: 20 }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
                 <Text style={styles.inputLabel}>{isRentalMode ? 'Flat Number / Name' : 'Room Number / Name'}</Text>
                 <TextInput
                   style={styles.textInput}
@@ -4185,7 +4195,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ─── MODAL 3: PROPERTY SWITCHER ─── */}
@@ -4244,26 +4254,33 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       <Modal
         visible={showAddPropertyModal}
         presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
+        statusBarTranslucent={false}
         animationType="slide"
         onRequestClose={() => setShowAddPropertyModal(false)}
       >
         <SafeAreaView style={styles.addPropScreenSafe}>
-          <AmbientOrangeBackground>
-            <View style={styles.addPropGlassSheet}>
-              <PropertyCreationWizard
-                title="Add New Property"
-                showHeader
-                onCancel={() => setShowAddPropertyModal(false)}
-                onCreated={async (createdProp) => {
-                  setShowAddPropertyModal(false);
-                  await loadPropertiesAndRooms();
-                  if (createdProp?.id) {
-                    onActivePropertyChange?.(createdProp);
-                  }
-                }}
-              />
-            </View>
-          </AmbientOrangeBackground>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+          >
+            <AmbientOrangeBackground>
+              <View style={styles.addPropGlassSheet}>
+                <PropertyCreationWizard
+                  title="Add New Property"
+                  showHeader
+                  onCancel={() => setShowAddPropertyModal(false)}
+                  onCreated={async (createdProp) => {
+                    setShowAddPropertyModal(false);
+                    await loadPropertiesAndRooms();
+                    if (createdProp?.id) {
+                      onActivePropertyChange?.(createdProp);
+                    }
+                  }}
+                />
+              </View>
+            </AmbientOrangeBackground>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
 
@@ -4800,10 +4817,11 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
       <Modal
         visible={!!editingFloor}
         transparent
+        statusBarTranslucent={false}
         animationType="fade"
         onRequestClose={() => setEditingFloor(null)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={styles.modalCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <Text style={styles.modalTitle}>Edit Floor {editingFloor?.floorNumber}</Text>
@@ -4878,7 +4896,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Modal: View Tenants in Room / Unit */}
@@ -6224,12 +6242,13 @@ const styles = StyleSheet.create({
   addPropScreenSafe: {
     flex: 1,
     backgroundColor: '#FAF8F5',
-    paddingBottom: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 34) + 6 : 0,
+    paddingBottom: Platform.OS === 'android' ? 30 : 10,
   },
   addPropGlassSheet: {
     flex: 1,
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 10) : 10,
+    paddingTop: Platform.OS === 'ios' ? 10 : 8,
   },
   addPropHeaderRow: {
     flexDirection: 'row',

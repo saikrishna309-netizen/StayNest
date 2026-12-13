@@ -8,6 +8,7 @@ import {
   Platform,
   SafeAreaView,
   ScrollView,
+  StatusBar as RNStatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -408,11 +409,12 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   ].filter((ev) => activityFilter === 'ALL' || ev.type === activityFilter);
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent={false} onRequestClose={onClose}>
       <SafeAreaView style={styles.safeRoot}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
         >
           {screen === 'PROFILE' ? (
             /* ═══════════════════════════════════════════════════════════
@@ -1200,10 +1202,11 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
         <Modal
           visible={showShiftModal}
           transparent
+          statusBarTranslucent={false}
           animationType="fade"
           onRequestClose={() => setShowShiftModal(false)}
         >
-          <View style={styles.popupBackdrop}>
+          <KeyboardAvoidingView style={styles.popupBackdrop} behavior="padding">
             <View style={styles.popupCard}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -1304,7 +1307,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                 </Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </Modal>
@@ -1312,7 +1315,12 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-  safeRoot: { flex: 1, backgroundColor: '#FFFFFF' },
+  safeRoot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 34) + 6 : 0,
+    paddingBottom: Platform.OS === 'android' ? 30 : 0,
+  },
   scrollBody: { flex: 1, backgroundColor: '#FFFFFF' },
   topNavRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   backCircleBtn: {
@@ -1546,7 +1554,7 @@ const styles = StyleSheet.create({
   modeBoxActive: { borderColor: '#FF6B00', backgroundColor: '#FFF4ED', borderWidth: 1.5 },
   modeIconWrap: { height: 26, justifyContent: 'center', alignItems: 'center' },
   modeLabel: { fontSize: 11, fontWeight: '700', color: '#374151' },
-  stickyFooter: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
+  stickyFooter: { backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
   stickyCtaBtn: { backgroundColor: '#FF6B00', borderRadius: 99, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
   stickyCtaText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   popupBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },

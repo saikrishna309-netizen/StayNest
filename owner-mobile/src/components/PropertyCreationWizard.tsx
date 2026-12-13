@@ -214,7 +214,7 @@ export const PropertyCreationWizard: React.FC<PropertyCreationWizardProps> = ({
   };
 
   return (
-    <View style={{ flex: showHeader ? 1 : undefined }}>
+    <View style={{ flex: 1 }}>
       {showHeader && (
         <View style={styles.modalHeader}>
           <TouchableOpacity onPress={onCancel} style={styles.backBtn} activeOpacity={0.8}>
@@ -242,9 +242,12 @@ export const PropertyCreationWizard: React.FC<PropertyCreationWizardProps> = ({
         />
       ) : (
         <ScrollView
+          style={{ flex: 1 }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: 24 }}
+          automaticallyAdjustKeyboardInsets={true}
+          nestedScrollEnabled
+          contentContainerStyle={{ paddingBottom: 220 }}
         >
           <Text style={styles.sectionHeading}>Property Details</Text>
 

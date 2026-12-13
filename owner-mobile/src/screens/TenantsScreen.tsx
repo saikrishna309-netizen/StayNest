@@ -16,16 +16,21 @@ import {
   SafeAreaView,
   KeyboardAvoidingView,
   Keyboard,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import { apiClient } from '../api/client';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { AmbientOrangeBackground } from '../components/AmbientOrangeBackground';
 import { GlassCard } from '../components/GlassCard';
 import { safeStorage } from '../utils/safeStorage';
-import { Tenant, Property, Room, Bed } from '../types';
+import { Tenant, Property, Room, Bed, RentInvoice } from '../types';
 import { getInitialFloorsForProperty, isValidUuid } from '../services/propertyDataService';
 import { fastDataCache } from '../services/dataCache';
-import { computeCollectionMetrics } from '../services/financeSummaryService';
+import {
+  computeCollectionMetrics,
+  getTenantDepositDueRupees,
+  mergePortfolioTenants,
+} from '../services/financeSummaryService';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { logActivity } from '../services/activityLogService';
 import { emitDataChanged, onDataChanged, onScrollToTop } from '../utils/appEvents';
@@ -69,7 +74,60 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { syncTenantVacateOrDelete } from '../services/tenantSyncHelper';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Rect, Circle } from 'react-native-svg';
+
+const CalendarIcon = ({ size = 14, color = '#475569' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={3} y={4} width={18} height={18} rx={3} stroke={color} strokeWidth={2} />
+    <Path d="M16 2v4M8 2v4M3 10h18" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+const DownloadIcon = ({ size = 14, color = '#475569' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+const SearchIcon = ({ size = 15, color = '#64748b' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={11} cy={11} r={7} stroke={color} strokeWidth={2} />
+    <Path d="m20 20-3.5-3.5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+const PhoneDeviceIcon = ({ size = 13, color = '#64748b' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={6} y={2} width={12} height={20} rx={2.5} stroke={color} strokeWidth={2} />
+    <Path d="M12 18h.01" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
+  </Svg>
+);
+
+const BuildingIcon = ({ size = 12, color = '#64748b' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+const BedIcon = ({ size = 12, color = '#64748b' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M2 17V7m0 5h20v5M6 12V9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M2 15h20" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+const DocIcon = ({ size = 14, color = '#475569' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <Path d="M14 2v6h6M8 13h8M8 17h5" stroke={color} strokeWidth={2} strokeLinecap="round" />
+  </Svg>
+);
+
+const UsersEmptyIcon = ({ size = 34, color = '#ea580c' }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={9} cy={7} r={3.5} stroke={color} strokeWidth={1.8} />
+    <Path d="M2 20a6.5 6.5 0 0 1 13 0M16 11a3 3 0 1 0 0-6M22 20a5.5 5.5 0 0 0-4.5-5.4" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+  </Svg>
+);
 
 const WhatsAppLogoIcon = ({ size = 13, color = '#25D366' }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -111,6 +169,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [invoices, setInvoices] = useState<RentInvoice[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
 
   const handleRefresh = async () => {
@@ -302,21 +361,23 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tRes, pRes, billsList, loadedSub, usedCount, reminderSync] = await Promise.all([
+      const [tRes, pRes, invList, billsList, loadedSub, usedCount, reminderSync] = await Promise.all([
         apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => ({ content: [] })),
         apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] })),
+        fastDataCache.getInvoices(true).catch(() => []),
         getAllMonthlyBills(),
         syncSubscriptionFromServer(),
         getMonthlyReminderCount(selectedMonth),
         syncReminderStatusFromServer(),
       ]);
+      setInvoices(Array.isArray(invList) ? invList : []);
       setMonthlyBills(billsList);
       setSubState(loadedSub);
       setWaRemindersUsed(typeof reminderSync?.usedThisMonth === 'number' ? reminderSync.usedThisMonth : usedCount);
       if (reminderSync?.cooldownMap) {
         setReminderCooldownMap(reminderSync.cooldownMap);
       }
-      let loadedTenants: Tenant[] = (tRes.content as Tenant[]) || [];
+      const apiTenants: Tenant[] = (tRes.content as Tenant[]) || [];
       let loadedProps: Property[] = (pRes.content as Property[]) || [];
       try {
         const storedCustom = await safeStorage.getItem('@staynest_custom_properties');
@@ -332,18 +393,61 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
 
       setProperties(loadedProps);
 
-      // Merge locally onboarded custom tenants from safeStorage so they remain ACTIVE with assigned room & bed
+      // Merge locally onboarded custom tenants, cached tenants & paid flags via shared helper
+      let customList: Tenant[] = [];
+      let cachedTenantsList: Tenant[] = [];
       try {
         const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
         if (storedCustomStr) {
-          const customList: Tenant[] = JSON.parse(storedCustomStr);
-          const customIds = new Set(customList.map((ct) => ct.id));
-          loadedTenants = [
-            ...customList,
-            ...loadedTenants.filter((lt) => !customIds.has(lt.id)),
-          ];
+          const parsedC = JSON.parse(storedCustomStr);
+          if (Array.isArray(parsedC)) customList = parsedC;
         }
       } catch {}
+      try {
+        const safeCachedStr = await safeStorage.getItem('@staynest_cached_tenants');
+        const webCachedStr =
+          !safeCachedStr && typeof window !== 'undefined' && window.localStorage
+            ? window.localStorage.getItem('staynest_cached_tenants')
+            : null;
+        const rawC = safeCachedStr || webCachedStr;
+        if (rawC) {
+          const parsedCached = JSON.parse(rawC);
+          if (Array.isArray(parsedCached)) cachedTenantsList = parsedCached;
+        }
+      } catch {}
+
+      const paidOverrides: Record<string, boolean> = {};
+      await Promise.all(
+        [...apiTenants, ...customList, ...cachedTenantsList].map(async (lt) => {
+          try {
+            const cleanPhone = lt.phone ? lt.phone.replace(/[^0-9]/g, '') : '';
+            const safeById = await safeStorage.getItem(`@staynest_paid_${lt.id}`);
+            const safeByPhone = cleanPhone ? await safeStorage.getItem(`@staynest_paid_${cleanPhone}`) : null;
+            const webById =
+              typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(`staynest_paid_${lt.id}`)
+                : null;
+            const webByPhone =
+              cleanPhone && typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(`staynest_paid_${cleanPhone}`)
+                : null;
+            const cachedMatch = cachedTenantsList.find(
+              (p: any) => p.id === lt.id || (p.phone && p.phone === lt.phone)
+            );
+            if (
+              safeById === 'PAID' ||
+              safeByPhone === 'PAID' ||
+              webById === 'PAID' ||
+              webByPhone === 'PAID' ||
+              (cachedMatch && cachedMatch.rentStatus === 'PAID')
+            ) {
+              paidOverrides[lt.id] = true;
+            }
+          } catch {}
+        })
+      );
+
+      let loadedTenants = mergePortfolioTenants(apiTenants, customList, paidOverrides, cachedTenantsList);
 
       // Auto-recover occupied flats/rooms from cached floors so no previously added tenant disappears
       try {
@@ -902,11 +1006,20 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                   ? 0
                   : totalRent)
           );
-    const currentDue = Math.max(0, totalRent - currentPaid);
-    const newDue = Math.max(0, currentDue - payAmount);
-    const newTotalPaid = Math.min(totalRent, currentPaid + payAmount);
+    const currentRentDue = Math.max(0, totalRent - currentPaid);
+    const currentDepositDue = isFutureMonth ? 0 : getTenantDepositDueRupees(selectedTenantForAction);
+    const rentPaymentApplied = Math.min(payAmount, currentRentDue > 0 ? currentRentDue : payAmount);
+    const leftoverForDeposit = Math.max(0, payAmount - (currentRentDue > 0 ? currentRentDue : 0));
+    const newDepositDue = Math.max(0, currentDepositDue - leftoverForDeposit);
+    const newDue = Math.max(0, currentRentDue - rentPaymentApplied);
+    const newTotalPaid = Math.min(totalRent, currentPaid + rentPaymentApplied);
     const newStatus: 'PAID' | 'PARTIALLY_PAID' | 'DUE' =
       newDue === 0 ? 'PAID' : (newTotalPaid > 0 ? 'PARTIALLY_PAID' : 'DUE');
+    const existingExpectedDepositPaise =
+      typeof (selectedTenantForAction as any).expectedDepositPaise === 'number'
+        ? (selectedTenantForAction as any).expectedDepositPaise
+        : currentDepositDue * 100;
+    const newDepositPaidPaise = Math.max(0, existingExpectedDepositPaise - newDepositDue * 100);
 
     try {
       await apiClient(`/owner/tenants/${selectedTenantForAction.id}/payments`, {
@@ -915,7 +1028,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           amountPaidPaise: payAmount * 100,
           paymentMethod: manualPayMode,
           paymentDate: new Date().toISOString().split('T')[0],
-          notes: newDue > 0 ? `Paid ₹${payAmount}. Remaining ₹${newDue} due.` : `Paid ₹${payAmount} in full.`,
+          notes:
+            newDue + newDepositDue > 0
+              ? `Paid ₹${payAmount}. Remaining ₹${newDue + newDepositDue} due.`
+              : `Paid ₹${payAmount} in full.`,
         }),
       }).catch(() => { });
 
@@ -942,19 +1058,65 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       const updatedBills = await saveMonthlyBill(monthBillRecord);
       setMonthlyBills(updatedBills);
 
-      // Update tenant state only when recording for current/past month (keep future month independent)
+      // Update tenant state & cross-screen storage when recording for current/past month
       if (!isFutureMonth) {
+        const updatedTenantRecord: Tenant = {
+          ...selectedTenantForAction,
+          outstandingPaise: newDue * 100,
+          rentStatus: newStatus,
+          ...(typeof (selectedTenantForAction as any).depositDuePaise === 'number' || currentDepositDue > 0
+            ? {
+                depositDuePaise: newDepositDue * 100,
+                depositPaidPaise: newDepositPaidPaise,
+                expectedDepositPaise: existingExpectedDepositPaise,
+              }
+            : {}),
+          _localPaymentUpdatedAt: Date.now(),
+        } as any;
+
         setTenants((prev) =>
-          prev.map((t) => {
-            if (t.id !== selectedTenantForAction.id) return t;
-            return {
-              ...t,
-              outstandingPaise: newDue * 100,
-              rentStatus: newStatus,
-            };
-          })
+          prev.map((t) => (t.id === selectedTenantForAction.id ? updatedTenantRecord : t))
         );
+
+        try {
+          const cleanPhone = selectedTenantForAction.phone
+            ? selectedTenantForAction.phone.replace(/[^0-9]/g, '')
+            : '';
+          if (newDue === 0) {
+            await safeStorage.setItem(`@staynest_paid_${selectedTenantForAction.id}`, 'PAID');
+            if (cleanPhone) await safeStorage.setItem(`@staynest_paid_${cleanPhone}`, 'PAID');
+          } else {
+            await safeStorage.removeItem(`@staynest_paid_${selectedTenantForAction.id}`);
+            if (cleanPhone) await safeStorage.removeItem(`@staynest_paid_${cleanPhone}`);
+          }
+          if (typeof window !== 'undefined' && window.localStorage) {
+            if (newDue === 0) {
+              window.localStorage.setItem(`staynest_paid_${selectedTenantForAction.id}`, 'PAID');
+              if (cleanPhone) window.localStorage.setItem(`staynest_paid_${cleanPhone}`, 'PAID');
+            } else {
+              window.localStorage.removeItem(`staynest_paid_${selectedTenantForAction.id}`);
+              if (cleanPhone) window.localStorage.removeItem(`staynest_paid_${cleanPhone}`);
+            }
+          }
+          const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+          const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+          const nextCustom = [
+            updatedTenantRecord,
+            ...customList.filter((ct) => ct.id !== updatedTenantRecord.id),
+          ];
+          await safeStorage.setItem('@staynest_custom_tenants', JSON.stringify(nextCustom));
+        } catch {}
       }
+
+      await logActivity({
+        propertyId: selectedTenantForAction.propertyId,
+        type: 'RENT_PAID',
+        title: `Rent received from ${selectedTenantForAction.fullName}`,
+        subtitle: `${selectedTenantForAction.roomNumber ? `Room ${selectedTenantForAction.roomNumber} • ` : ''}${manualPayMode}`,
+        amountRupees: payAmount,
+      });
+      fastDataCache.invalidateAll();
+      emitDataChanged();
 
       // Prepare digital receipt for WhatsApp sharing
       const receipt: PaymentReceiptData = {
@@ -967,7 +1129,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         paymentMethod: manualPayMode,
         paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
         rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
-        outstandingBalancePaise: newDue * 100,
+        outstandingBalancePaise: (newDue + newDepositDue) * 100,
         ownerName: user?.fullName || 'Property Manager',
         ownerPhone: user?.phone || '+91 95156 14331',
       };
@@ -1720,8 +1882,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                   : baseRent) +
                 (typeof t.electricityDuePaise === 'number' ? Math.round(t.electricityDuePaise / 100) : 0))
           );
-    const dueRent = Math.max(0, totalRent - paidRent);
-    return { monthBill, baseRent, electricityAmt, totalRent, paidRent, dueRent, isPaidFull: dueRent === 0 };
+    const rentDue = Math.max(0, totalRent - paidRent);
+    const depositDue = isFutureMonthSelected ? 0 : getTenantDepositDueRupees(t);
+    const dueRent = rentDue + depositDue;
+    return { monthBill, baseRent, electricityAmt, totalRent, paidRent, rentDue, depositDue, dueRent, isPaidFull: dueRent === 0 };
   };
 
   // Filtered tenants list
@@ -1750,9 +1914,22 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     return true;
   });
 
-  // Single Source of Truth: Month-Wise Collection Calculation (includes Monthly Bills & future-month reset)
+  // Single Source of Truth: Month-Wise Collection Calculation (includes Monthly Bills, Invoices & Deposit Due)
   const activeTenantsList = propertyScopedTenants.filter((t) => t.active !== false && t.stayStatus !== 'TERMINATED');
-  const collectionSummary = computeCollectionMetrics(propertyScopedTenants, selectedMonth, undefined, monthlyBills);
+  const activeScopedInvoices = invoices.filter((inv) => {
+    if (propertyFilter === 'ALL' || !activeScopedPropId) return true;
+    const invProp = (inv as any).propertyId;
+    if (invProp === activeScopedPropId) return true;
+    if (
+      (activeScopedPropId === 'prop-pg-1' && invProp === 'staynest-pg-01') ||
+      (activeScopedPropId === 'staynest-pg-01' && invProp === 'prop-pg-1')
+    ) {
+      return true;
+    }
+    if (!invProp && propertyScopedTenants.some((t) => t.id === (inv as any).tenantId)) return true;
+    return false;
+  });
+  const collectionSummary = computeCollectionMetrics(propertyScopedTenants, selectedMonth, activeScopedInvoices, monthlyBills);
   const monthExpectedRent = collectionSummary.expectedRent;
   const monthCollectedRent = collectionSummary.collectedRent;
   const monthPendingDue = collectionSummary.pendingDue;
@@ -1849,7 +2026,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
             onPress={() => setShowMonthPicker(true)}
             activeOpacity={0.8}
           >
-            <Text style={{ fontSize: 13 }}>📅</Text>
+            <CalendarIcon size={14} color="#ea580c" />
             <Text style={styles.monthDropdownText}>{selectedMonthOption.label}</Text>
             <Text style={styles.monthDropdownArrow}>▾</Text>
           </TouchableOpacity>
@@ -1859,7 +2036,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
             onPress={handleDownloadTenantsCsv}
             activeOpacity={0.8}
           >
-            <Text style={{ fontSize: 13 }}>📥</Text>
+            <DownloadIcon size={14} color="#475569" />
             <Text style={styles.exportReportBtnText}>Download CSV</Text>
           </TouchableOpacity>
         </View>
@@ -1985,10 +2162,25 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         )}
 
         {/* ─── Search & Filter Bar ─── */}
-        <View style={styles.searchBarBox}>
+        <View
+          style={[
+            styles.searchBarBox,
+            {
+              backgroundColor: '#ffffff',
+              borderWidth: 1,
+              borderColor: '#e5e7eb',
+              borderRadius: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 12,
+              gap: 8,
+            },
+          ]}
+        >
+          <SearchIcon size={15} color="#64748b" />
           <TextInput
-            style={styles.searchInput}
-            placeholder="🔍 Search resident by name, phone or room..."
+            style={[styles.searchInput, { flex: 1, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
+            placeholder="Search resident by name, phone or room..."
             placeholderTextColor="#9ca3af"
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -2081,7 +2273,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           <ActivityIndicator color="#ea580c" style={{ marginVertical: 40 }} />
         ) : filteredTenants.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={{ fontSize: 26, marginBottom: 8 }}>📋</Text>
+            <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: '#fff7ed', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+              <UsersEmptyIcon size={28} color="#ea580c" />
+            </View>
             <Text style={styles.emptyTitle}>No Matching Tenants Found</Text>
             <Text style={styles.emptySub}>
               {statusFilter === 'DUE'
@@ -2094,7 +2288,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         ) : (
           filteredTenants.map((t) => {
             const isAct = t.active !== false && t.stayStatus !== 'TERMINATED';
-            const { monthBill, baseRent, electricityAmt, totalRent, paidRent, dueRent, isPaidFull } = getTenantMonthSummary(t);
+            const { monthBill, baseRent, electricityAmt, totalRent, paidRent, rentDue, depositDue, dueRent, isPaidFull } = getTenantMonthSummary(t);
 
             const initials = t.fullName
               ? t.fullName.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
@@ -2116,7 +2310,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={styles.tenantName}>{t.fullName}</Text>
                     <View style={styles.phoneRow}>
-                      <Text style={{ fontSize: 13, marginRight: 4 }}>📱</Text>
+                      <View style={{ marginRight: 5 }}>
+                        <PhoneDeviceIcon size={12} color="#64748b" />
+                      </View>
                       <Text style={styles.tenantPhone}>{t.phone}</Text>
                     </View>
                   </View>
@@ -2152,7 +2348,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                   <View style={[styles.metaCol, { flex: 1.25, paddingRight: 8 }]}>
                     <View style={styles.metaLabelRow}>
                       <Text style={styles.metaLabel}>PROPERTY</Text>
-                      <Text style={{ fontSize: 11, marginLeft: 4 }}>🏠</Text>
+                      <View style={{ marginLeft: 4 }}>
+                        <BuildingIcon size={11} color="#64748b" />
+                      </View>
                     </View>
                     <Text style={styles.metaVal} numberOfLines={2}>
                       {t.propertyName || 'Sai Durga Executive Ladies PG'}
@@ -2168,7 +2366,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                         <>
                           <View style={styles.metaLabelRow}>
                             <Text style={styles.metaLabel}>{isRentalTenant ? 'FLAT / UNIT' : 'ROOM & BED'}</Text>
-                            <Text style={{ fontSize: 11, marginLeft: 4 }}>{isRentalTenant ? '🏠' : '🛏️'}</Text>
+                            <View style={{ marginLeft: 4 }}>
+                              {isRentalTenant ? <BuildingIcon size={11} color="#64748b" /> : <BedIcon size={12} color="#64748b" />}
+                            </View>
                           </View>
                           <Text style={styles.metaVal} numberOfLines={2}>
                             {isAct
@@ -2197,9 +2397,12 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                       borderBottomColor: '#e2e8f0',
                     }}
                   >
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155' }}>
-                      📅 {selectedMonthOption.label} Bill
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <CalendarIcon size={12} color="#334155" />
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155' }}>
+                        {selectedMonthOption.label} Bill
+                      </Text>
+                    </View>
                     <Text style={{ fontSize: 10.5, fontWeight: '700', color: electricityAmt > 0 ? '#ea580c' : '#64748b' }}>
                       {electricityAmt > 0
                         ? `Rent ₹${baseRent.toLocaleString('en-IN')} + Elec ₹${electricityAmt.toLocaleString('en-IN')}`
@@ -2231,7 +2434,31 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                     </View>
                   </View>
 
-                  {isPaidFull && (
+                  {depositDue > 0 && (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        backgroundColor: '#fef3c7',
+                        borderWidth: 1,
+                        borderColor: '#fde68a',
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400e' }}>
+                        Advance / Deposit Pending
+                      </Text>
+                      <Text style={{ fontSize: 11.5, fontWeight: '900', color: '#b45309' }}>
+                        ₹{depositDue.toLocaleString('en-IN')}{rentDue > 0 ? ` (+ ₹${rentDue.toLocaleString('en-IN')} rent)` : ''}
+                      </Text>
+                    </View>
+                  )}
+
+                  {isPaidFull && depositDue === 0 && (
                     <View style={styles.fullyPaidBadge}>
                       <Text style={styles.fullyPaidBadgeText}>
                         {electricityAmt > 0
@@ -2354,7 +2581,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                         }}
                         activeOpacity={0.8}
                       >
-                        <Text style={styles.agreementCardBtnText}>📄</Text>
+                        <DocIcon size={14} color="#475569" />
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -2444,6 +2671,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         visible={!!billTargetTenant}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => {
           Keyboard.dismiss();
           setBillTargetTenant(null);
@@ -2451,7 +2679,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       >
         <KeyboardAvoidingView
           style={styles.modalBackdrop}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
         >
           <View style={[styles.modalCard, { maxHeight: '90%' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -2664,6 +2892,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
                 : t
             )
           );
+          fastDataCache.invalidateAll();
+          emitDataChanged();
         }}
       />
 
@@ -2675,6 +2905,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         initialPropertyId={selectedPropId || selectedPropertyId || properties[0]?.id}
         onSuccess={(newTenant) => {
           setTenants((prev) => [newTenant, ...prev.filter((t) => t.id !== newTenant.id)]);
+          fastDataCache.invalidateAll();
+          emitDataChanged();
         }}
       />
 
@@ -2711,7 +2943,7 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: 'transparent',
-    paddingTop: 50,
+    paddingTop: Platform.OS === 'android' ? Math.max((RNStatusBar.currentHeight || 0) + 8, 22) : 50,
     paddingBottom: 14,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -3538,6 +3770,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+    paddingTop: Platform.OS === 'android' ? Math.max((RNStatusBar.currentHeight || 0) + 12, 24) : 20,
+    paddingBottom: Platform.OS === 'android' ? 28 : 20,
   },
   modalCard: {
     width: '100%',

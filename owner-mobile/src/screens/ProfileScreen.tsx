@@ -14,6 +14,8 @@ import {
   Linking,
   SafeAreaView,
   RefreshControl,
+  KeyboardAvoidingView,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import { safeStorage } from '../utils/safeStorage';
 import { fastDataCache } from '../services/dataCache';
@@ -1094,7 +1096,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
-                  👑 StayNests Plan
+                  StayNests Plan
                 </Text>
                 <View style={{ backgroundColor: '#fef2f2', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99, borderWidth: 1, borderColor: '#fecaca' }}>
                   <Text style={{ fontSize: 11, fontWeight: '800', color: '#dc2626' }}>
@@ -1122,7 +1124,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
-                  👑 {subState.planCode === 'PRO_399' ? 'Pro Plus Plan' : 'Pro Plan'} •{' '}
+                  {subState.planCode === 'PRO_399' ? 'Pro Plus Plan' : 'Pro Plan'} •{' '}
                   {subState.autopayStatus === 'CANCELLED'
                     ? 'AutoPay Cancelled'
                     : subState.autopayStatus === 'ACTIVE'
@@ -1234,7 +1236,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <Text style={[styles.sectionCardTitle, { marginBottom: 0 }]}>
-                  👑 StayNests Plan
+                  StayNests Plan
                 </Text>
                 <View style={{ backgroundColor: subState?.trialExpired ? '#fef2f2' : '#f1f5f9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 99 }}>
                   <Text style={{ fontSize: 11, fontWeight: '800', color: subState?.trialExpired ? '#dc2626' : '#475569' }}>
@@ -1593,6 +1595,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         visible={isLanguageModalOpen}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setIsLanguageModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
@@ -1653,9 +1656,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         visible={isEditModalOpen}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setIsEditModalOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={styles.modalCard}>
             <View style={styles.modalHeaderRow}>
               <View>
@@ -1670,7 +1674,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {/* Profile Photo with Local Machine Upload Button */}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, marginBottom: 4 }}>
                 <Text style={styles.fieldLabel}>PROFILE PHOTO</Text>
@@ -1771,7 +1775,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ─── MODAL 2: SUBSCRIPTION & ₹0 AUTO-PAY SETUP (REQUIREMENTS 6, 7, 8) ─── */}
@@ -1779,9 +1783,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         visible={isSubscriptionModalOpen}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setIsSubscriptionModalOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={styles.modalCard}>
             <View style={styles.modalHeaderRow}>
               <View>
@@ -1796,7 +1801,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {/* Billing Cycle Toggle */}
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                 <TouchableOpacity
@@ -1942,7 +1947,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       <SubscriptionPaywallModal
         visible={showProPaywall}
@@ -1959,17 +1964,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         visible={isKycModalOpen}
         transparent
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setIsKycModalOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
           <View style={[styles.modalCard, { maxHeight: '88%' }]}>
             <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>🪪 Owner Aadhaar KYC</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <TouchableOpacity
+                  onPress={() => setIsKycModalOpen(false)}
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 17,
+                    backgroundColor: '#f1f5f9',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>←</Text>
+                </TouchableOpacity>
+                <Text style={styles.modalTitle}>Owner Aadhaar KYC</Text>
+              </View>
               <TouchableOpacity onPress={() => setIsKycModalOpen(false)} style={styles.modalCloseBtn}>
                 <Text style={{ fontSize: 16, color: '#64748b' }}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 18 }}>
               {(() => {
                 const isKycApproved = kycStatus === 'VERIFIED';
                 return (
@@ -2082,7 +2104,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               })()}
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ─── FULL-PAGE LEGAL & POLICIES SCREEN (PLAY STORE & RAZORPAY COMPLIANT) ─── */}
@@ -2090,9 +2112,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         visible={!!policyModalType}
         transparent={false}
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setPolicyModalType(null)}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+        <SafeAreaView
+          style={{
+            flex: 1,
+            backgroundColor: '#FFFFFF',
+            paddingTop: Platform.OS === 'android' ? Math.max((RNStatusBar.currentHeight || 0) + 6, 18) : 0,
+            paddingBottom: Platform.OS === 'android' ? 20 : 0,
+          }}
+        >
           <View
             style={{
               flexDirection: 'row',
@@ -2913,6 +2943,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
+    paddingTop: Platform.OS === 'android' ? Math.max((RNStatusBar.currentHeight || 0) + 12, 24) : 16,
+    paddingBottom: Platform.OS === 'android' ? 28 : 16,
   },
   modalCard: {
     backgroundColor: '#ffffff',

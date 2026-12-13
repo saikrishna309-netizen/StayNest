@@ -10,9 +10,11 @@ import {
   Alert,
   Platform,
   SafeAreaView,
+  StatusBar as RNStatusBar,
+  KeyboardAvoidingView,
   Linking,
 } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { Property, Tenant, VisitorEntry } from '../../types';
 import { safeStorage } from '../../utils/safeStorage';
 import { normalizeIndianPhone } from '../../services/upiPaymentService';
@@ -201,8 +203,13 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
   );
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={false} statusBarTranslucent={false} onRequestClose={onClose}>
       <SafeAreaView style={styles.safeArea}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+        >
         {/* Header Bar */}
         <View style={styles.header}>
           <TouchableOpacity onPress={onClose} style={styles.backBtn} activeOpacity={0.7}>
@@ -370,7 +377,7 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
         )}
 
         {activeTab === 'NEW' && (
-          <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 50 }} keyboardShouldPersistTaps="handled">
+          <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 140 }} keyboardShouldPersistTaps="handled">
             <View style={styles.formCard}>
               <Text style={styles.formTitle}>Visitor Gate Pass Entry</Text>
 
@@ -514,10 +521,13 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
         )}
 
         {activeTab === 'HISTORY' && (
-          <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }}>
+          <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
             {/* Search bar */}
             <View style={styles.searchBox}>
-              <Text style={{ fontSize: 16, marginRight: 8 }}>🔍</Text>
+              <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" style={{ marginRight: 8 }}>
+                <Circle cx={11} cy={11} r={7} stroke="#64748b" strokeWidth={2} />
+                <Path d="m20 20-3.5-3.5" stroke="#64748b" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search visitor or resident..."
@@ -565,6 +575,7 @@ export const VisitorLogModal: React.FC<VisitorLogModalProps> = ({
             )}
           </ScrollView>
         )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
@@ -574,6 +585,8 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#ffffff',
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 34) + 6 : 0,
+    paddingBottom: Platform.OS === 'android' ? 32 : 0,
   },
   header: {
     flexDirection: 'row',

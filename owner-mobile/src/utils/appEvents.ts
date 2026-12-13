@@ -49,3 +49,33 @@ export const emitScrollToTop = (tab: AppTabKey) => {
     } catch {}
   });
 };
+
+const addExpenseListeners = new Set<Listener>();
+let pendingOpenAddExpense = false;
+
+export const onOpenAddExpense = (cb: Listener): (() => void) => {
+  addExpenseListeners.add(cb);
+  if (pendingOpenAddExpense) {
+    pendingOpenAddExpense = false;
+    try {
+      cb();
+    } catch {}
+  }
+  return () => {
+    addExpenseListeners.delete(cb);
+  };
+};
+
+export const emitOpenAddExpense = () => {
+  if (addExpenseListeners.size === 0) {
+    // FinanceScreen may not be mounted yet on native when switching from Home tab
+    pendingOpenAddExpense = true;
+  } else {
+    pendingOpenAddExpense = false;
+  }
+  addExpenseListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {}
+  });
+};

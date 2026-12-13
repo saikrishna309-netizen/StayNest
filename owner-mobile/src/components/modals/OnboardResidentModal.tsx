@@ -10,6 +10,8 @@ import {
   Alert,
   Modal,
   SafeAreaView,
+  StatusBar as RNStatusBar,
+  KeyboardAvoidingView,
   ActivityIndicator,
 } from 'react-native';
 import { apiClient } from '../../api/client';
@@ -747,7 +749,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
           ? 'Unit'
           : propRooms.flatMap((r) => r.beds || []).find((b) => b.id === selectedBedId)?.bedLabel || 'Bed 1',
         monthlyRentPaise: fixedRent * 100,
-        outstandingPaise: totalOnboardingDue * 100,
+        outstandingPaise: rentDue * 100,
         expectedDepositPaise: expDeposit * 100,
         securityDepositPaise: expDeposit * 100,
         depositPaidPaise: depPaid * 100,
@@ -872,9 +874,14 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="slide" statusBarTranslucent={false} onRequestClose={handleClose}>
       <GlassBackground>
       <SafeAreaView style={styles.separatePageContainer}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+        >
         {/* Top Header with Small Back Button & Centered Title */}
         <View style={styles.separatePageHeader}>
           <TouchableOpacity
@@ -897,7 +904,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
         <ScrollView
           ref={formScrollRef}
           style={styles.separatePageContent}
-          contentContainerStyle={{ padding: 16, paddingBottom: 60 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 180 }}
           showsVerticalScrollIndicator={false}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -1500,6 +1507,7 @@ export const OnboardResidentModal: React.FC<OnboardResidentModalProps> = ({
             </TouchableOpacity>
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
       {submitting && (
         <View style={styles.creatingOverlay}>
@@ -1577,10 +1585,12 @@ const styles = StyleSheet.create({
   separatePageContainer: {
     flex: 1,
     backgroundColor: 'transparent',
+    paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 34) + 6 : 0,
+    paddingBottom: Platform.OS === 'android' ? 30 : 0,
   },
   separatePageHeader: {
     backgroundColor: GLASS_TOKENS.dockBg,
-    paddingTop: Platform.OS === 'android' ? 14 : 10,
+    paddingTop: Platform.OS === 'android' ? 12 : 10,
     paddingBottom: 14,
     paddingHorizontal: 16,
     flexDirection: 'row',
