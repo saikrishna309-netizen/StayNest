@@ -19,7 +19,9 @@ import { apiClient } from '../api/client';
 import { safeStorage } from '../utils/safeStorage';
 import { fastDataCache } from '../services/dataCache';
 import { logActivity } from '../services/activityLogService';
-import { onScrollToTop, onDataChanged, emitDataChanged, onOpenAddExpense } from '../utils/appEvents';
+import { onScrollToTop, onDataChanged, emitDataChanged, emitMonthChanged, onMonthChanged, onOpenAddExpense } from '../utils/appEvents';
+import { isValidUuid } from '../services/propertyDataService';
+import { useAuth } from '../context/AuthContext';
 import { GLASS_TOKENS } from '../components/glass/GlassCard';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentInvoice, Expense, Property, Tenant } from '../types';
@@ -38,14 +40,19 @@ import {
 interface FinanceScreenProps {
   onBack: () => void;
   selectedPropertyId?: string | null;
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
   onActivePropertyChange?: (property: Property) => void;
 }
 
 export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   onBack,
   selectedPropertyId: propSelectedPropertyId,
+  selectedMonth: propSelectedMonth,
+  onMonthChange,
   onActivePropertyChange,
 }) => {
+  const { user } = useAuth();
   const mainScrollRef = useRef<any>(null);
   useEffect(() => onScrollToTop('management', () => mainScrollRef.current?.scrollTo({ y: 0, animated: true })), []);
   const [loading, setLoading] = useState(true);
@@ -65,9 +72,25 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
     }
   }, [propSelectedPropertyId]);
 
-  // Selected Billing Month Filter (Defaults to real current month)
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  // Selected Billing Month Filter (Defaults to real current month, synced across Home & Tenants)
+  const [selectedMonth, setSelectedMonth] = useState(() => propSelectedMonth || new Date().toISOString().slice(0, 7));
   const [showMonthYearPicker, setShowMonthYearPicker] = useState(false);
+
+  useEffect(() => {
+    if (propSelectedMonth && propSelectedMonth !== selectedMonth) {
+      setSelectedMonth(propSelectedMonth);
+    }
+  }, [propSelectedMonth]);
+
+  useEffect(() => onMonthChanged((nextMonth) => {
+    setSelectedMonth((prev) => (prev === nextMonth ? prev : nextMonth));
+  }), []);
+
+  const handleSelectMonth = (nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    onMonthChange?.(nextMonth);
+    emitMonthChanged(nextMonth);
+  };
   const [monthlyBills, setMonthlyBills] = useState<MonthlyBillRecord[]>([]);
   const [timeframeMode, setTimeframeMode] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
 
@@ -305,8 +328,17 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
         if (storedCustomProps) {
           const parsedCustom = JSON.parse(storedCustomProps);
           if (Array.isArray(parsedCustom) && parsedCustom.length > 0) {
+            const currentOwnerId = user?.id;
             const seen = new Set(combinedProps.map((p) => p.id));
-            combinedProps = [...combinedProps, ...parsedCustom.filter((p: Property) => !seen.has(p.id))];
+            combinedProps = [
+              ...combinedProps,
+              ...parsedCustom.filter(
+                (p: Property) =>
+                  p?.id &&
+                  !seen.has(p.id) &&
+                  ((currentOwnerId && p.ownerId === currentOwnerId) || (!p.ownerId && !isValidUuid(p.id)))
+              ),
+            ];
           }
         }
       } catch {}
@@ -836,7 +868,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
   return (
               <TouchableOpacity
                 key={m.value}
-                onPress={() => setSelectedMonth(m.value)}
+                onPress={() => handleSelectMonth(m.value)}
                 style={{
                   paddingVertical: 5,
                   paddingHorizontal: 11,
@@ -1595,7 +1627,7 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
       <MonthYearPickerModal
         visible={showMonthYearPicker}
         selectedMonth={selectedMonth}
-        onSelect={setSelectedMonth}
+        onSelect={handleSelectMonth}
         onClose={() => setShowMonthYearPicker(false)}
       />
     </KeyboardAvoidingView>

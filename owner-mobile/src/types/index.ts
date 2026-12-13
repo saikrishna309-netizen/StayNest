@@ -32,6 +32,7 @@ export interface Room {
 
 export interface Property {
   id: string;
+  ownerId?: string;
   name: string;
   propertyType: string;
   genderPolicy: string;

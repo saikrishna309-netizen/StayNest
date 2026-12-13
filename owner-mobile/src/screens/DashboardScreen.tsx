@@ -64,7 +64,7 @@ import { fastDataCache } from '../services/dataCache';
 import { safeStorage } from '../utils/safeStorage';
 import { pickMultipleImagesFromDevice } from '../utils/imagePicker';
 import { fetchCurrentPropertyLocation } from '../utils/locationHelper';
-import { emitDataChanged, emitOpenAddExpense, onDataChanged, onScrollToTop } from '../utils/appEvents';
+import { emitDataChanged, emitMonthChanged, emitOpenAddExpense, onDataChanged, onMonthChanged, onScrollToTop } from '../utils/appEvents';
 import { isValidUuid } from '../services/propertyDataService';
 import { buildRentReminderMessage, getOwnerPayoutDetails } from '../services/upiPaymentService';
 import {
@@ -107,6 +107,8 @@ interface DashboardScreenProps {
   onNavigateTab: (tab: 'rooms' | 'tenants' | 'finance' | 'profile') => void;
   onActivePropertyChange?: (property: Property) => void;
   selectedPropertyId?: string | null;
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
   resetTrigger?: number;
 }
 
@@ -115,6 +117,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigateTab,
   onActivePropertyChange,
   selectedPropertyId,
+  selectedMonth: propSelectedMonth,
+  onMonthChange,
   resetTrigger,
 }) => {
   const mainScrollRef = useRef<any>(null);
@@ -1147,7 +1151,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           const currentOwnerId = user?.id;
           const seenIds = new Set(combinedProps.map((p) => p.id));
           const uniqueCustom = customP.filter(
-            (p: any) => p?.id && !seenIds.has(p.id) && (!p.ownerId || !currentOwnerId || p.ownerId === currentOwnerId)
+            (p: any) =>
+              p?.id &&
+              !seenIds.has(p.id) &&
+              ((currentOwnerId && p.ownerId === currentOwnerId) || (!p.ownerId && !isValidUuid(p.id)))
           );
           combinedProps = [...combinedProps, ...uniqueCustom];
         }
@@ -1345,7 +1352,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 if (detail?.rooms && detail.rooms.length > 0) {
                   rooms = detail.rooms;
                 }
-              } catch {}
+              } catch (err: any) {
+                const errMsg = String(err?.message || '').toLowerCase();
+                if (errMsg.includes('access') || errMsg.includes('forbidden') || errMsg.includes('403')) {
+                  try {
+                    const prevCustom = await safeStorage.getItem('@staynest_custom_properties');
+                    if (prevCustom) {
+                      const parsedPrev: Property[] = JSON.parse(prevCustom);
+                      const cleaned = parsedPrev.filter((cp) => cp.id !== p.id);
+                      await safeStorage.setItem('@staynest_custom_properties', JSON.stringify(cleaned));
+                    }
+                  } catch {}
+                }
+              }
             }
             if (rooms.length === 0) {
               const cachedNative = await safeStorage.getItem(`@staynest_floors_${p.id}`).catch(() => null);
@@ -1553,9 +1572,25 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     setKycQrPayloadInput('');
   };
 
-  // ─── MONTH & YEAR SELECTOR (Defaults to real current month) ───
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  // ─── MONTH & YEAR SELECTOR (Defaults to real current month, synced across screens) ───
+  const [selectedMonth, setSelectedMonth] = useState(() => propSelectedMonth || new Date().toISOString().slice(0, 7));
   const [showMonthPicker, setShowMonthPicker] = useState(false);
+
+  useEffect(() => {
+    if (propSelectedMonth && propSelectedMonth !== selectedMonth) {
+      setSelectedMonth(propSelectedMonth);
+    }
+  }, [propSelectedMonth]);
+
+  useEffect(() => onMonthChanged((nextMonth) => {
+    setSelectedMonth((prev) => (prev === nextMonth ? prev : nextMonth));
+  }), []);
+
+  const handleSelectMonth = (nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    onMonthChange?.(nextMonth);
+    emitMonthChanged(nextMonth);
+  };
 
   const selectedMonthOption = formatMonthLabel(selectedMonth);
 
@@ -4626,7 +4661,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       <MonthYearPickerModal
         visible={showMonthPicker}
         selectedMonth={selectedMonth}
-        onSelect={setSelectedMonth}
+        onSelect={handleSelectMonth}
         onClose={() => setShowMonthPicker(false)}
       />
 

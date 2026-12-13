@@ -1447,7 +1447,10 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           const currentOwnerId = user?.id;
           const seenIds = new Set(combinedProps.map((p) => p.id));
           const uniqueCustom = customP.filter(
-            (p: any) => p?.id && !seenIds.has(p.id) && (!p.ownerId || !currentOwnerId || p.ownerId === currentOwnerId)
+            (p: any) =>
+              p?.id &&
+              !seenIds.has(p.id) &&
+              ((currentOwnerId && p.ownerId === currentOwnerId) || (!p.ownerId && !isValidUuid(p.id)))
           );
           combinedProps = [...combinedProps, ...uniqueCustom];
         }

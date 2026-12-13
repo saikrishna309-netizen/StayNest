@@ -28,7 +28,7 @@ import {
 } from './src/services/subscriptionService';
 import { Property } from './src/types';
 import { safeStorage } from './src/utils/safeStorage';
-import { emitScrollToTop } from './src/utils/appEvents';
+import { emitMonthChanged, emitScrollToTop } from './src/utils/appEvents';
 
 // ─── TRENDY MODERN SVG ICONS (MATCHING SCREENSHOT) ───
 const NavHomeIcon = ({ color, filled = false }: { color: string; filled?: boolean }) => (
@@ -97,6 +97,7 @@ const MainNavigator: React.FC = () => {
   const { t } = useLanguage();
   const [currentTab, setCurrentTab] = useState<'dashboard' | 'properties' | 'tenants' | 'management' | 'profile'>('dashboard');
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => new Date().toISOString().slice(0, 7));
   const [registrationSkipped, setRegistrationSkipped] = useState(false);
   const [webDeviceMode, setWebDeviceMode] = useState<'MOBILE' | 'DESKTOP'>('DESKTOP');
   const [dashboardResetTrigger, setDashboardResetTrigger] = useState(0);
@@ -131,7 +132,7 @@ const MainNavigator: React.FC = () => {
   };
 
   useEffect(() => {
-    const t = setTimeout(() => setBootSplash(false), 3000);
+    const t = setTimeout(() => setBootSplash(false), 1200);
     return () => clearTimeout(t);
   }, []);
 
@@ -286,6 +287,13 @@ const MainNavigator: React.FC = () => {
         window.localStorage.setItem('staynest_active_property_id', property.id);
       } catch {}
     }
+  };
+
+  // Unified month switcher: syncs selected billing month across Home, Tenants, and Finance
+  const handleSelectedMonthChange = (month: string) => {
+    setSelectedMonth(month);
+    emitMonthChanged(month);
+    safeStorage.setItem('@staynest_active_month', month).catch(() => {});
   };
 
   // Direct login straight to dashboard for all owners (no blocking onboarding wizard)
@@ -473,6 +481,8 @@ const MainNavigator: React.FC = () => {
               <DashboardScreen
                 resetTrigger={dashboardResetTrigger}
                 selectedPropertyId={selectedProperty?.id}
+                selectedMonth={selectedMonth}
+                onMonthChange={handleSelectedMonthChange}
                 onSelectPropertyForRooms={handleOpenProperty}
                 onActivePropertyChange={handleActivePropertyChange}
                 onNavigateTab={(tab) => {
@@ -532,6 +542,8 @@ const MainNavigator: React.FC = () => {
               ) : (
                 <TenantsScreen
                   selectedPropertyId={selectedProperty?.id}
+                  selectedMonth={selectedMonth}
+                  onMonthChange={handleSelectedMonthChange}
                   onActivePropertyChange={handleActivePropertyChange}
                   onNavigateToProfile={() => navigateTab('profile')}
                   onBack={() => navigateTab('dashboard', true)}
@@ -560,6 +572,8 @@ const MainNavigator: React.FC = () => {
               ) : (
                 <ManagementScreen
                   selectedPropertyId={selectedProperty?.id}
+                  selectedMonth={selectedMonth}
+                  onMonthChange={handleSelectedMonthChange}
                   onActivePropertyChange={handleActivePropertyChange}
                   onBackToDashboard={() => navigateTab('dashboard', true)}
                 />

@@ -26,7 +26,7 @@ import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { apiClient } from '../api/client';
 import { onScrollToTop } from '../utils/appEvents';
 import { Property } from '../types';
-import { getInitialFloorsForProperty } from '../services/propertyDataService';
+import { getInitialFloorsForProperty, isValidUuid } from '../services/propertyDataService';
 import { GooglePayLogo, PhonePeLogo, PaytmLogo, CardPaymentLogo } from '../components/PaymentLogos';
 import { pickImageFromDevice } from '../utils/imagePicker';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
@@ -288,8 +288,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         if (customPropsRaw) {
           const parsedCustom: Property[] = JSON.parse(customPropsRaw);
           if (Array.isArray(parsedCustom) && parsedCustom.length > 0) {
+            const currentOwnerId = user?.id;
             const seenIds = new Set(loadedProps.map((p) => p.id));
-            const uniqueCustom = parsedCustom.filter((p) => p?.id && !seenIds.has(p.id));
+            const uniqueCustom = parsedCustom.filter(
+              (p) =>
+                p?.id &&
+                !seenIds.has(p.id) &&
+                ((currentOwnerId && p.ownerId === currentOwnerId) || (!p.ownerId && !isValidUuid(p.id)))
+            );
             loadedProps = [...loadedProps, ...uniqueCustom];
           }
         }

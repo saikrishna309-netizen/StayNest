@@ -33,7 +33,7 @@ import {
 } from '../services/financeSummaryService';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { logActivity } from '../services/activityLogService';
-import { emitDataChanged, onDataChanged, onScrollToTop } from '../utils/appEvents';
+import { emitDataChanged, emitMonthChanged, onDataChanged, onMonthChanged, onScrollToTop } from '../utils/appEvents';
 import {
   buildRentReminderMessage,
   getOwnerPayoutDetails,
@@ -153,6 +153,8 @@ const PhoneCallIcon = ({ size = 12, color = '#0f172a' }: { size?: number; color?
 interface TenantsScreenProps {
   onBack: () => void;
   selectedPropertyId?: string | null;
+  selectedMonth?: string;
+  onMonthChange?: (month: string) => void;
   onActivePropertyChange?: (property: Property) => void;
   onNavigateToProfile?: () => void;
 }
@@ -160,6 +162,8 @@ interface TenantsScreenProps {
 export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   onBack,
   selectedPropertyId,
+  selectedMonth: propSelectedMonth,
+  onMonthChange,
   onActivePropertyChange,
   onNavigateToProfile,
 }) => {
@@ -213,9 +217,26 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     }
   }, [selectedPropertyId]);
 
-  // Month & Year Selector (Defaults to real current month)
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  // Month & Year Selector (Defaults to real current month, synced globally across Home & Finance)
+  const [selectedMonth, setSelectedMonth] = useState(() => propSelectedMonth || new Date().toISOString().slice(0, 7));
   const [showMonthPicker, setShowMonthPicker] = useState(false);
+
+  useEffect(() => {
+    if (propSelectedMonth && propSelectedMonth !== selectedMonth) {
+      setSelectedMonth(propSelectedMonth);
+    }
+  }, [propSelectedMonth]);
+
+  useEffect(() => onMonthChanged((nextMonth) => {
+    setSelectedMonth((prev) => (prev === nextMonth ? prev : nextMonth));
+  }), []);
+
+  const handleSelectMonth = (nextMonth: string) => {
+    setSelectedMonth(nextMonth);
+    onMonthChange?.(nextMonth);
+    emitMonthChanged(nextMonth);
+  };
+
   const selectedMonthOption = formatMonthLabel(selectedMonth);
 
   // Onboard Form State
@@ -384,8 +405,14 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         if (storedCustom) {
           const parsed = JSON.parse(storedCustom);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            const currentOwnerId = user?.id;
             const seenIds = new Set(loadedProps.map((p) => p.id));
-            const unique = parsed.filter((p: any) => !seenIds.has(p.id));
+            const unique = parsed.filter(
+              (p: any) =>
+                p?.id &&
+                !seenIds.has(p.id) &&
+                ((currentOwnerId && p.ownerId === currentOwnerId) || (!p.ownerId && !isValidUuid(p.id)))
+            );
             loadedProps = [...loadedProps, ...unique];
           }
         }
@@ -2662,7 +2689,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       <MonthYearPickerModal
         visible={showMonthPicker}
         selectedMonth={selectedMonth}
-        onSelect={setSelectedMonth}
+        onSelect={handleSelectMonth}
         onClose={() => setShowMonthPicker(false)}
       />
 

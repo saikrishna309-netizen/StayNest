@@ -19,6 +19,7 @@ import {
   Easing,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE } from '../api/client';
 import { AmbientOrangeBackground } from '../components/AmbientOrangeBackground';
 import { GlassCard } from '../components/GlassCard';
 import { ScalePressable } from '../components/ScalePressable';
@@ -53,6 +54,11 @@ export const LoginScreen: React.FC = () => {
   const typingPulseAnim = useRef(new Animated.Value(1)).current;
   const cardFlipAnim = useRef(new Animated.Value(0)).current;
   const otpInputRef = useRef<any>(null);
+
+  useEffect(() => {
+    // Pre-warm Render backend while the user types their mobile number or selects test login
+    fetch(`${API_BASE}/health`).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const loop = Animated.loop(
@@ -179,15 +185,19 @@ export const LoginScreen: React.FC = () => {
     }
   };
 
-  // One-tap Dummy/Test Login (keeps WhatsApp OTP flow intact; uses 9876543210 or entered number with test OTP 123456)
+  // One-tap Dummy/Test Login (fast 1-call path for existing account, falls back to sendOtp+verify for new phone)
   const handleDummyTestLogin = async () => {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const targetPhone = cleanPhone.length === 10 ? cleanPhone : '9876543210';
     setLoading(true);
     setTermsError(null);
     try {
-      await sendOtp(targetPhone);
-      await verifyOtp(targetPhone, '123456');
+      try {
+        await verifyOtp(targetPhone, '123456');
+      } catch {
+        await sendOtp(targetPhone);
+        await verifyOtp(targetPhone, '123456');
+      }
     } catch (err: any) {
       Alert.alert('Test Login Failed', err?.message || 'Unable to sign in with test account.');
     } finally {

@@ -79,3 +79,21 @@ export const emitOpenAddExpense = () => {
     } catch {}
   });
 };
+
+type MonthListener = (month: string) => void;
+const monthListeners = new Set<MonthListener>();
+
+export const onMonthChanged = (cb: MonthListener): (() => void) => {
+  monthListeners.add(cb);
+  return () => {
+    monthListeners.delete(cb);
+  };
+};
+
+export const emitMonthChanged = (month: string) => {
+  monthListeners.forEach((fn) => {
+    try {
+      fn(month);
+    } catch {}
+  });
+};

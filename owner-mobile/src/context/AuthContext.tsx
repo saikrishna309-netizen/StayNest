@@ -124,7 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         new Promise<{ message: string; demoOtp?: string }>((resolve) =>
           setTimeout(
             () => resolve({ message: `Verification code sent to +91 ${cleanPhone}`, demoOtp: randomOtp }),
-            25000
+            7000
           )
         ),
       ]);
@@ -172,7 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (isSyncedLocalOtp || isTestOtp || isTransientColdStart) {
         let lastRetryErr: any = err;
-        for (const delayMs of [1200, 2500]) {
+        for (const delayMs of [500]) {
           try {
             if (isSyncedLocalOtp || isTestOtp) {
               await apiClient('/auth/otp/send', {
@@ -206,13 +206,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (authenticatedUser && authenticatedToken) {
-      // Only clear account-scoped caches when switching to a DIFFERENT owner mobile number
-      const lastLoginPhone = await safeStorage.getItem('@staynest_last_login_phone').catch(() => null);
-      if (lastLoginPhone && lastLoginPhone !== cleanPhone) {
-        clearAccountScopedCaches();
+      // Clear account-scoped caches whenever switching to another owner account or starting fresh without a matching session
+      const [lastLoginPhone, lastLoginUserId] = await Promise.all([
+        safeStorage.getItem('@staynest_last_login_phone').catch(() => null),
+        safeStorage.getItem('@staynest_last_login_user_id').catch(() => null),
+      ]);
+      const isDifferentAccount =
+        (lastLoginPhone && lastLoginPhone !== cleanPhone) ||
+        (lastLoginUserId && lastLoginUserId !== authenticatedUser.id) ||
+        (!lastLoginPhone && !lastLoginUserId);
+      if (isDifferentAccount) {
+        await clearAccountScopedCaches();
         fastDataCache.invalidateAll();
       }
-      await safeStorage.setItem('@staynest_last_login_phone', cleanPhone).catch(() => {});
+      await Promise.all([
+        safeStorage.setItem('@staynest_last_login_phone', cleanPhone).catch(() => {}),
+        safeStorage.setItem('@staynest_last_login_user_id', authenticatedUser.id).catch(() => {}),
+      ]);
       // Navigate immediately by updating auth state first, persist in parallel
       setAuthToken(authenticatedToken);
       setToken(authenticatedToken);
@@ -272,6 +282,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       body: JSON.stringify({ username: email.trim(), password: pass }),
     });
 
+    const prevUserId = await safeStorage.getItem('@staynest_last_login_user_id').catch(() => null);
+    if (!prevUserId || prevUserId !== res.user?.id) {
+      await clearAccountScopedCaches();
+      fastDataCache.invalidateAll();
+    }
+    if (res.user?.id) {
+      await safeStorage.setItem('@staynest_last_login_user_id', res.user.id).catch(() => {});
+    }
+
     setAuthToken(res.accessToken);
     setToken(res.accessToken);
     setUser(res.user);
@@ -279,11 +298,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await safeStorage.setItem('@staynest_owner_user', JSON.stringify(res.user));
   };
 
-  const clearAccountScopedCaches = () => {
+  const clearAccountScopedCaches = async () => {
     const keys = [
       '@staynest_custom_properties',
+      'staynest_custom_properties',
       '@staynest_active_property_id',
       '@staynest_custom_tenants',
+      '@staynest_cached_tenants',
       '@staynest_owner_payout',
       '@staynest_owner_subscription_v2',
       '@staynest_owner_custom_profile',
@@ -293,10 +314,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       '@staynest_swr_expenses',
       '@staynest_fixed_bills',
       '@staynest_custom_expenses',
+      '@staynest_cached_expenses',
     ];
-    keys.forEach((k) => {
-      safeStorage.removeItem(k).catch(() => {});
-    });
+    await Promise.all(keys.map((k) => safeStorage.removeItem(k).catch(() => {})));
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const toRemove: string[] = [];
@@ -317,10 +337,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    clearAccountScopedCaches();
+    void clearAccountScopedCaches();
     safeStorage.removeItem('@staynest_owner_token').catch(() => {});
     safeStorage.removeItem('@staynest_owner_user').catch(() => {});
     safeStorage.removeItem('@staynest_last_login_phone').catch(() => {});
+    safeStorage.removeItem('@staynest_last_login_user_id').catch(() => {});
     fastDataCache.invalidateAll();
     setAuthToken(null);
     setToken(null);

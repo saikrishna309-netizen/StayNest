@@ -13,6 +13,7 @@ import { apiClient } from '../api/client';
 import { Property } from '../types';
 import { safeStorage } from '../utils/safeStorage';
 import { emitDataChanged } from '../utils/appEvents';
+import { useAuth } from '../context/AuthContext';
 import { searchAddressPlaces, GeocodedLocation } from '../utils/locationHelper';
 import {
   FloorUnitMatrixBuilder,
@@ -39,6 +40,7 @@ export const PropertyCreationWizard: React.FC<PropertyCreationWizardProps> = ({
   onCancel,
   onCreated,
 }) => {
+  const { user } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
   const [propertyName, setPropertyName] = useState('');
   const [propertyMode, setPropertyMode] = useState<'PG' | 'RENTAL_BUILDING'>('PG');
@@ -162,12 +164,16 @@ export const PropertyCreationWizard: React.FC<PropertyCreationWizardProps> = ({
       });
 
       if (createdProp?.id) {
+        const stampedProp: Property = {
+          ...createdProp,
+          ownerId: createdProp.ownerId || user?.id,
+        };
         try {
           const existingRaw = await safeStorage.getItem('@staynest_custom_properties');
           const existing: Property[] = existingRaw ? JSON.parse(existingRaw) : [];
-          const merged = [createdProp, ...existing.filter((p) => p.id !== createdProp.id)];
+          const merged = [stampedProp, ...existing.filter((p) => p.id !== stampedProp.id)];
           await safeStorage.setItem('@staynest_custom_properties', JSON.stringify(merged));
-          await safeStorage.setItem('@staynest_active_property_id', createdProp.id);
+          await safeStorage.setItem('@staynest_active_property_id', stampedProp.id);
         } catch {}
 
         if (createdProp.rooms && createdProp.rooms.length > 0) {
