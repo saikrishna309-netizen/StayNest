@@ -331,14 +331,30 @@ public class OwnerPortalSyncController {
         String tenantName = body.get("tenantName") != null ? String.valueOf(body.get("tenantName")).trim() : "Tenant";
         String phone = body.get("phone") != null ? String.valueOf(body.get("phone")).trim() : "";
         String message = body.get("message") != null ? String.valueOf(body.get("message")).trim() : "";
-        String reason = body.get("reason") != null ? String.valueOf(body.get("reason")).trim() : "Pending Rent / Utility Due";
+        String reason = body.get("reason") != null ? String.valueOf(body.get("reason")).trim() : "";
+        String propertyName = body.get("propertyName") != null ? String.valueOf(body.get("propertyName")).trim() : "";
+        String roomLabel = body.get("roomLabel") != null ? String.valueOf(body.get("roomLabel")).trim() : "";
+        String monthLabel = body.get("monthLabel") != null ? String.valueOf(body.get("monthLabel")).trim() : "";
         long dueAmountRupees = 0;
         if (body.get("dueAmountRupees") instanceof Number n) {
             dueAmountRupees = n.longValue();
         }
 
-        if (phone.isBlank() || message.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("sent", false, "message", "Phone and message are required."));
+        if (phone.isBlank() || (message.isBlank() && dueAmountRupees <= 0)) {
+            return ResponseEntity.badRequest().body(Map.of("sent", false, "message", "Phone and due amount or message are required."));
+        }
+
+        String templateContext = buildDueTemplateContext(propertyName, roomLabel, monthLabel, reason);
+        if (reason.isBlank()) {
+            reason = templateContext;
+        }
+        if (message.isBlank()) {
+            message = String.format(
+                    "Hello %s, your StayNests PG rent reminder for %s is Rs. %d. Please review your stay details in the StayNests portal.",
+                    tenantName.isBlank() ? "Resident" : tenantName,
+                    templateContext,
+                    Math.max(0L, dueAmountRupees)
+            );
         }
 
         String monthKey = java.time.YearMonth.now(java.time.ZoneOffset.UTC).toString();
@@ -369,7 +385,7 @@ public class OwnerPortalSyncController {
             } catch (Exception ignored) {}
         }
 
-        // 2. Enforce monthly quota (₹149 = 200/month, ₹399 = Unlimited)
+        // 2. Enforce monthly quota (₹149 = 50/month, ₹399 = Unlimited)
         int usedThisMonth = 0;
         try {
             Integer cnt = jdbc.queryForObject(
@@ -384,12 +400,13 @@ public class OwnerPortalSyncController {
             resp.put("quotaExceeded", true);
             resp.put("usedThisMonth", usedThisMonth);
             resp.put("monthlyLimit", monthlyLimit);
-            resp.put("message", "Monthly SMS limit reached (" + usedThisMonth + "/" + monthlyLimit + "). Upgrade to ₹399 Pro Plus for unlimited reminders.");
+            resp.put("message", "Monthly WhatsApp reminder limit reached (" + usedThisMonth + "/" + monthlyLimit + "). Upgrade to ₹399 Pro Plus for unlimited reminders.");
             return ResponseEntity.ok(resp);
         }
 
-        // 3. Dispatch via Meta WhatsApp Cloud API (Fast2SMS removed to avoid ₹7/SMS charges)
-        WhatsAppService.WhatsAppResult waResult = whatsAppService.sendCustomMessage(phone, message);
+        // 3. Dispatch via approved Meta WhatsApp Utility template (staynests_due_reminder) with text fallback
+        WhatsAppService.WhatsAppResult waResult = whatsAppService.sendDueReminder(
+                phone, tenantName, templateContext, dueAmountRupees, message);
         if (!waResult.success()) {
             return ResponseEntity.ok(Map.of(
                     "sent", false,
@@ -412,8 +429,30 @@ public class OwnerPortalSyncController {
         out.put("isUnlimited", isUnlimited);
         out.put("tenantId", tenantId);
         out.put("sentAt", sentAtIso);
-        out.put("message", "SMS reminder sent to " + tenantName + " via StayNests.");
+        out.put("message", "WhatsApp due reminder sent to " + tenantName + " via StayNests.");
         return ResponseEntity.ok(out);
+    }
+
+    private static String buildDueTemplateContext(
+            String propertyName,
+            String roomLabel,
+            String monthLabel,
+            String reason) {
+        if (!propertyName.isBlank() || !roomLabel.isBlank()) {
+            StringBuilder sb = new StringBuilder();
+            if (!monthLabel.isBlank()) sb.append(monthLabel).append(" at ");
+            if (!propertyName.isBlank()) sb.append(propertyName);
+            if (!roomLabel.isBlank()) {
+                if (!propertyName.isBlank()) sb.append(", ");
+                sb.append(roomLabel);
+            }
+            return sb.toString().trim();
+        }
+        if (!reason.isBlank()) {
+            String stripped = reason.replaceFirst("(?i)^Pending payment for\\s+", "").trim();
+            return stripped.isEmpty() ? "your StayNests PG stay" : stripped;
+        }
+        return "your StayNests PG stay";
     }
 
     // ── OWNER MAINTENANCE ISSUES (PERSISTED WITH PHOTOS ACROSS LOGOUT/LOGIN) ──

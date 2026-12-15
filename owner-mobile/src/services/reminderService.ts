@@ -172,7 +172,7 @@ export const sendOneClickDueSmsReminder = async (
       quotaExceeded: true,
       usedThisMonth: quota.used,
       monthlyLimit: quota.limit,
-      message: `Monthly reminder limit reached (${quota.used}/${quota.limit}). Upgrade to ₹399 Pro Plus for unlimited SMS reminders.`,
+      message: `Monthly reminder limit reached (${quota.used}/${quota.limit}). Upgrade to ₹399 Pro Plus for unlimited WhatsApp reminders.`,
     };
   }
 
@@ -188,13 +188,16 @@ export const sendOneClickDueSmsReminder = async (
   const reason = buildClearDueReason(payload);
   const message = buildDueSmsMessage(payload);
 
-  // 3. Dispatch 1-click company Fast2SMS via backend
+  // 3. Dispatch 1-click due reminder directly via Meta WhatsApp template on backend
   const res = await apiClient<SendDueSmsResult>('/owner/reminders/send-sms', {
       method: 'POST',
       body: JSON.stringify({
         tenantId: payload.tenantId,
         tenantName: payload.tenantName,
         phone: cleanPhone,
+        propertyName: payload.propertyName,
+        roomLabel: payload.roomLabel,
+        monthLabel: payload.monthLabel,
         dueAmountRupees: payload.totalDue,
         reason,
         message,
@@ -216,7 +219,7 @@ export const sendOneClickDueSmsReminder = async (
         quotaExceeded: true,
         usedThisMonth: res.usedThisMonth,
         monthlyLimit: res.monthlyLimit,
-        message: res.message || 'Monthly SMS limit reached. Upgrade to ₹399 Pro Plus for unlimited reminders.',
+        message: res.message || 'Monthly WhatsApp reminder limit reached. Upgrade to ₹399 Pro Plus for unlimited reminders.',
       };
     }
 
@@ -229,18 +232,18 @@ export const sendOneClickDueSmsReminder = async (
         sentAt,
         usedThisMonth: res.usedThisMonth,
         monthlyLimit: res.monthlyLimit,
-        message: res.message || `SMS reminder sent to ${payload.tenantName} (+91 ${cleanPhone}) via StayNests.`,
+        message: res.message || `WhatsApp due reminder sent to ${payload.tenantName} (+91 ${cleanPhone}) via StayNests.`,
       };
     }
 
     return {
       sent: false,
-      message: res?.message || 'Unable to send SMS reminder right now. Please try again.',
+      message: res?.message || 'Unable to send WhatsApp due reminder right now. Please try again.',
     };
   } catch (err: any) {
     return {
       sent: false,
-      message: err?.message || 'Network error while sending SMS reminder.',
+      message: err?.message || 'Network error while sending WhatsApp due reminder.',
     };
   } finally {
     inFlightTenants.delete(payload.tenantId);
