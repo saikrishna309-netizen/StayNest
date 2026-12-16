@@ -70,6 +70,7 @@ export interface PropertySummary {
   id: string;
   ownerId: string;
   name: string;
+  slug?: string;
   propertyType: PropertyType;
   genderPolicy: GenderPolicy;
   cityId: string;

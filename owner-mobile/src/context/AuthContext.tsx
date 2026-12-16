@@ -1,9 +1,26 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Dimensions, Platform } from 'react-native';
 import { safeStorage } from '../utils/safeStorage';
 import { API_BASE, apiClient, setAuthToken, setOnUnauthorizedHandler } from '../api/client';
 import { fastDataCache } from '../services/dataCache';
 import { User } from '../types';
+
+const getMobileClientMeta = () => {
+  try {
+    const win = Dimensions.get('window');
+    return {
+      platform: Platform.OS.toUpperCase(),
+      appVersion: '1.0.0',
+      deviceInfo: `${Platform.OS} ${String(Platform.Version || '')} (${Math.round(win.width)}x${Math.round(win.height)})`.trim(),
+    };
+  } catch {
+    return {
+      platform: Platform.OS.toUpperCase(),
+      appVersion: '1.0.0',
+      deviceInfo: Platform.OS,
+    };
+  }
+};
 
 interface AuthContextType {
   user: User | null;
@@ -70,6 +87,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 }
               })
               .catch(() => {});
+            apiClient('/auth/app-session', {
+              method: 'POST',
+              body: JSON.stringify(getMobileClientMeta()),
+            }).catch(() => {});
           } else {
             // No cached user yet: race /users/me against a 3.5s cap so cold starts never hang the splash screen
             try {
@@ -80,6 +101,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (mounted && freshUser) {
                 setUser(freshUser);
                 await safeStorage.setItem('@staynest_owner_user', JSON.stringify(freshUser)).catch(() => {});
+                apiClient('/auth/app-session', {
+                  method: 'POST',
+                  body: JSON.stringify(getMobileClientMeta()),
+                }).catch(() => {});
               }
             } catch {
               // If 401, onUnauthorizedHandler clears session; otherwise fall through cleanly
@@ -145,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const attemptVerify = async () =>
       apiClient<{ accessToken: string; user: User }>('/auth/otp/verify', {
         method: 'POST',
-        body: JSON.stringify({ phone: cleanPhone, otp: cleanOtp }),
+        body: JSON.stringify({ phone: cleanPhone, otp: cleanOtp, ...getMobileClientMeta() }),
       });
 
     try {
@@ -279,7 +304,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (email: string, pass: string) => {
     const res = await apiClient<{ accessToken: string; user: User }>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username: email.trim(), password: pass }),
+      body: JSON.stringify({ username: email.trim(), password: pass, ...getMobileClientMeta() }),
     });
 
     const prevUserId = await safeStorage.getItem('@staynest_last_login_user_id').catch(() => null);

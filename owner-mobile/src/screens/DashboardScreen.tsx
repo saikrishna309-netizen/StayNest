@@ -5584,7 +5584,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* Upgrade to Pro Paywall Modal (1-Property Limit) */}
       <SubscriptionPaywallModal
         visible={showPropertyPaywallModal}
-        reason="PROPERTY_LIMIT"
+        reason={subState?.trialExpired && !subscriptionActive ? 'TRIAL_EXPIRED' : 'PROPERTY_LIMIT'}
+        trialExpired={Boolean(subState?.trialExpired && !subscriptionActive)}
         onClose={() => setShowPropertyPaywallModal(false)}
         onActivated={(nextSub) => {
           setSubState(nextSub);

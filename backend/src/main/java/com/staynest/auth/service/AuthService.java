@@ -19,15 +19,19 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class AuthService {
+
+    public record ClientLoginMetadata(String platform, String appVersion, String deviceInfo, String ipAddress, String userAgent) {}
 
     private final UserRepository userRepository;
     private final OwnerProfileRepository ownerProfileRepository;
@@ -39,6 +43,7 @@ public class AuthService {
     private JdbcTemplate jdbcTemplate;
     private final WhatsAppService whatsAppService;
     private final ConcurrentHashMap<String, Long> recentOtpDispatches = new ConcurrentHashMap<>();
+    private final AtomicBoolean loginTrackingSchemaReady = new AtomicBoolean(false);
 
     public AuthService(UserRepository userRepository,
                        OwnerProfileRepository ownerProfileRepository,
@@ -56,6 +61,11 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
+        return register(request, null);
+    }
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request, ClientLoginMetadata meta) {
         if (userRepository.existsByEmail(request.getEmail().trim().toLowerCase())) {
             throw new ConflictException("EMAIL_ALREADY_EXISTS", "Email is already registered: " + request.getEmail());
         }
@@ -81,14 +91,21 @@ public class AuthService {
             ownerProfileRepository.save(profile);
         }
 
+        recordLogin(user, "REGISTER", meta, false);
+
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getRole().name());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId());
 
         return new AuthResponse(accessToken, refreshToken, UserProfileResponse.from(user));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest request) {
+        return login(request, null);
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request, ClientLoginMetadata meta) {
         String identifier = request.getUsername().trim();
         User user = userRepository.findByEmail(identifier.toLowerCase())
                 .or(() -> userRepository.findByPhone(identifier))
@@ -101,6 +118,8 @@ public class AuthService {
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new BadRequestException("ACCOUNT_SUSPENDED", "Your account has been suspended. Please contact support.");
         }
+
+        recordLogin(user, "PASSWORD", meta, false);
 
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getRole().name());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId());
@@ -236,6 +255,11 @@ public class AuthService {
 
     @Transactional
     public AuthResponse verifyOtpAndLogin(VerifyPhoneRequest request) {
+        return verifyOtpAndLogin(request, null);
+    }
+
+    @Transactional
+    public AuthResponse verifyOtpAndLogin(VerifyPhoneRequest request, ClientLoginMetadata meta) {
         String phone = normalizePhone(request.getPhone());
         User user = userRepository.findByPhone(phone)
                 .or(() -> userRepository.findByPhone(request.getPhone().trim()))
@@ -251,12 +275,127 @@ public class AuthService {
 
         user.setPhoneVerified(true);
         user.setPhoneOtp(null);
-        userRepository.save(user);
+        user = userRepository.save(user);
+
+        recordLogin(user, "WHATSAPP_OTP", meta, false);
 
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getRole().name());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId());
 
         return new AuthResponse(accessToken, refreshToken, UserProfileResponse.from(user));
+    }
+
+    @Transactional
+    public boolean recordAppSession(UUID userId, ClientLoginMetadata meta) {
+        if (userId == null) return false;
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) return false;
+        recordLogin(user, "APP_SESSION", meta, true);
+        return true;
+    }
+
+    private void ensureLoginTrackingSchema() {
+        if (jdbcTemplate == null || loginTrackingSchemaReady.get()) return;
+        try {
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS login_count INT NOT NULL DEFAULT 0");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_platform VARCHAR(40)");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_app_version VARCHAR(40)");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_device_info VARCHAR(255)");
+            jdbcTemplate.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_ip VARCHAR(100)");
+            jdbcTemplate.execute("""
+                    CREATE TABLE IF NOT EXISTS app_user_logins (
+                        id UUID PRIMARY KEY,
+                        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        phone VARCHAR(20),
+                        email VARCHAR(150),
+                        full_name VARCHAR(100),
+                        role VARCHAR(30),
+                        login_method VARCHAR(40) NOT NULL DEFAULT 'OTP',
+                        platform VARCHAR(40) NOT NULL DEFAULT 'UNKNOWN',
+                        app_version VARCHAR(40),
+                        device_info VARCHAR(255),
+                        ip_address VARCHAR(100),
+                        user_agent VARCHAR(400),
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                    """);
+            loginTrackingSchemaReady.set(true);
+        } catch (Exception ignored) {}
+    }
+
+    private static String trimLen(String val, int max) {
+        if (val == null) return null;
+        String s = val.trim();
+        if (s.isEmpty()) return null;
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+
+    private void recordLogin(User user, String loginMethod, ClientLoginMetadata meta, boolean debounceAppSession) {
+        if (jdbcTemplate == null || user == null || user.getId() == null) return;
+        try {
+            ensureLoginTrackingSchema();
+            String userAgent = meta != null ? trimLen(meta.userAgent(), 400) : null;
+            String platform = meta != null && meta.platform() != null && !meta.platform().isBlank()
+                    ? trimLen(meta.platform().toUpperCase(), 40)
+                    : inferPlatform(userAgent);
+            String appVersion = meta != null ? trimLen(meta.appVersion(), 40) : null;
+            String deviceInfo = meta != null ? trimLen(meta.deviceInfo(), 255) : null;
+            String ipAddress = meta != null ? trimLen(meta.ipAddress(), 100) : null;
+
+            Timestamp nowTs = Timestamp.from(Instant.now());
+            boolean skipInsert = false;
+            if (debounceAppSession) {
+                Timestamp cutoff = Timestamp.from(Instant.now().minus(6, ChronoUnit.HOURS));
+                Integer recentCount = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM app_user_logins WHERE user_id = ? AND created_at >= ?",
+                        Integer.class, user.getId(), cutoff
+                );
+                skipInsert = recentCount != null && recentCount > 0;
+            }
+
+            jdbcTemplate.update("""
+                    UPDATE users
+                    SET last_login_at = ?,
+                        login_count = COALESCE(login_count, 0) + ?,
+                        last_platform = COALESCE(?, last_platform),
+                        last_app_version = COALESCE(?, last_app_version),
+                        last_device_info = COALESCE(?, last_device_info),
+                        last_login_ip = COALESCE(?, last_login_ip)
+                    WHERE id = ?
+                    """, nowTs, skipInsert ? 0 : 1, platform, appVersion, deviceInfo, ipAddress, user.getId());
+
+            if (!skipInsert) {
+                jdbcTemplate.update("""
+                        INSERT INTO app_user_logins
+                        (id, user_id, phone, email, full_name, role, login_method, platform, app_version, device_info, ip_address, user_agent, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        UUID.randomUUID(),
+                        user.getId(),
+                        trimLen(user.getPhone(), 20),
+                        trimLen(user.getEmail(), 150),
+                        trimLen(user.getFullName(), 100),
+                        user.getRole() != null ? user.getRole().name() : "ROLE_OWNER",
+                        trimLen(loginMethod, 40),
+                        platform != null ? platform : "UNKNOWN",
+                        appVersion,
+                        deviceInfo,
+                        ipAddress,
+                        userAgent,
+                        nowTs
+                );
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static String inferPlatform(String userAgent) {
+        if (userAgent == null) return "MOBILE_APP";
+        String ua = userAgent.toLowerCase();
+        if (ua.contains("android") || ua.contains("okhttp") || ua.contains("expo")) return "ANDROID";
+        if (ua.contains("iphone") || ua.contains("ipad") || ua.contains("darwin") || ua.contains("cfnetwork")) return "IOS";
+        if (ua.contains("mozilla") || ua.contains("chrome") || ua.contains("safari")) return "WEB";
+        return "MOBILE_APP";
     }
 
     @Transactional

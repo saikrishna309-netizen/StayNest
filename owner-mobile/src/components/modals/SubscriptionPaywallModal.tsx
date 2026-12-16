@@ -231,7 +231,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
 
   const reasonBannerText =
     isExpired
-      ? `Your 30-day free trial has ended. Activate StayNests Pro (₹${selectedPriceRupees}/mo) to unlock the full app.`
+      ? `Your 30-day free trial has ended. Activate StayNests Pro (₹${selectedPriceRupees.toLocaleString('en-IN')}/${billingCycle === 'YEARLY' ? 'yr' : 'mo'}) to unlock the full app.`
       : reason === 'PROPERTY_LIMIT'
       ? 'Your ₹149/mo plan allows up to 2 properties. Upgrade to the ₹399/mo Pro Plus plan to add more than 2 properties.'
       : reason === 'WHATSAPP_LIMIT'
@@ -289,9 +289,13 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
               <View style={styles.proPill}>
-                <Text style={styles.proPillText}>👑 STAYNESTS PRO • 1-MONTH FREE TRIAL</Text>
+                <Text style={styles.proPillText}>
+                  {isExpired ? '🔒 TRIAL ENDED • RENEW STAYNESTS PRO' : '👑 STAYNESTS PRO • 1-MONTH FREE TRIAL'}
+                </Text>
               </View>
-              <Text style={styles.title}>Upgrade to StayNests Pro</Text>
+              <Text style={styles.title}>
+                {isExpired ? 'Renew Your StayNests Plan' : 'Upgrade to StayNests Pro'}
+              </Text>
             </View>
           </View>
 
@@ -482,7 +486,9 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             </View>
 
             <Text style={styles.footnote}>
-              🔒 UPI AutoPay Mandate • ₹5 verification hold (if charged) is 100% refunded by Razorpay • Auto-debits ₹{selectedPriceRupees}/mo from {nextMonthDate}.
+              {isExpired
+                ? `🔒 Razorpay UPI AutoPay • Immediate activation (₹${selectedPriceRupees.toLocaleString('en-IN')}/${billingCycle === 'YEARLY' ? 'year' : 'month'}) • Auto-renews ${billingCycle === 'YEARLY' ? 'yearly' : 'monthly'} until cancelled.`
+                : `🔒 UPI AutoPay Mandate • ₹5 verification hold (if charged) is 100% refunded by Razorpay • Auto-debits ₹${selectedPriceRupees.toLocaleString('en-IN')}${billingCycle === 'YEARLY' ? '/year today' : `/mo from ${nextMonthDate}`}.`}
             </Text>
           </ScrollView>
 
@@ -545,7 +551,9 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
                 ) : (
                   <Text style={styles.ctaBtnText}>
                     {isExpired
-                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees}/mo) →`
+                      ? `Activate ${selectedPlan?.name?.split('(')[0]?.trim() || 'Pro'} (₹${selectedPriceRupees.toLocaleString('en-IN')}/${billingCycle === 'YEARLY' ? 'yr' : 'mo'}) →`
+                      : billingCycle === 'YEARLY'
+                      ? `Pay ₹${selectedPriceRupees.toLocaleString('en-IN')}/yr Now →`
                       : 'Pay ₹0 Now →'}
                   </Text>
                 )}

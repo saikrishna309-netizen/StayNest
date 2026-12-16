@@ -5,11 +5,13 @@ import { PropertyDetail, PropertySummary, ResidentEnquiry } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { sanitizeWebPhotoUrl } from '../../utils/photoUrl';
+import { getPropertySlug, matchesPropertyRef, toPropertySlug } from '../../utils/propertySlug';
 
 interface PropertyDetailModalProps {
   propertyId: string | null;
   onClose: () => void;
-  onSelectProperty?: (propertyId: string) => void;
+  onSelectProperty?: (property: PropertySummary | string) => void;
+  onResolvedSlug?: (slug: string, name?: string) => void;
   onOpenAuth: () => void;
 }
 
@@ -174,6 +176,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   propertyId,
   onClose,
   onSelectProperty,
+  onResolvedSlug,
   onOpenAuth,
 }) => {
   const { user, isAuthenticated } = useAuth();
@@ -223,20 +226,20 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   useEffect(() => {
     if (propertyId) {
       const initialPool = getCachedRelatedPool();
-      const matchedSummary = initialPool.find((p) => p.id === propertyId);
+      const matchedSummary = initialPool.find((p) => matchesPropertyRef(p, propertyId));
       if (matchedSummary) {
         setProperty(summaryToDetail(matchedSummary));
       } else {
         setProperty(null);
       }
-      setRelatedPgs(initialPool.filter((p) => p.id !== propertyId));
+      setRelatedPgs(initialPool.filter((p) => !matchesPropertyRef(p, propertyId)));
 
       loadProperty(propertyId);
       // Refresh Related PGs from live backend in background
       propertyApi
         .searchProperties({ size: 20 })
         .then((res) => {
-          const items = (res?.content || []).filter((p) => p.id !== propertyId);
+          const items = (res?.content || []).filter((p) => !matchesPropertyRef(p, propertyId));
           if (items.length > 0) {
             setRelatedPgs(items);
           }
@@ -244,9 +247,10 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
         .catch(() => {});
       // Load any existing held beds from localStorage
       const existingEnquiries = bookingApi.getLocalEnquiries();
+      const targetId = matchedSummary?.id || propertyId;
       const heldIds = new Set(
         existingEnquiries
-          .filter((e) => e.propertyId === propertyId && (e.status === 'PENDING_HOLD' || e.status === 'HOLD'))
+          .filter((e) => (e.propertyId === targetId || e.propertyId === propertyId) && (e.status === 'PENDING_HOLD' || e.status === 'HOLD'))
           .map((e) => e.bedId)
       );
       setLocalHeldBedIds(heldIds);
@@ -254,6 +258,9 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
       setProperty(null);
       setHoldingBed(null);
       setHoldSuccessDetails(null);
+      if (typeof document !== 'undefined') {
+        document.title = 'StayNests — Find & Book Verified PGs & Hostels';
+      }
     }
   }, [propertyId]);
 
@@ -279,6 +286,21 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           primaryPhotoUrl: resolvedPrimary,
           photos: webPhotos,
         };
+        const resolvedSlug = getPropertySlug(data);
+        if (resolvedSlug && resolvedSlug !== id) {
+          onResolvedSlug?.(resolvedSlug, data.name);
+        }
+        if (typeof document !== 'undefined' && data.name) {
+          document.title = `${data.name} | StayNests`;
+        }
+        const resolvedHeldIds = new Set(
+          bookingApi
+            .getLocalEnquiries()
+            .filter((e) => e.propertyId === data.id && (e.status === 'PENDING_HOLD' || e.status === 'HOLD'))
+            .map((e) => e.bedId)
+        );
+        if (resolvedHeldIds.size > 0) setLocalHeldBedIds(resolvedHeldIds);
+        setRelatedPgs((prev) => prev.filter((p) => p.id !== data.id));
         rawRooms = (data.rooms || []).map((rm: any) => {
           const roomPrefix = `Room ${rm.roomNumber}`;
           const roomPhotosFromDb = webPhotos
@@ -308,8 +330,8 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           };
         });
       } catch {
-        // Fallback property detail tailored specifically for the requested PG ID
-        if (id === 'prop-pg-2') {
+        // Fallback property detail tailored specifically for the requested PG ID or slug
+        if (id === 'prop-pg-2' || toPropertySlug(id) === 'sai-durga-executive-ladies-pg') {
           propertyBase = {
             id: 'prop-pg-2',
             ownerId: 'owner-default-0',
@@ -404,7 +426,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             },
           ];
         } else {
-          const matchedFromPool = getCachedRelatedPool().find((p) => p.id === id);
+          const matchedFromPool = getCachedRelatedPool().find((p) => matchesPropertyRef(p, id));
           if (matchedFromPool) {
             propertyBase = summaryToDetail(matchedFromPool);
             rawRooms = propertyBase.rooms || [];
@@ -1354,8 +1376,8 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                 <div
                   key={rel.id}
                   onClick={() => {
-                    if (onSelectProperty) onSelectProperty(rel.id);
-                    else loadProperty(rel.id);
+                    if (onSelectProperty) onSelectProperty(rel);
+                    else loadProperty(getPropertySlug(rel));
                     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-xl hover:-translate-y-0.5 transition cursor-pointer flex flex-col justify-between"

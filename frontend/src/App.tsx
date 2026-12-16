@@ -13,6 +13,21 @@ import {
 import { AuthModal } from './components/modals/AuthModal';
 import { PropertyDetailModal } from './components/modals/PropertyDetailModal';
 import { useAuth } from './context/AuthContext';
+import { PropertySummary } from './types';
+import { getPropertySlug } from './utils/propertySlug';
+
+const resolvePropertyRefFromLocation = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const pgParam = params.get('pg');
+  if (pgParam && pgParam.trim()) return pgParam.trim();
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  if (path.toLowerCase().startsWith('pg/')) {
+    const slugPart = decodeURIComponent(path.slice(3)).trim();
+    if (slugPart) return slugPart;
+  }
+  return null;
+};
 
 const COMPLIANCE_SLUGS: ComplianceSlug[] = [
   'privacy-policy',
@@ -54,11 +69,9 @@ export const App: React.FC = () => {
   );
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('pg');
-  });
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(() =>
+    resolvePropertyRefFromLocation()
+  );
   const [qrReportParams, setQrReportParams] = useState<{ propertyId: string; propertyName: string } | null>(() =>
     resolveQrReportFromLocation()
   );
@@ -73,8 +86,7 @@ export const App: React.FC = () => {
     const syncFromUrl = () => {
       setComplianceSlug(resolveComplianceFromLocation());
       setQrReportParams(resolveQrReportFromLocation());
-      const params = new URLSearchParams(window.location.search);
-      setSelectedPropertyId(params.get('pg'));
+      setSelectedPropertyId(resolvePropertyRefFromLocation());
     };
     window.addEventListener('popstate', syncFromUrl);
     window.addEventListener('hashchange', syncFromUrl);
@@ -84,10 +96,16 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const navigateToProperty = (propertyId: string | null) => {
-    setSelectedPropertyId(propertyId);
+  const navigateToProperty = (selection: PropertySummary | string | null) => {
+    const slugOrRef =
+      typeof selection === 'string'
+        ? selection
+        : selection
+        ? getPropertySlug(selection)
+        : null;
+    setSelectedPropertyId(slugOrRef);
     if (typeof window !== 'undefined') {
-      const nextUrl = propertyId ? `/?pg=${encodeURIComponent(propertyId)}` : '/';
+      const nextUrl = slugOrRef ? `/?pg=${encodeURIComponent(slugOrRef)}` : '/';
       window.history.pushState({}, '', nextUrl);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -172,13 +190,19 @@ export const App: React.FC = () => {
           <PropertyDetailModal
             propertyId={selectedPropertyId}
             onClose={() => navigateToProperty(null)}
-            onSelectProperty={(id) => navigateToProperty(id)}
+            onSelectProperty={(prop) => navigateToProperty(prop)}
+            onResolvedSlug={(cleanSlug) => {
+              setSelectedPropertyId(cleanSlug);
+              if (typeof window !== 'undefined') {
+                window.history.replaceState({}, '', `/?pg=${encodeURIComponent(cleanSlug)}`);
+              }
+            }}
             onOpenAuth={() => handleOpenAuth('login')}
           />
         ) : (
           <>
             {activeTab === 'explore' && (
-              <ExplorePage onSelectProperty={(id) => navigateToProperty(id)} />
+              <ExplorePage onSelectProperty={(prop) => navigateToProperty(prop)} />
             )}
 
             {activeTab === 'tenant' && <TenantDashboard />}

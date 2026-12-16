@@ -32,6 +32,7 @@ import {
   AlertOctagon,
   UserX,
   RotateCcw,
+  Smartphone,
 } from 'lucide-react';
 import { useAdminAuth } from '@/context/AdminAuthContext';
 
@@ -53,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'PLATFORM MANAGEMENT',
     items: [
+      { label: 'App Users & Logins', href: '/app-logins', icon: Smartphone },
       { label: 'Owner Management', href: '/owners', icon: Users },
       { label: 'Data Lifecycle', href: '/data-lifecycle', icon: UserX },
       { label: 'Property Management', href: '/properties', icon: Building2 },

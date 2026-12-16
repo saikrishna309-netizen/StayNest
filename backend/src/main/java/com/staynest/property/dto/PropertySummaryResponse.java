@@ -13,6 +13,7 @@ public class PropertySummaryResponse {
     private UUID id;
     private UUID ownerId;
     private String name;
+    private String slug;
     private PropertyType propertyType;
     private GenderPolicy genderPolicy;
     private UUID cityId;
@@ -50,10 +51,25 @@ public class PropertySummaryResponse {
             List<String> sharingTypes,
             Double rating,
             int reviewCount) {
+        return from(p, null, cityName, localityName, primaryPhotoUrl, availableBedsCount, totalBedsCount, sharingTypes, rating, reviewCount);
+    }
+
+    public static PropertySummaryResponse from(
+            Property p,
+            String slug,
+            String cityName,
+            String localityName,
+            String primaryPhotoUrl,
+            int availableBedsCount,
+            int totalBedsCount,
+            List<String> sharingTypes,
+            Double rating,
+            int reviewCount) {
         PropertySummaryResponse res = new PropertySummaryResponse();
         res.setId(p.getId());
         res.setOwnerId(p.getOwnerId());
         res.setName(p.getName());
+        res.setSlug(slug);
         res.setPropertyType(p.getPropertyType());
         res.setGenderPolicy(p.getGenderPolicy());
         res.setCityId(p.getCityId());
@@ -138,6 +154,14 @@ public class PropertySummaryResponse {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getSlug() {
+        return slug;
+    }
+
+    public void setSlug(String slug) {
+        this.slug = slug;
     }
 
     public PropertyType getPropertyType() {

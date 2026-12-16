@@ -86,8 +86,9 @@ public class PropertyService {
         Page<Property> page = propertyRepository.searchProperties(
                 cityId, localityId, genderPolicy, minRent, maxRent, foodIncluded, search, pageable);
 
+        Map<UUID, String> slugMap = buildSlugMap();
         List<PropertySummaryResponse> dtos = page.getContent().stream()
-                .map(this::mapToSummaryResponse)
+                .map(p -> mapToSummaryResponse(p, slugMap))
                 .collect(Collectors.toList());
 
         return new PageResponse<>(dtos, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages(), page.isLast());
@@ -97,7 +98,104 @@ public class PropertyService {
     public PropertyDetailResponse getPublishedProperty(UUID id) {
         Property property = propertyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Property", id));
-        return mapToDetailResponse(property);
+        return mapToDetailResponse(property, buildSlugMap());
+    }
+
+    @Transactional(readOnly = true)
+    public PropertyDetailResponse getPublishedPropertyByIdOrSlug(String idOrSlug) {
+        Map<UUID, String> slugMap = buildSlugMap();
+        Property property = resolvePropertyByIdOrSlug(idOrSlug, slugMap);
+        return mapToDetailResponse(property, slugMap);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BedAvailabilityResponse> checkAvailabilityByIdOrSlug(String idOrSlug, LocalDate checkIn, LocalDate checkOut) {
+        Property property = resolvePropertyByIdOrSlug(idOrSlug, buildSlugMap());
+        return checkAvailability(property.getId(), checkIn, checkOut);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReviewResponse> getReviewsByIdOrSlug(String idOrSlug) {
+        Property property = resolvePropertyByIdOrSlug(idOrSlug, buildSlugMap());
+        return getReviews(property.getId());
+    }
+
+    public static String toSlug(String input) {
+        if (input == null) return "pg";
+        String cleaned = input.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        return cleaned.isEmpty() ? "pg" : cleaned;
+    }
+
+    private Map<UUID, String> buildSlugMap() {
+        List<Property> allProps = new ArrayList<>(propertyRepository.findAll());
+        allProps.sort(Comparator.comparing(Property::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Property::getId));
+
+        Map<String, Integer> nameCounts = new HashMap<>();
+        for (Property p : allProps) {
+            String base = toSlug(p.getName());
+            nameCounts.merge(base, 1, Integer::sum);
+        }
+
+        Map<UUID, City> citiesById = cityRepository.findAll().stream()
+                .collect(Collectors.toMap(City::getId, c -> c, (a, b) -> a));
+        Map<UUID, Locality> localitiesById = localityRepository.findAll().stream()
+                .collect(Collectors.toMap(Locality::getId, l -> l, (a, b) -> a));
+
+        Set<String> used = new HashSet<>();
+        Map<UUID, String> slugMap = new HashMap<>();
+        for (Property p : allProps) {
+            String base = toSlug(p.getName());
+            String candidate = base;
+            if (nameCounts.getOrDefault(base, 0) > 1) {
+                String locName = p.getLocalityId() != null && localitiesById.get(p.getLocalityId()) != null
+                        ? localitiesById.get(p.getLocalityId()).getName()
+                        : null;
+                String cityName = p.getCityId() != null && citiesById.get(p.getCityId()) != null
+                        ? citiesById.get(p.getCityId()).getName()
+                        : null;
+                String area = locName != null && !locName.isBlank() ? locName : cityName;
+                if (area != null && !area.isBlank()) {
+                    candidate = base + "-" + toSlug(area);
+                }
+            }
+            String unique = candidate;
+            int suffix = 2;
+            while (used.contains(unique)) {
+                unique = candidate + "-" + suffix++;
+            }
+            used.add(unique);
+            slugMap.put(p.getId(), unique);
+        }
+        return slugMap;
+    }
+
+    private Property resolvePropertyByIdOrSlug(String idOrSlug, Map<UUID, String> slugMap) {
+        if (idOrSlug == null || idOrSlug.isBlank()) {
+            throw new ResourceNotFoundException("Property", idOrSlug);
+        }
+        String trimmed = idOrSlug.trim();
+        try {
+            UUID uuid = UUID.fromString(trimmed);
+            return propertyRepository.findById(uuid)
+                    .orElseThrow(() -> new ResourceNotFoundException("Property", uuid));
+        } catch (IllegalArgumentException ignored) {
+            // Treat as property name slug
+        }
+
+        String normalized = toSlug(trimmed);
+        for (Map.Entry<UUID, String> entry : slugMap.entrySet()) {
+            if (entry.getValue().equalsIgnoreCase(trimmed) || entry.getValue().equalsIgnoreCase(normalized)) {
+                return propertyRepository.findById(entry.getKey())
+                        .orElseThrow(() -> new ResourceNotFoundException("Property", entry.getKey()));
+            }
+        }
+        return propertyRepository.findAll().stream()
+                .filter(p -> toSlug(p.getName()).equals(normalized))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Property", trimmed));
     }
 
     @Transactional(readOnly = true)
@@ -424,6 +522,10 @@ public class PropertyService {
     }
 
     private PropertySummaryResponse mapToSummaryResponse(Property p) {
+        return mapToSummaryResponse(p, null);
+    }
+
+    private PropertySummaryResponse mapToSummaryResponse(Property p, Map<UUID, String> slugMap) {
         String cityName = cityRepository.findById(p.getCityId()).map(City::getName).orElse(null);
         String localityName = p.getLocalityId() != null ? localityRepository.findById(p.getLocalityId()).map(Locality::getName).orElse(null) : null;
         List<PropertyPhoto> photos = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(p.getId());
@@ -446,17 +548,26 @@ public class PropertyService {
                 ? Math.round((reviews.stream().mapToInt(Review::getRating).average().orElse(0.0)) * 10.0) / 10.0
                 : null;
 
+        String slug = slugMap != null && slugMap.containsKey(p.getId())
+                ? slugMap.get(p.getId())
+                : toSlug(p.getName());
+
         return PropertySummaryResponse.from(
-                p, cityName, localityName, primaryPhoto,
+                p, slug, cityName, localityName, primaryPhoto,
                 availableBeds, totalBeds, sharingTypes, avgRating, reviewCount
         );
     }
 
     private PropertyDetailResponse mapToDetailResponse(Property p) {
+        return mapToDetailResponse(p, null);
+    }
+
+    private PropertyDetailResponse mapToDetailResponse(Property p, Map<UUID, String> slugMap) {
         PropertyDetailResponse res = new PropertyDetailResponse();
         res.setId(p.getId());
         res.setOwnerId(p.getOwnerId());
         res.setName(p.getName());
+        res.setSlug(slugMap != null && slugMap.containsKey(p.getId()) ? slugMap.get(p.getId()) : toSlug(p.getName()));
         res.setPropertyType(p.getPropertyType());
         res.setGenderPolicy(p.getGenderPolicy());
         res.setDescription(p.getDescription());

@@ -2901,7 +2901,8 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       {/* Upgrade to Pro Paywall Sheet */}
       <SubscriptionPaywallModal
         visible={showPaywallModal}
-        reason="WHATSAPP_LIMIT"
+        reason={subState?.trialExpired && !isProActive(subState) ? 'TRIAL_EXPIRED' : 'WHATSAPP_LIMIT'}
+        trialExpired={Boolean(subState?.trialExpired && !isProActive(subState))}
         onClose={() => setShowPaywallModal(false)}
         onActivated={(nextSub) => setSubState(nextSub)}
       />

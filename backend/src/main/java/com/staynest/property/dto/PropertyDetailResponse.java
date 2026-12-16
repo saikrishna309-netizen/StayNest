@@ -14,6 +14,7 @@ public class PropertyDetailResponse {
     private UUID id;
     private UUID ownerId;
     private String name;
+    private String slug;
     private PropertyType propertyType;
     private GenderPolicy genderPolicy;
     private String description;
@@ -410,6 +411,14 @@ public class PropertyDetailResponse {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getSlug() {
+        return slug;
+    }
+
+    public void setSlug(String slug) {
+        this.slug = slug;
     }
 }
 

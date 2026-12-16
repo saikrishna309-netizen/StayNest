@@ -1957,7 +1957,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </Modal>
       <SubscriptionPaywallModal
         visible={showProPaywall}
-        reason="UPGRADE"
+        reason={subState?.trialExpired && !isSubscriptionActive ? 'TRIAL_EXPIRED' : 'UPGRADE'}
+        trialExpired={Boolean(subState?.trialExpired && !isSubscriptionActive)}
         onClose={() => setShowProPaywall(false)}
         onActivated={(nextSub) => {
           setSubState(nextSub);

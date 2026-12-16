@@ -9,6 +9,10 @@ public class VerifyPhoneRequest {
     @NotBlank(message = "OTP is required")
     private String otp;
 
+    private String platform;
+    private String appVersion;
+    private String deviceInfo;
+
     public VerifyPhoneRequest() {
     }
 
@@ -26,6 +30,30 @@ public class VerifyPhoneRequest {
 
     public void setOtp(String otp) {
         this.otp = otp;
+    }
+
+    public String getPlatform() {
+        return platform;
+    }
+
+    public void setPlatform(String platform) {
+        this.platform = platform;
+    }
+
+    public String getAppVersion() {
+        return appVersion;
+    }
+
+    public void setAppVersion(String appVersion) {
+        this.appVersion = appVersion;
+    }
+
+    public String getDeviceInfo() {
+        return deviceInfo;
+    }
+
+    public void setDeviceInfo(String deviceInfo) {
+        this.deviceInfo = deviceInfo;
     }
 }
 

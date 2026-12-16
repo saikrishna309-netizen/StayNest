@@ -49,8 +49,8 @@ export const propertyApi = {
   searchProperties: (params: PropertySearchParams = {}) => 
     apiClient<PageResponse<PropertySummary>>('/properties', { params, timeoutMs: 35000 }),
 
-  getPropertyDetail: (id: string) => 
-    apiClient<PropertyDetail>(`/properties/${id}`, { timeoutMs: 25000 }),
+  getPropertyDetail: (idOrSlug: string) => 
+    apiClient<PropertyDetail>(`/properties/${encodeURIComponent(idOrSlug)}`, { timeoutMs: 25000 }),
 
   // Owner Inventory Management
   getOwnerProperties: () => 

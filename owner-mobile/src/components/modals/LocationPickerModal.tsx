@@ -70,10 +70,18 @@ const buildInteractiveMapHtml = (initLat: number, initLng: number, initZoom: num
         zoomControl: false,
         attributionControl: false
       });
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
-        maxZoom: 19
-      }).addTo(map);
+      // Use Esri World Imagery (Satellite) + Reference overlays (no API key required)
+      [
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', opacity: 1 },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', opacity: 0.9 },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', opacity: 0.95 }
+      ].forEach(function(layerCfg) {
+        L.tileLayer(layerCfg.url, {
+          maxZoom: 19,
+          maxNativeZoom: 18,
+          opacity: layerCfg.opacity
+        }).addTo(map);
+      });
 
       var gpsMarker = null;
       var moveTimer = null;
@@ -458,13 +466,16 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               style={styles.mapContainer}
               onLayout={(e) => setMapBoxWidth(e.nativeEvent.layout.width)}
             >
-              <View style={{ width: '100%', height: mapHeight, overflow: 'hidden', position: 'relative', backgroundColor: '#e2e8f0' }}>
+              <View style={{ width: '100%', height: mapHeight, overflow: 'hidden', position: 'relative', backgroundColor: '#0f172a' }}>
                 {Platform.OS !== 'web' && NativeWebView && !webViewMapError ? (
                   mapReady && (
                     <NativeWebView
                       ref={webViewRef}
-                      source={{ html: buildInteractiveMapHtml(lat, lng, zoom) }}
-                      style={{ flex: 1, backgroundColor: '#e2e8f0' }}
+                      source={{
+                        html: buildInteractiveMapHtml(lat, lng, zoom),
+                        baseUrl: 'https://server.arcgisonline.com'
+                      }}
+                      style={{ flex: 1, backgroundColor: '#0f172a' }}
                       originWhitelist={['*']}
                       javaScriptEnabled
                       domStorageEnabled
@@ -492,13 +503,28 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
                           gridOffsets.map((dx) => {
                             const tx = centerTileX + dx;
                             const ty = centerTileY + dy;
-                            const uri = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
+                            const tilePath = `${zoom}/${ty}/${tx}`;
+                            const satUri = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${tilePath}`;
+                            const roadUri = `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/${tilePath}`;
+                            const labelUri = `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${tilePath}`;
                             return (
-                              <Image
+                              <View
                                 key={`${zoom}-${tx}-${ty}`}
-                                source={{ uri }}
-                                style={{ width: TILE_SIZE, height: TILE_SIZE }}
-                              />
+                                style={{ width: TILE_SIZE, height: TILE_SIZE, position: 'relative' }}
+                              >
+                                <Image
+                                  source={{ uri: satUri }}
+                                  style={{ width: TILE_SIZE, height: TILE_SIZE }}
+                                />
+                                <Image
+                                  source={{ uri: roadUri }}
+                                  style={{ position: 'absolute', top: 0, left: 0, width: TILE_SIZE, height: TILE_SIZE }}
+                                />
+                                <Image
+                                  source={{ uri: labelUri }}
+                                  style={{ position: 'absolute', top: 0, left: 0, width: TILE_SIZE, height: TILE_SIZE }}
+                                />
+                              </View>
                             );
                           })
                         )}
@@ -771,7 +797,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1.5,
     borderColor: '#fed7aa',
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#0f172a',
     position: 'relative',
   },
   centerPinWrap: {

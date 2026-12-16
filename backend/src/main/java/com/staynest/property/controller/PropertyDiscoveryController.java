@@ -56,26 +56,26 @@ public class PropertyDiscoveryController {
                 cityId, localityId, genderPolicy, minRent, maxRent, foodIncluded, q, pageable));
     }
 
-    @GetMapping("/properties/{propertyId}")
-    @Operation(summary = "Get published property details by ID")
-    public ResponseEntity<PropertyDetailResponse> getProperty(@PathVariable UUID propertyId) {
-        return ResponseEntity.ok(propertyService.getPublishedProperty(propertyId));
+    @GetMapping("/properties/{propertyIdOrSlug}")
+    @Operation(summary = "Get published property details by ID or property name slug")
+    public ResponseEntity<PropertyDetailResponse> getProperty(@PathVariable String propertyIdOrSlug) {
+        return ResponseEntity.ok(propertyService.getPublishedPropertyByIdOrSlug(propertyIdOrSlug));
     }
 
-    @GetMapping("/properties/{propertyId}/availability")
+    @GetMapping("/properties/{propertyIdOrSlug}/availability")
     @Operation(summary = "Check bed availability for date range")
     public ResponseEntity<List<BedAvailabilityResponse>> checkAvailability(
-            @PathVariable UUID propertyId,
+            @PathVariable String propertyIdOrSlug,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut) {
 
-        return ResponseEntity.ok(propertyService.checkAvailability(propertyId, checkIn, checkOut));
+        return ResponseEntity.ok(propertyService.checkAvailabilityByIdOrSlug(propertyIdOrSlug, checkIn, checkOut));
     }
 
-    @GetMapping("/properties/{propertyId}/reviews")
+    @GetMapping("/properties/{propertyIdOrSlug}/reviews")
     @Operation(summary = "Get verified reviews for property")
-    public ResponseEntity<List<ReviewResponse>> getReviews(@PathVariable UUID propertyId) {
-        return ResponseEntity.ok(propertyService.getReviews(propertyId));
+    public ResponseEntity<List<ReviewResponse>> getReviews(@PathVariable String propertyIdOrSlug) {
+        return ResponseEntity.ok(propertyService.getReviewsByIdOrSlug(propertyIdOrSlug));
     }
 }
 

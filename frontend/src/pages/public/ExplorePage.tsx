@@ -6,7 +6,7 @@ import { HeroIsometricBuilding } from '../../components/hero/HeroIsometricBuildi
 import { sanitizeWebPhotoUrl } from '../../utils/photoUrl';
 
 interface ExplorePageProps {
-  onSelectProperty: (propertyId: string) => void;
+  onSelectProperty: (property: PropertySummary | string) => void;
 }
 
 // Fallback verified PG properties so a customer visiting always has verified PGs to explore & hold beds
@@ -275,7 +275,7 @@ const getInitialProperties = (): PropertySummary[] => {
 
 interface PgListingCardProps {
   property: PropertySummary;
-  onSelect: (id: string) => void;
+  onSelect: (property: PropertySummary | string) => void;
 }
 
 const PgListingCard: React.FC<PgListingCardProps> = ({ property: p, onSelect }) => {
@@ -309,7 +309,7 @@ const PgListingCard: React.FC<PgListingCardProps> = ({ property: p, onSelect }) 
 
   return (
     <article
-      onClick={() => onSelect(p.id)}
+      onClick={() => onSelect(p)}
       className="group cursor-pointer bg-white rounded-2xl border border-[#EAE6DF] shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_14px_38px_rgba(26,26,26,0.09)] hover:-translate-y-0.5 transition-all duration-300 overflow-hidden flex flex-col justify-between"
     >
       {/* Top Image Container (Strict 16:10 Ratio, Responsive Across Desktop & Mobile) */}

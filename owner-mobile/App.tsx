@@ -671,8 +671,10 @@ const MainNavigator: React.FC = () => {
           trialExpired={isTrialExpired}
           onClose={() => setShowTrialPaywall(false)}
           onActivated={(nextState) => {
-            setSubState({ ...nextState, hasFullAccess: true, trialExpired: false });
-            setShowTrialPaywall(false);
+            setSubState(nextState);
+            if (isProActive(nextState)) {
+              setShowTrialPaywall(false);
+            }
           }}
         />
         <Modal
