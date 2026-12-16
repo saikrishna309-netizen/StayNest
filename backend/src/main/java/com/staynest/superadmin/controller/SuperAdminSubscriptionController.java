@@ -37,8 +37,17 @@ public class SuperAdminSubscriptionController {
 
     @GetMapping("/subscriptions/autopay-tracking")
     public ResponseEntity<Map<String, Object>> getAutopayTracking(
-            @RequestParam(required = false) String month) {
+            @RequestParam(required = false) String month,
+            @RequestParam(defaultValue = "false") boolean sync) {
+        if (sync) {
+            subscriptionService.syncLiveRazorpaySubscriptions();
+        }
         return ResponseEntity.ok(subscriptionService.getAdminAutopayTracking(month));
+    }
+
+    @PostMapping("/subscriptions/sync-razorpay")
+    public ResponseEntity<Map<String, Object>> syncRazorpayMandates() {
+        return ResponseEntity.ok(subscriptionService.syncLiveRazorpaySubscriptions());
     }
 
     // ── PLANS ──
@@ -154,11 +163,14 @@ public class SuperAdminSubscriptionController {
     @GetMapping("/subscriptions")
     public ResponseEntity<List<Map<String, Object>>> listSubscriptions(
             @RequestParam(defaultValue = "ALL") String status) {
+        subscriptionService.syncLiveRazorpaySubscriptionsIfStale();
         String clause = "ALL".equalsIgnoreCase(status) ? "" : " WHERE os.status = ? ";
         Object[] args = "ALL".equalsIgnoreCase(status) ? new Object[]{} : new Object[]{status};
         return ResponseEntity.ok(jdbc.queryForList("""
                 SELECT os.id, os.owner_id AS "ownerId", os.plan_id AS "planId",
-                       os.status, os.start_date AS "startDate", os.end_date AS "endDate",
+                       os.status, os.plan_tier AS "planTier", os.autopay_status AS "autopayStatus",
+                       os.last_payment_status AS "lastPaymentStatus", os.gateway_subscription_id AS "gatewaySubscriptionId",
+                       os.start_date AS "startDate", os.end_date AS "endDate",
                        os.auto_renew AS "autoRenew", os.admin_notes AS "adminNotes", os.created_at AS "createdAt",
                        os.grace_period_days AS "gracePeriodDays", os.is_complimentary AS "isComplimentary",
                        os.complimentary_reason AS "complimentaryReason", os.scheduled_cancel_at AS "scheduledCancelAt",

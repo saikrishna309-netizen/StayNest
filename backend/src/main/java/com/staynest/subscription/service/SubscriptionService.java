@@ -35,12 +35,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 @Service
@@ -74,6 +79,7 @@ public class SubscriptionService {
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
+    private final AtomicLong lastRazorpayAutoSyncMs = new AtomicLong(0L);
 
     public SubscriptionService(SubscriptionPlanRepository subscriptionPlanRepository,
                                OwnerSubscriptionRepository ownerSubscriptionRepository,
@@ -557,13 +563,16 @@ public class SubscriptionService {
                     gatewayStatus = String.valueOf(rzpSub.getOrDefault("status", "")).toLowerCase();
                     if ("authenticated".equals(gatewayStatus) || "active".equals(gatewayStatus)) {
                         String resolvedMethod = resolveRazorpayPaymentMethod(paymentId, sub.getGatewaySubscriptionId(), sub.getPaymentMethod());
+                        LocalDate razorpayDebitDate = extractRazorpayChargeDate(rzpSub);
                         sub.setPlanTier("active".equals(gatewayStatus) ? "PRO_ACTIVE" : "PRO_TRIAL");
                         sub.setAutopayStatus("ACTIVE");
                         sub.setStatus("ACTIVE");
                         sub.setPaymentMethod(resolvedMethod);
                         sub.setLastPaymentStatus("active".equals(gatewayStatus) ? "PAID" : "MANDATE_AUTHORIZED");
                         sub.setLastPaymentError(null);
-                        if (sub.getEndDate() == null) {
+                        if (razorpayDebitDate != null) {
+                            sub.setEndDate(razorpayDebitDate);
+                        } else if (sub.getEndDate() == null) {
                             sub.setEndDate(LocalDate.now().plusDays(30));
                         }
                         ownerSubscriptionRepository.save(sub);
@@ -728,13 +737,17 @@ public class SubscriptionService {
                     : subscriptionPlanRepository.findById(sub.getPlanId()).map(SubscriptionPlan::getPriceMonthlyPaise).orElse(14900L);
 
             if ("subscription.authenticated".equalsIgnoreCase(event)) {
+                Map<String, Object> subEntity = extractSubscriptionEntity(finalPayload);
+                LocalDate razorpayDebitDate = extractRazorpayChargeDate(subEntity);
                 sub.setPlanTier("PRO_TRIAL");
                 sub.setAutopayStatus("ACTIVE");
                 sub.setStatus("ACTIVE");
                 sub.setPaymentMethod(whMethod);
                 sub.setLastPaymentStatus("MANDATE_AUTHORIZED");
                 sub.setLastPaymentError(null);
-                if (sub.getEndDate() == null) {
+                if (razorpayDebitDate != null) {
+                    sub.setEndDate(razorpayDebitDate);
+                } else if (sub.getEndDate() == null) {
                     sub.setEndDate(LocalDate.now().plusDays(30));
                 }
                 ownerSubscriptionRepository.save(sub);
@@ -804,13 +817,214 @@ public class SubscriptionService {
         }
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
+    public void syncLiveRazorpaySubscriptionsIfStale() {
+        if (!isRazorpayConfigured()) return;
+        long now = System.currentTimeMillis();
+        long prev = lastRazorpayAutoSyncMs.get();
+        if (now - prev < 60_000L) return;
+        if (lastRazorpayAutoSyncMs.compareAndSet(prev, now)) {
+            try {
+                syncLiveRazorpaySubscriptions();
+            } catch (Exception ex) {
+                log.debug("Background Razorpay sync skipped: {}", ex.getMessage());
+            }
+        }
+    }
+
+    private SubscriptionPlan resolveDefaultProPlan(long amountPaiseHint) {
+        List<SubscriptionPlan> allPlans = subscriptionPlanRepository.findByActiveTrue();
+        if (amountPaiseHint > 0) {
+            for (SubscriptionPlan p : allPlans) {
+                if (p.getPriceMonthlyPaise() == amountPaiseHint || (p.getPriceAnnualPaise() != null && p.getPriceAnnualPaise() == amountPaiseHint)) {
+                    return p;
+                }
+            }
+        }
+        return allPlans.stream()
+                .filter(p -> "PRO_149".equalsIgnoreCase(p.getPlanCode()) || p.getPriceMonthlyPaise() == 14900L)
+                .findFirst()
+                .or(() -> allPlans.stream().findFirst())
+                .orElseGet(() -> subscriptionPlanRepository.save(
+                        new SubscriptionPlan("PRO_149", "StayNests Pro Plan", 14900L, 2, 100, 3, true)
+                ));
+    }
+
+    private boolean applyRazorpaySubscriptionState(OwnerSubscription sub, Map<String, Object> rzpSub) {
+        String gwStatus = String.valueOf(rzpSub.getOrDefault("status", "")).toLowerCase();
+        LocalDate debitDate = extractRazorpayChargeDate(rzpSub);
+        if ("authenticated".equals(gwStatus)) {
+            sub.setPlanTier("PRO_TRIAL");
+            sub.setAutopayStatus("ACTIVE");
+            sub.setStatus("ACTIVE");
+            sub.setAutoRenew(true);
+            sub.setLastPaymentStatus("MANDATE_AUTHORIZED");
+            sub.setLastPaymentError(null);
+            if (debitDate != null) sub.setEndDate(debitDate);
+            ownerSubscriptionRepository.save(sub);
+            return true;
+        } else if ("active".equals(gwStatus)) {
+            sub.setPlanTier("PRO_ACTIVE");
+            sub.setAutopayStatus("ACTIVE");
+            sub.setStatus("ACTIVE");
+            sub.setAutoRenew(true);
+            sub.setLastPaymentStatus("PAID");
+            sub.setLastPaymentError(null);
+            if (debitDate != null) sub.setEndDate(debitDate);
+            ownerSubscriptionRepository.save(sub);
+            return true;
+        } else if ("cancelled".equals(gwStatus) || "halted".equals(gwStatus) || "expired".equals(gwStatus)) {
+            boolean isFailed = "halted".equals(gwStatus);
+            String prevStatus = sub.getStatus();
+            sub.setAutopayStatus(isFailed ? "FAILED" : "CANCELLED");
+            sub.setAutoRenew(false);
+            sub.setStatus(isFailed ? "FAILED" : gwStatus.toUpperCase());
+            if (isFailed || "PENDING".equalsIgnoreCase(prevStatus) || "FREE".equalsIgnoreCase(sub.getPlanTier())) {
+                sub.setPlanTier("FREE");
+            }
+            sub.setLastPaymentStatus(isFailed ? "FAILED" : gwStatus.toUpperCase());
+            ownerSubscriptionRepository.save(sub);
+            return true;
+        }
+        return false;
+    }
+
+    @Transactional
+    public Map<String, Object> syncLiveRazorpaySubscriptions() {
+        int checked = 0;
+        int synced = 0;
+        int authenticatedFound = 0;
+        if (!isRazorpayConfigured()) {
+            return Map.of("configured", false, "checked", 0, "synced", 0, "authenticatedFound", 0);
+        }
+
+        Set<String> checkedSubIds = new HashSet<>();
+
+        // 1. Fetch recent subscriptions directly from Razorpay collection so unlinked or stale local rows are discovered too
+        try {
+            HttpRequest listReq = HttpRequest.newBuilder()
+                    .uri(URI.create(RAZORPAY_API_BASE + "/subscriptions?count=50"))
+                    .header("Authorization", razorpayAuthHeader())
+                    .timeout(Duration.ofSeconds(12))
+                    .GET()
+                    .build();
+            HttpResponse<String> listResp = httpClient.send(listReq, HttpResponse.BodyHandlers.ofString());
+            if (listResp.statusCode() >= 200 && listResp.statusCode() < 300) {
+                Map<String, Object> body = objectMapper.readValue(listResp.body(), new TypeReference<>() {});
+                Object itemsObj = body.get("items");
+                if (itemsObj instanceof List<?> rzpItems) {
+                    for (Object itemObj : rzpItems) {
+                        if (!(itemObj instanceof Map<?, ?> rawMap)) continue;
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> rzpSub = (Map<String, Object>) rawMap;
+                        String rzpSubId = rzpSub.get("id") != null ? String.valueOf(rzpSub.get("id")) : null;
+                        if (rzpSubId == null || !rzpSubId.startsWith("sub_")) continue;
+                        checkedSubIds.add(rzpSubId);
+                        checked++;
+
+                        String gwStatus = String.valueOf(rzpSub.getOrDefault("status", "")).toLowerCase();
+                        OwnerSubscription sub = ownerSubscriptionRepository.findByGatewaySubscriptionId(rzpSubId).orElse(null);
+                        if (sub == null && ("authenticated".equals(gwStatus) || "active".equals(gwStatus))) {
+                            UUID ownerId = resolveOwnerIdFromRazorpaySub(rzpSub);
+                            if (ownerId != null) {
+                                SubscriptionPlan plan = resolveDefaultProPlan(0L);
+                                LocalDate debitDate = extractRazorpayChargeDate(rzpSub);
+                                sub = new OwnerSubscription(ownerId, plan.getId(), LocalDate.now(),
+                                        debitDate != null ? debitDate : LocalDate.now().plusDays(30));
+                                sub.setGatewaySubscriptionId(rzpSubId);
+                                sub.setPaymentMethod("UPI");
+                            }
+                        }
+                        if (sub != null) {
+                            if ("authenticated".equals(gwStatus)) authenticatedFound++;
+                            if (applyRazorpaySubscriptionState(sub, rzpSub)) synced++;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Razorpay subscriptions collection sync warning: {}", ex.getMessage());
+        }
+
+        // 2. Also inspect any older local subscriptions not returned in top 50
+        List<OwnerSubscription> candidates = ownerSubscriptionRepository.findAll().stream()
+                .filter(s -> s.getGatewaySubscriptionId() != null && s.getGatewaySubscriptionId().startsWith("sub_"))
+                .filter(s -> !"REPLACED".equalsIgnoreCase(s.getStatus()))
+                .filter(s -> !checkedSubIds.contains(s.getGatewaySubscriptionId()))
+                .toList();
+
+        for (OwnerSubscription sub : candidates) {
+            checked++;
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(RAZORPAY_API_BASE + "/subscriptions/" + sub.getGatewaySubscriptionId()))
+                        .header("Authorization", razorpayAuthHeader())
+                        .timeout(Duration.ofSeconds(12))
+                        .GET()
+                        .build();
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() < 200 || response.statusCode() >= 300) continue;
+
+                Map<String, Object> rzpSub = objectMapper.readValue(response.body(), new TypeReference<>() {});
+                String gwStatus = String.valueOf(rzpSub.getOrDefault("status", "")).toLowerCase();
+                if ("authenticated".equals(gwStatus)) authenticatedFound++;
+                if (applyRazorpaySubscriptionState(sub, rzpSub)) synced++;
+            } catch (Exception ex) {
+                log.warn("Razorpay sync skipped for {}: {}", sub.getGatewaySubscriptionId(), ex.getMessage());
+            }
+        }
+        return Map.of("configured", true, "checked", checked, "synced", synced, "authenticatedFound", authenticatedFound);
+    }
+
+    private UUID resolveOwnerIdFromRazorpaySub(Map<String, Object> rzpSub) {
+        try {
+            Object notesObj = rzpSub.get("notes");
+            if (notesObj instanceof Map<?, ?> notesMap && notesMap.get("owner_id") != null) {
+                UUID uid = UUID.fromString(String.valueOf(notesMap.get("owner_id")).trim());
+                if (userRepository.existsById(uid)) return uid;
+            }
+        } catch (Exception ignored) {}
+        try {
+            Object custIdObj = rzpSub.get("customer_id");
+            if (custIdObj != null && !String.valueOf(custIdObj).isBlank() && isRazorpayConfigured()) {
+                HttpRequest custReq = HttpRequest.newBuilder()
+                        .uri(URI.create(RAZORPAY_API_BASE + "/customers/" + String.valueOf(custIdObj).trim()))
+                        .header("Authorization", razorpayAuthHeader())
+                        .timeout(Duration.ofSeconds(8))
+                        .GET()
+                        .build();
+                HttpResponse<String> custResp = httpClient.send(custReq, HttpResponse.BodyHandlers.ofString());
+                if (custResp.statusCode() >= 200 && custResp.statusCode() < 300) {
+                    Map<String, Object> cust = objectMapper.readValue(custResp.body(), new TypeReference<>() {});
+                    Object emailObj = cust.get("email");
+                    if (emailObj != null && !String.valueOf(emailObj).isBlank()) {
+                        var byEmail = userRepository.findByEmail(String.valueOf(emailObj).trim().toLowerCase());
+                        if (byEmail.isPresent()) return byEmail.get().getId();
+                    }
+                    Object contactObj = cust.get("contact");
+                    if (contactObj != null) {
+                        String digits = String.valueOf(contactObj).replaceAll("[^0-9]", "");
+                        String phone10 = digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+                        if (!phone10.isBlank()) {
+                            var byPhone = userRepository.findByPhone(phone10)
+                                    .or(() -> userRepository.findByPhone("+91" + phone10));
+                            if (byPhone.isPresent()) return byPhone.get().getId();
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    @Transactional
     public Map<String, Object> getAdminAutopayTracking(String monthKey) {
+        syncLiveRazorpaySubscriptionsIfStale();
         String targetMonth = (monthKey != null && monthKey.matches("^\\d{4}-\\d{2}$"))
                 ? monthKey
                 : LocalDate.now().toString().substring(0, 7);
         if (jdbcTemplate == null) {
-            return Map.of("month", targetMonth, "summary", Map.of(), "owners", List.of());
+            return Map.of("month", targetMonth, "summary", Map.of(), "owners", List.of(), "upcomingByDate", List.of());
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT u.id AS "ownerId",
@@ -822,13 +1036,19 @@ public class SubscriptionService {
                        os.status AS "subscriptionStatus",
                        os.plan_tier AS "planTier",
                        os.autopay_status AS "autopayStatus",
+                       os.auto_renew AS "autoRenew",
+                       os.last_payment_status AS "lastPaymentStatus",
+                       os.payment_method AS "mandatePaymentMethod",
                        os.gateway_subscription_id AS "gatewaySubscriptionId",
                        os.start_date AS "startDate",
                        os.end_date AS "nextBillingDate",
                        COALESCE(sp.name, 'Free Trial') AS "planName",
                        COALESCE(sp.plan_code, 'PRO_149') AS "planCode",
+                       COALESCE(sp.price_monthly_paise, 0) AS "priceMonthlyPaise",
+                       COALESCE(sp.price_annual_paise, 0) AS "priceAnnualPaise",
                        st.status AS "monthTxnStatus",
-                       st.payment_method AS "paymentMethod",
+                       st.amount_paise AS "monthTxnAmountPaise",
+                       COALESCE(st.payment_method, os.payment_method) AS "paymentMethod",
                        st.gateway_txn_id AS "razorpayPaymentId",
                        st.razorpay_order_id AS "razorpayOrderId",
                        st.failure_reason AS "failureReason",
@@ -836,8 +1056,8 @@ public class SubscriptionService {
                 FROM users u
                 LEFT JOIN LATERAL (
                     SELECT * FROM owner_subscriptions s
-                    WHERE s.owner_id = u.id
-                    ORDER BY s.created_at DESC
+                    WHERE s.owner_id = u.id AND COALESCE(s.status, '') <> 'REPLACED'
+                    ORDER BY CASE WHEN s.status IN ('ACTIVE','TRIAL','CANCEL_AT_PERIOD_END') THEN 0 ELSE 1 END, s.created_at DESC
                     LIMIT 1
                 ) os ON true
                 LEFT JOIN subscription_plans sp ON sp.id = os.plan_id
@@ -848,7 +1068,7 @@ public class SubscriptionService {
                     LIMIT 1
                 ) st ON true
                 WHERE u.role = 'ROLE_OWNER'
-                ORDER BY u.created_at DESC
+                ORDER BY COALESCE(os.end_date, DATE '2099-12-31') ASC, u.created_at DESC
                 """, targetMonth);
 
         int paidCount = 0;
@@ -856,11 +1076,23 @@ public class SubscriptionService {
         int cancelledCount = 0;
         int trialCount = 0;
         int autopayActiveCount = 0;
+        int authenticatedCount = 0;
+        int activePaidRecurringCount = 0;
+        long authenticatedAmountPaise = 0L;
+        long activePaidRecurringPaise = 0L;
+        long expectedNextMonthPaise = 0L;
+        long collectedThisMonthPaise = 0L;
+
+        Map<String, List<Map<String, Object>>> debitScheduleMap = new TreeMap<>();
 
         for (Map<String, Object> row : rows) {
             String txnStatus = row.get("monthTxnStatus") != null ? String.valueOf(row.get("monthTxnStatus")) : "";
             String subStatus = row.get("subscriptionStatus") != null ? String.valueOf(row.get("subscriptionStatus")) : "";
+            String planTier = row.get("planTier") != null ? String.valueOf(row.get("planTier")) : "";
+            String lastPayStatus = row.get("lastPaymentStatus") != null ? String.valueOf(row.get("lastPaymentStatus")) : "";
             String autopay = row.get("autopayStatus") != null ? String.valueOf(row.get("autopayStatus")) : "NONE";
+            long monthlyPaise = row.get("priceMonthlyPaise") instanceof Number n ? n.longValue() : 0L;
+            long txnAmountPaise = row.get("monthTxnAmountPaise") instanceof Number n ? n.longValue() : 0L;
 
             if ("ACTIVE".equalsIgnoreCase(autopay)) {
                 autopayActiveCount++;
@@ -877,9 +1109,55 @@ public class SubscriptionService {
             row.put("trialEndDate", trialEndDate.toString());
             row.put("autopayActivated", "ACTIVE".equalsIgnoreCase(autopay));
 
+            boolean isAuthenticatedMandate = "ACTIVE".equalsIgnoreCase(autopay)
+                    && ("ACTIVE".equalsIgnoreCase(subStatus) || "TRIAL".equalsIgnoreCase(subStatus))
+                    && ("PRO_TRIAL".equalsIgnoreCase(planTier) || "MANDATE_AUTHORIZED".equalsIgnoreCase(lastPayStatus));
+            boolean isActivePaidRecurring = "ACTIVE".equalsIgnoreCase(autopay)
+                    && "ACTIVE".equalsIgnoreCase(subStatus)
+                    && "PRO_ACTIVE".equalsIgnoreCase(planTier)
+                    && !"MANDATE_AUTHORIZED".equalsIgnoreCase(lastPayStatus);
+
+            String nextDebitDateStr = row.get("nextBillingDate") != null
+                    ? String.valueOf(row.get("nextBillingDate"))
+                    : (isAuthenticatedMandate ? trialEndDate.toString() : null);
+
+            long expectedDebitPaise = 0L;
+            if (isAuthenticatedMandate) {
+                authenticatedCount++;
+                authenticatedAmountPaise += monthlyPaise;
+                expectedDebitPaise = monthlyPaise;
+            } else if (isActivePaidRecurring) {
+                activePaidRecurringCount++;
+                activePaidRecurringPaise += monthlyPaise;
+                expectedDebitPaise = monthlyPaise;
+            }
+            expectedNextMonthPaise += expectedDebitPaise;
+
+            row.put("authenticated", isAuthenticatedMandate);
+            row.put("nextDebitDate", nextDebitDateStr);
+            row.put("expectedDebitPaise", expectedDebitPaise);
+
+            if ((isAuthenticatedMandate || isActivePaidRecurring) && nextDebitDateStr != null && expectedDebitPaise > 0) {
+                debitScheduleMap.computeIfAbsent(nextDebitDateStr, k -> new ArrayList<>()).add(Map.of(
+                        "ownerId", row.get("ownerId"),
+                        "ownerName", row.get("ownerName") != null ? row.get("ownerName") : "Owner",
+                        "phone", row.get("phone") != null ? row.get("phone") : "",
+                        "planName", row.get("planName"),
+                        "stage", isAuthenticatedMandate ? "AUTHENTICATED" : "ACTIVE_PAID",
+                        "amountPaise", expectedDebitPaise
+                ));
+            }
+
             boolean paidForMonth = "SUCCESS".equalsIgnoreCase(txnStatus);
-            String computedStatus;
             if (paidForMonth) {
+                collectedThisMonthPaise += (txnAmountPaise > 0 ? txnAmountPaise : monthlyPaise);
+            }
+
+            String computedStatus;
+            if (isAuthenticatedMandate) {
+                computedStatus = "AUTHENTICATED";
+                trialCount++;
+            } else if (paidForMonth || isActivePaidRecurring) {
                 computedStatus = "PAID";
                 paidCount++;
             } else if ("CANCELLED".equalsIgnoreCase(subStatus) || "CANCEL_AT_PERIOD_END".equalsIgnoreCase(subStatus) || "CANCELLED".equalsIgnoreCase(autopay)) {
@@ -888,9 +1166,6 @@ public class SubscriptionService {
             } else if ("FAILED".equalsIgnoreCase(txnStatus) || "FAILED".equalsIgnoreCase(subStatus) || "PAST_DUE".equalsIgnoreCase(subStatus)) {
                 computedStatus = "FAILED";
                 failedOrNotPaidCount++;
-            } else if ("ACTIVE".equalsIgnoreCase(autopay) && "PRO_TRIAL".equalsIgnoreCase(String.valueOf(row.get("planTier")))) {
-                computedStatus = "TRIAL_MANDATE_READY";
-                trialCount++;
             } else if (row.get("subscriptionId") == null) {
                 computedStatus = "IN_FREE_TRIAL_NO_AUTOPAY";
                 trialCount++;
@@ -902,10 +1177,29 @@ public class SubscriptionService {
             row.put("monthPaymentStatus", computedStatus);
         }
 
+        List<Map<String, Object>> upcomingByDate = new ArrayList<>();
+        for (Map.Entry<String, List<Map<String, Object>>> entry : debitScheduleMap.entrySet()) {
+            long totalForDate = entry.getValue().stream()
+                    .mapToLong(o -> ((Number) o.get("amountPaise")).longValue())
+                    .sum();
+            upcomingByDate.add(Map.of(
+                    "date", entry.getKey(),
+                    "count", entry.getValue().size(),
+                    "totalPaise", totalForDate,
+                    "owners", entry.getValue()
+            ));
+        }
+
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalOwners", rows.size());
         summary.put("paidCount", paidCount);
         summary.put("autopayActiveCount", autopayActiveCount);
+        summary.put("authenticatedCount", authenticatedCount);
+        summary.put("authenticatedAmountPaise", authenticatedAmountPaise);
+        summary.put("activePaidRecurringCount", activePaidRecurringCount);
+        summary.put("activePaidRecurringPaise", activePaidRecurringPaise);
+        summary.put("expectedNextMonthPaise", expectedNextMonthPaise);
+        summary.put("collectedThisMonthPaise", collectedThisMonthPaise);
         summary.put("notPaidOrFailedCount", failedOrNotPaidCount);
         summary.put("cancelledCount", cancelledCount);
         summary.put("trialCount", trialCount);
@@ -914,6 +1208,7 @@ public class SubscriptionService {
         out.put("month", targetMonth);
         out.put("summary", summary);
         out.put("owners", rows);
+        out.put("upcomingByDate", upcomingByDate);
         return out;
     }
 
@@ -974,6 +1269,33 @@ public class SubscriptionService {
                 }
             }
         } catch (Exception ignored) {}
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> extractSubscriptionEntity(Map<String, Object> payload) {
+        try {
+            Object pObj = payload != null ? payload.get("payload") : null;
+            if (pObj instanceof Map<?, ?> pMap) {
+                Object subWrap = pMap.get("subscription");
+                if (subWrap instanceof Map<?, ?> sMap && sMap.get("entity") instanceof Map<?, ?> eMap) {
+                    return (Map<String, Object>) eMap;
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private LocalDate extractRazorpayChargeDate(Map<String, Object> rzpSub) {
+        if (rzpSub == null) return null;
+        for (String key : List.of("charge_at", "current_end", "start_at")) {
+            Object raw = rzpSub.get(key);
+            if (raw instanceof Number n && n.longValue() > 0) {
+                return Instant.ofEpochSecond(n.longValue())
+                        .atZone(ZoneId.of("Asia/Kolkata"))
+                        .toLocalDate();
+            }
+        }
         return null;
     }
 

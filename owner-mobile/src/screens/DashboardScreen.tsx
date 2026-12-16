@@ -3009,11 +3009,24 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={{ fontSize: 20 }}>👑</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: subState?.trialExpired && !subscriptionActive ? '#dc2626' : '#0f172a' }}>
+                <Text style={{
+                  fontSize: 13,
+                  fontWeight: '800',
+                  color:
+                    subState?.trialExpired && !subscriptionActive
+                      ? '#dc2626'
+                      : !subscriptionActive && typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE'
+                      ? '#d97706'
+                      : '#0f172a',
+                }}>
                   {subscriptionActive
                     ? 'StayNests Pro (Active)'
                     : subState?.trialExpired
-                    ? 'Free Trial Ended — Renewal Required'
+                    ? 'Your Free Trial Expired — Plan Upgradation Required'
+                    : typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE'
+                    ? subState.trialDaysLeft <= 1
+                      ? '🚨 Last Day of Free Trial!'
+                      : `⏳ Free Trial Ends in ${subState.trialDaysLeft} Days`
                     : 'Free Trial Active'}
                 </Text>
                 <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>
@@ -3022,7 +3035,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       ? '₹149 Pro active • Upgrade to Pro Plus (₹399/mo) under Profile → StayNests Plan for unlimited properties & WhatsApp.'
                       : 'Plan active • Manage or cancel anytime under Profile → StayNests Plan.'
                     : subState?.trialExpired
-                    ? 'Your 30-day free trial has ended. Open Profile → StayNests Plan to renew.'
+                    ? 'Your free trial expired. Explore more features with plan upgradation under Profile → StayNests Plan.'
+                    : typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE'
+                    ? `Only ${subState.trialDaysLeft} day${subState.trialDaysLeft === 1 ? '' : 's'} left. Activate ₹149/mo or ₹399/mo AutoPay under Profile → StayNests Plan.`
                     : '30-day trial active. Manage plans anytime under Profile → StayNests Plan.'}
                 </Text>
               </View>
@@ -3087,9 +3102,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 onPress={() => setShowNotificationsPage(true)}
               >
                 <OutlineBellIcon color="#475569" size={20} />
-                {pendingEnquiriesCount > 0 ? (
+                {(pendingEnquiriesCount + (!subscriptionActive && (subState?.trialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE')) ? 1 : 0)) > 0 ? (
                   <View style={styles.heroBellBadge}>
-                    <Text style={styles.heroBellBadgeText}>{pendingEnquiriesCount}</Text>
+                    <Text style={styles.heroBellBadgeText}>
+                      {pendingEnquiriesCount + (!subscriptionActive && (subState?.trialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE')) ? 1 : 0)}
+                    </Text>
                   </View>
                 ) : null}
               </TouchableOpacity>

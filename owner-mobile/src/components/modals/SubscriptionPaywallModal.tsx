@@ -231,7 +231,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
 
   const reasonBannerText =
     isExpired
-      ? `Your 30-day free trial has ended. Activate StayNests Pro (₹${selectedPriceRupees.toLocaleString('en-IN')}/${billingCycle === 'YEARLY' ? 'yr' : 'mo'}) to unlock the full app.`
+      ? `Your free trial expired. Explore more features with plan upgradation — activate StayNests Pro (₹${selectedPriceRupees.toLocaleString('en-IN')}/${billingCycle === 'YEARLY' ? 'yr' : 'mo'}) now.`
       : reason === 'PROPERTY_LIMIT'
       ? 'Your ₹149/mo plan allows up to 2 properties. Upgrade to the ₹399/mo Pro Plus plan to add more than 2 properties.'
       : reason === 'WHATSAPP_LIMIT'
@@ -290,11 +290,11 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
             <View style={{ flex: 1 }}>
               <View style={styles.proPill}>
                 <Text style={styles.proPillText}>
-                  {isExpired ? '🔒 TRIAL ENDED • RENEW STAYNESTS PRO' : '👑 STAYNESTS PRO • 1-MONTH FREE TRIAL'}
+                  {isExpired ? '🔒 FREE TRIAL EXPIRED • PLAN UPGRADATION' : '👑 STAYNESTS PRO • 1-MONTH FREE TRIAL'}
                 </Text>
               </View>
               <Text style={styles.title}>
-                {isExpired ? 'Renew Your StayNests Plan' : 'Upgrade to StayNests Pro'}
+                {isExpired ? 'Your Free Trial Expired' : 'Upgrade to StayNests Pro'}
               </Text>
             </View>
           </View>

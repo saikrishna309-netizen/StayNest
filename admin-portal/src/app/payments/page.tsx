@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Download, IndianRupee, CheckCircle2, AlertTriangle, RotateCcw } from 'lucide-react';
-import { adminApi, downloadAdminCsv, formatDateTime, formatINR } from '@/lib/api';
+import { Download, IndianRupee, CheckCircle2, AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
+import { adminApi, downloadAdminCsv, formatDate, formatDateTime, formatINR } from '@/lib/api';
 import { AlertBanner, KpiCard, PageHeader, StatusBadge } from '@/components/ui/Primitives';
 
 interface FinanceResp {
@@ -29,6 +29,9 @@ interface AutopayTrackingResp {
     totalOwners?: number;
     paidCount?: number;
     autopayActiveCount?: number;
+    authenticatedCount?: number;
+    authenticatedAmountPaise?: number;
+    expectedNextMonthPaise?: number;
     notPaidOrFailedCount?: number;
     cancelledCount?: number;
     trialCount?: number;
@@ -44,9 +47,12 @@ interface AutopayTrackingResp {
     subscriptionStatus?: string;
     autopayStatus?: string;
     autopayActivated?: boolean;
+    authenticated?: boolean;
+    expectedDebitPaise?: number;
     gatewaySubscriptionId?: string;
     trialEndDate?: string;
     nextBillingDate?: string;
+    nextDebitDate?: string | null;
     paidForMonth?: boolean;
     monthPaymentStatus?: string;
     paymentMethod?: string;
@@ -60,12 +66,26 @@ export default function PaymentsPage() {
   const [data, setData] = useState<FinanceResp | null>(null);
   const [tracking, setTracking] = useState<AutopayTrackingResp | null>(null);
   const [trackingMonth, setTrackingMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const [trackingFilter, setTrackingFilter] = useState<'ALL' | 'PRO_TRIAL' | 'AUTOPAY_ACTIVE' | 'PAID' | 'FAILED' | 'CANCELLED'>('ALL');
+  const [trackingFilter, setTrackingFilter] = useState<'ALL' | 'AUTHENTICATED' | 'PRO_TRIAL' | 'AUTOPAY_ACTIVE' | 'PAID' | 'FAILED' | 'CANCELLED'>('ALL');
+  const [syncingRzp, setSyncingRzp] = useState(false);
   const [msg, setMsg] = useState('');
 
   const load = () => {
     adminApi<FinanceResp>('/payments/overview').then(setData).catch(() => {});
     adminApi<AutopayTrackingResp>(`/subscriptions/autopay-tracking?month=${trackingMonth}`).then(setTracking).catch(() => {});
+  };
+
+  const syncRazorpayLive = async () => {
+    setSyncingRzp(true);
+    try {
+      const res = await adminApi<{ authenticatedFound?: number; synced?: number }>('/subscriptions/sync-razorpay', { method: 'POST' });
+      setMsg(`Synced Razorpay Live: ${res.authenticatedFound ?? 0} Authenticated mandate(s), ${res.synced ?? 0} record(s) updated.`);
+      load();
+    } catch {
+      setMsg('Failed to sync live Razorpay subscriptions.');
+    } finally {
+      setSyncingRzp(false);
+    }
   };
   useEffect(() => { load(); }, [trackingMonth]);
 
@@ -159,6 +179,14 @@ export default function PaymentsPage() {
             <p className="text-xs text-slate-500">Track who is in Pro Trial, who has AutoPay activated, and who paid or failed for the month.</p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={syncRazorpayLive}
+              disabled={syncingRzp}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingRzp ? 'animate-spin' : ''}`} />
+              {syncingRzp ? 'Syncing...' : 'Sync Razorpay Live'}
+            </button>
             <input
               type="month"
               value={trackingMonth}
@@ -171,14 +199,19 @@ export default function PaymentsPage() {
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
             <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-800">Total: {tracking?.summary?.totalOwners ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800">
+              Authenticated: {tracking?.summary?.authenticatedCount ?? 0} ({formatINR(tracking?.summary?.authenticatedAmountPaise ?? 0)})
+            </span>
             <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">Pro Trial: {tracking?.summary?.trialCount ?? 0}</span>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">AutoPay Active: {tracking?.summary?.autopayActiveCount ?? 0}</span>
+            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+              AutoPay Active: {tracking?.summary?.autopayActiveCount ?? 0} (Next: {formatINR(tracking?.summary?.expectedNextMonthPaise ?? 0)})
+            </span>
             <span className="px-2.5 py-1 rounded-full bg-green-100 text-green-800">Paid ({trackingMonth}): {tracking?.summary?.paidCount ?? 0}</span>
             <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800">Failed/Not Paid: {tracking?.summary?.notPaidOrFailedCount ?? 0}</span>
             <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Cancelled: {tracking?.summary?.cancelledCount ?? 0}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {(['ALL', 'PRO_TRIAL', 'AUTOPAY_ACTIVE', 'PAID', 'FAILED', 'CANCELLED'] as const).map((f) => (
+            {(['ALL', 'AUTHENTICATED', 'AUTOPAY_ACTIVE', 'PRO_TRIAL', 'PAID', 'FAILED', 'CANCELLED'] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => setTrackingFilter(f)}
@@ -207,8 +240,9 @@ export default function PaymentsPage() {
             {(tracking?.owners || [])
               .filter((o) => {
                 if (trackingFilter === 'ALL') return true;
-                if (trackingFilter === 'PRO_TRIAL') return o.monthPaymentStatus === 'TRIAL_MANDATE_READY' || o.monthPaymentStatus === 'IN_FREE_TRIAL_NO_AUTOPAY' || o.planTier === 'PRO_TRIAL';
-                if (trackingFilter === 'AUTOPAY_ACTIVE') return o.autopayActivated === true || o.autopayStatus === 'ACTIVE';
+                if (trackingFilter === 'AUTHENTICATED') return o.authenticated === true || o.monthPaymentStatus === 'AUTHENTICATED';
+                if (trackingFilter === 'PRO_TRIAL') return o.monthPaymentStatus === 'AUTHENTICATED' || o.monthPaymentStatus === 'TRIAL_MANDATE_READY' || o.monthPaymentStatus === 'IN_FREE_TRIAL_NO_AUTOPAY' || o.planTier === 'PRO_TRIAL';
+                if (trackingFilter === 'AUTOPAY_ACTIVE') return o.autopayActivated === true || o.autopayStatus === 'ACTIVE' || o.authenticated === true;
                 if (trackingFilter === 'PAID') return o.paidForMonth === true;
                 if (trackingFilter === 'FAILED') return o.monthPaymentStatus === 'FAILED' || o.monthPaymentStatus === 'NOT_PAID_YET';
                 if (trackingFilter === 'CANCELLED') return o.monthPaymentStatus === 'CANCELLED';
@@ -222,13 +256,22 @@ export default function PaymentsPage() {
                   </td>
                   <td className="py-3 px-4">
                     <p className="font-semibold text-slate-800">{o.planName || 'Free Trial'}</p>
-                    <p className="text-xs text-slate-500">{o.planCode || 'PRO_149'} • {o.planTier || 'PRO_TRIAL'}</p>
+                    <p className="text-xs text-slate-500">
+                      {o.planCode || 'PRO_149'} • {o.planTier || 'PRO_TRIAL'}
+                      {(o.expectedDebitPaise || 0) > 0 ? ` • Next: ${formatINR(o.expectedDebitPaise)}` : ''}
+                    </p>
                   </td>
                   <td className="py-3 px-4">
                     <StatusBadge status={o.autopayStatus || 'NONE'} />
                   </td>
                   <td className="py-3 px-4">
-                    <StatusBadge status={o.monthPaymentStatus || 'IN_FREE_TRIAL_NO_AUTOPAY'} />
+                    {o.authenticated ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                        AUTHENTICATED
+                      </span>
+                    ) : (
+                      <StatusBadge status={o.monthPaymentStatus || 'IN_FREE_TRIAL_NO_AUTOPAY'} />
+                    )}
                     {o.failureReason && <p className="text-[11px] text-rose-600 mt-0.5">{o.failureReason}</p>}
                   </td>
                   <td className="py-3 px-4 font-mono text-xs">
@@ -236,8 +279,10 @@ export default function PaymentsPage() {
                     <p className="text-slate-400">{o.razorpayOrderId || o.razorpayPaymentId || o.gatewaySubscriptionId || '—'}</p>
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-600">
-                    <p>Trial End: {o.trialEndDate || '—'}</p>
-                    <p>Next Debit: {o.nextBillingDate || '—'}</p>
+                    <p>Trial End: {o.trialEndDate ? formatDate(o.trialEndDate) : '—'}</p>
+                    <p className="font-semibold text-slate-800">
+                      Next Debit: {(o.nextDebitDate || o.nextBillingDate) ? formatDate(o.nextDebitDate || o.nextBillingDate) : '—'}
+                    </p>
                   </td>
                 </tr>
               ))}

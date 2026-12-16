@@ -252,31 +252,87 @@ const MainNavigator: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id || !isTrialExpired) return;
+    if (!isAuthenticated || !user?.id || !subState || onboardingSessionActive || showPermissionsModal) return;
     let cancelled = false;
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const storageKey = `@staynest_trial_expired_notified_v1_${user.id}_${todayKey}`;
-    void safeStorage.getItem(storageKey).then((alreadyNotified) => {
-      if (cancelled || alreadyNotified) return;
-      void safeStorage.setItem(storageKey, '1');
-      const title = 'Free Trial Ended';
-      const msg =
-        'Your 30-day StayNests free trial has ended. Please renew your plan (₹149/mo or ₹399/mo) under Profile → StayNests Plan to continue uninterrupted access.';
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const showOncePerDayAlert = (title: string, msg: string, ctaLabel: string, openUpgradePopupImmediately = false) => {
+      if (openUpgradePopupImmediately) {
+        setShowTrialPaywall(true);
+      }
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        if (window.confirm(`${title}\n\n${msg}\n\nOpen Profile → StayNests Plan to renew?`)) {
-          navigateTab('profile');
+        if (!openUpgradePopupImmediately && window.confirm(`${title}\n\n${msg}\n\n${ctaLabel}?`)) {
+          setShowTrialPaywall(true);
         }
-      } else {
+      } else if (!openUpgradePopupImmediately) {
         Alert.alert(title, msg, [
           { text: 'Later', style: 'cancel' },
-          { text: 'Renew in Profile', onPress: () => navigateTab('profile') },
+          { text: ctaLabel, onPress: () => setShowTrialPaywall(true) },
         ]);
       }
-    });
+    };
+
+    const runTrialNotificationCheck = async () => {
+      if (isTrialExpired) {
+        const expKey = `@staynest_trial_notif_v2_${user.id}_${todayKey}_EXPIRED`;
+        const already = await safeStorage.getItem(expKey).catch(() => null);
+        if (cancelled || already) return;
+        await safeStorage.setItem(expKey, '1').catch(() => {});
+        // Open the expired upgrade popup immediately once per day when trial has ended
+        setShowTrialPaywall(true);
+        if (Platform.OS !== 'web') {
+          setTimeout(() => {
+            if (!cancelled) {
+              Alert.alert(
+                'Your Free Trial Expired',
+                'Your free trial expired. Explore more features with plan upgradation!'
+              );
+            }
+          }, 350);
+        }
+        return;
+      }
+
+      const hasActivePaidOrAutopay =
+        subState.autopayStatus === 'ACTIVE' ||
+        subState.paymentActivated === true ||
+        subState.plan === 'PRO_ACTIVE';
+      const daysLeft = typeof subState.trialDaysLeft === 'number' ? subState.trialDaysLeft : null;
+      if (hasActivePaidOrAutopay || daysLeft === null || daysLeft > 7) return;
+
+      const stage = daysLeft <= 1 ? 'LAST_DAY' : daysLeft <= 3 ? '3D' : '7D';
+      const storageKey = `@staynest_trial_notif_v2_${user.id}_${todayKey}_${stage}`;
+      const alreadyNotified = await safeStorage.getItem(storageKey).catch(() => null);
+      if (cancelled || alreadyNotified) return;
+      await safeStorage.setItem(storageKey, '1').catch(() => {});
+
+      if (stage === 'LAST_DAY') {
+        showOncePerDayAlert(
+          '🚨 Last Day of Free Trial!',
+          'Today is the final day of your 30-day StayNests free trial. Upgrade to Pro (₹149/mo) or Pro Plus (₹399/mo) to explore more features uninterrupted.',
+          'Upgrade Plan →'
+        );
+      } else if (stage === '3D') {
+        showOncePerDayAlert(
+          `⚠️ Only ${daysLeft} Days Left in Free Trial`,
+          `Your StayNests 30-day free trial ends in ${daysLeft} days. Activate UPI AutoPay now to explore more features without interruption.`,
+          'Upgrade Plan →'
+        );
+      } else {
+        showOncePerDayAlert(
+          `⏳ Free Trial Ends in ${daysLeft} Days`,
+          `You have ${daysLeft} days remaining in your 30-day free trial. Setup Pro (₹149/mo) or Pro Plus (₹399/mo) anytime under Profile → StayNests Plan.`,
+          'Explore Plans →'
+        );
+      }
+    };
+
+    void runTrialNotificationCheck();
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, user?.id, isTrialExpired]);
+  }, [isAuthenticated, user?.id, subState, isTrialExpired, onboardingSessionActive, showPermissionsModal]);
 
   // Unified property switcher: syncs active property across all 5 tabs & storage
   const handleActivePropertyChange = (property: Property) => {
@@ -458,8 +514,8 @@ const MainNavigator: React.FC = () => {
             ]}
           >
             <GlassBackground>
-            {/* Trial Countdown / Expired Banner on Home */}
-            {currentTab === 'dashboard' && (isTrialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 5 && subState.autopayStatus !== 'ACTIVE')) && (
+            {/* Trial Countdown (Last 7/3/1 Days) / Expired Banner on Home */}
+            {currentTab === 'dashboard' && (isTrialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState.autopayStatus !== 'ACTIVE')) && (
               <TouchableOpacity
                 style={[styles.trialBanner, isTrialExpired ? styles.trialBannerExpired : styles.trialBannerWarning]}
                 onPress={() => setShowTrialPaywall(true)}
@@ -467,11 +523,13 @@ const MainNavigator: React.FC = () => {
               >
                 <Text style={styles.trialBannerText} numberOfLines={2}>
                   {isTrialExpired
-                    ? '🔒 30-Day Free Trial Ended • Rooms, Tenants & Wallet locked'
-                    : `⏳ Free Trial ends in ${subState?.trialDaysLeft} day${subState?.trialDaysLeft === 1 ? '' : 's'} • Activate ₹149/mo AutoPay`}
+                    ? '🔒 Your free trial expired • Explore more features with plan upgradation'
+                    : (subState?.trialDaysLeft ?? 0) <= 1
+                    ? '🚨 Last day of your 30-day free trial! Activate ₹149/mo AutoPay today'
+                    : `⏳ Free Trial ends in ${subState?.trialDaysLeft} days • Activate ₹149/mo AutoPay`}
                 </Text>
                 <View style={styles.trialBannerBtn}>
-                  <Text style={styles.trialBannerBtnText}>{isTrialExpired ? 'Unlock ₹149/mo' : 'Activate'}</Text>
+                  <Text style={styles.trialBannerBtnText}>{isTrialExpired ? 'Upgrade Plan' : 'Activate'}</Text>
                 </View>
               </TouchableOpacity>
             )}
