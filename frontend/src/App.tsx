@@ -116,9 +116,9 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1A1A1A]">
       {webBootSplash && !qrReportParams && (
-        <div className="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center transition-opacity duration-300">
+        <div className="fixed inset-0 z-[9999] bg-[#FAF9F6] flex flex-col items-center justify-center transition-opacity duration-300">
           <style>{`
             @keyframes staynestsLogo3D {
               0% { transform: perspective(900px) rotateY(-24deg) rotateX(8deg) scale(0.95) translateY(0px); }

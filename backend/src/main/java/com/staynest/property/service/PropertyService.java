@@ -1,6 +1,7 @@
 package com.staynest.property.service;
 
 import com.staynest.bed.entity.Bed;
+import com.staynest.bed.entity.BedStatus;
 import com.staynest.bed.repository.BedRepository;
 import com.staynest.booking.repository.BookingRepository;
 import com.staynest.booking.repository.InventoryHoldRepository;
@@ -398,16 +399,57 @@ public class PropertyService {
 
     // --- Helper Mappers ---
 
+    private static boolean isWebRenderablePhotoUrl(String url) {
+        if (url == null) return false;
+        String trimmed = url.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty()) return false;
+        return !trimmed.startsWith("file:")
+                && !trimmed.startsWith("content:")
+                && !trimmed.startsWith("ph://")
+                && !trimmed.startsWith("assets-library:");
+    }
+
+    private String resolvePrimaryPhotoUrl(List<PropertyPhoto> photos) {
+        if (photos == null || photos.isEmpty()) return null;
+        return photos.stream()
+                .filter(PropertyPhoto::isPrimary)
+                .map(PropertyPhoto::getPhotoUrl)
+                .filter(PropertyService::isWebRenderablePhotoUrl)
+                .findFirst()
+                .or(() -> photos.stream()
+                        .map(PropertyPhoto::getPhotoUrl)
+                        .filter(PropertyService::isWebRenderablePhotoUrl)
+                        .findFirst())
+                .orElse(null);
+    }
+
     private PropertySummaryResponse mapToSummaryResponse(Property p) {
         String cityName = cityRepository.findById(p.getCityId()).map(City::getName).orElse(null);
         String localityName = p.getLocalityId() != null ? localityRepository.findById(p.getLocalityId()).map(Locality::getName).orElse(null) : null;
-        String primaryPhoto = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(p.getId()).stream()
-                .filter(PropertyPhoto::isPrimary)
-                .findFirst()
-                .map(PropertyPhoto::getPhotoUrl)
-                .orElse(null);
+        List<PropertyPhoto> photos = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(p.getId());
+        String primaryPhoto = resolvePrimaryPhotoUrl(photos);
 
-        return PropertySummaryResponse.from(p, cityName, localityName, primaryPhoto);
+        List<Bed> beds = bedRepository.findByPropertyId(p.getId());
+        int totalBeds = (int) beds.stream().filter(Bed::isActive).count();
+        int availableBeds = (int) beds.stream()
+                .filter(b -> b.isActive() && b.getStatus() == BedStatus.AVAILABLE)
+                .count();
+
+        List<String> sharingTypes = roomRepository.findByPropertyId(p.getId()).stream()
+                .map(r -> r.getSharingType().name())
+                .distinct()
+                .collect(Collectors.toList());
+
+        List<Review> reviews = reviewRepository.findByPropertyIdAndPublishedTrueOrderByCreatedAtDesc(p.getId());
+        int reviewCount = reviews.size();
+        Double avgRating = reviewCount > 0
+                ? Math.round((reviews.stream().mapToInt(Review::getRating).average().orElse(0.0)) * 10.0) / 10.0
+                : null;
+
+        return PropertySummaryResponse.from(
+                p, cityName, localityName, primaryPhoto,
+                availableBeds, totalBeds, sharingTypes, avgRating, reviewCount
+        );
     }
 
     private PropertyDetailResponse mapToDetailResponse(Property p) {
@@ -442,7 +484,10 @@ public class PropertyService {
         res.setCreatedAt(p.getCreatedAt());
 
         // Photos
-        List<PropertyPhotoResponse> photos = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(p.getId()).stream()
+        List<PropertyPhoto> rawPhotos = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(p.getId());
+        res.setPrimaryPhotoUrl(resolvePrimaryPhotoUrl(rawPhotos));
+        List<PropertyPhotoResponse> photos = rawPhotos.stream()
+                .filter(ph -> isWebRenderablePhotoUrl(ph.getPhotoUrl()))
                 .map(PropertyPhotoResponse::from)
                 .collect(Collectors.toList());
         res.setPhotos(photos);

@@ -4,6 +4,7 @@ import { bookingApi } from '../../api/booking.api';
 import { PropertyDetail, PropertySummary, ResidentEnquiry } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { sanitizeWebPhotoUrl } from '../../utils/photoUrl';
 
 interface PropertyDetailModalProps {
   propertyId: string | null;
@@ -21,6 +22,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
     genderPolicy: 'BOYS',
     cityId: 'vja-1',
     cityName: 'Vijayawada',
+    localityId: 'mgroad-1',
     localityName: 'MG Road',
     addressLine: 'Opp. PVP Square Mall, MG Road, Vijayawada',
     primaryPhotoUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
@@ -39,6 +41,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
     genderPolicy: 'GIRLS',
     cityId: 'vja-1',
     cityName: 'Vijayawada',
+    localityId: 'benzcircle-1',
     localityName: 'Benz Circle',
     addressLine: 'Near Benz Circle, Ring Road, Vijayawada',
     primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
@@ -57,6 +60,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
     genderPolicy: 'BOYS',
     cityId: 'hyd-1',
     cityName: 'Hyderabad',
+    localityId: 'hitec-1',
     localityName: 'Hitec City',
     addressLine: 'Plot 42, Near Cyber Towers, Hitec City',
     primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
@@ -75,6 +79,7 @@ const RELATED_FALLBACK_PGS: PropertySummary[] = [
     genderPolicy: 'BOYS',
     cityId: 'hyd-1',
     cityName: 'Hyderabad',
+    localityId: 'madhapur-1',
     localityName: 'Madhapur',
     addressLine: '100 Feet Road, Near Ayyappa Society',
     primaryPhotoUrl: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
@@ -155,6 +160,8 @@ const summaryToDetail = (summary: PropertySummary): PropertyDetail => ({
   ...summary,
   description: `${summary.name} located at ${summary.addressLine || `${summary.localityName || ''}, ${summary.cityName || ''}`}. Verified StayNests PG with modern amenities and transparent pricing.`,
   pincode: '500081',
+  latitude: null,
+  longitude: null,
   noticePeriodDays: 30,
   depositMonths: 1,
   payAtPropertyAllowed: true,
@@ -258,8 +265,48 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
 
       try {
         const data = await propertyApi.getPropertyDetail(id);
-        propertyBase = data;
-        rawRooms = data.rooms || [];
+        const webPhotos = (data.photos || [])
+          .map((ph) => ({ ...ph, photoUrl: sanitizeWebPhotoUrl(ph.photoUrl) }))
+          .filter((ph) => Boolean(ph.photoUrl));
+        const resolvedPrimary =
+          sanitizeWebPhotoUrl(data.primaryPhotoUrl) ||
+          webPhotos.find((ph) => ph.primary || ph.isPrimary)?.photoUrl ||
+          webPhotos[0]?.photoUrl ||
+          null;
+
+        propertyBase = {
+          ...data,
+          primaryPhotoUrl: resolvedPrimary,
+          photos: webPhotos,
+        };
+        rawRooms = (data.rooms || []).map((rm: any) => {
+          const roomPrefix = `Room ${rm.roomNumber}`;
+          const roomPhotosFromDb = webPhotos
+            .filter((ph) => {
+              const cap = (ph.caption || '').trim().toLowerCase();
+              return cap === roomPrefix.toLowerCase() || cap.startsWith(`${roomPrefix.toLowerCase()} photo`);
+            })
+            .map((ph) => ph.photoUrl);
+
+          const mappedBeds = (rm.beds || []).map((b: any) => {
+            const bedCaption = `${roomPrefix} - ${b.bedLabel || 'Bed'}`.toLowerCase();
+            const bedCaptionAlt = `${roomPrefix} · ${b.bedLabel || 'Bed'}`.toLowerCase();
+            const dbBedPhoto = webPhotos.find((ph) => {
+              const cap = (ph.caption || '').trim().toLowerCase();
+              return cap === bedCaption || cap === bedCaptionAlt;
+            })?.photoUrl;
+            return {
+              ...b,
+              photo: sanitizeWebPhotoUrl(b.photo) || dbBedPhoto || undefined,
+            };
+          });
+
+          return {
+            ...rm,
+            photos: Array.from(new Set([...(rm.photos || []).map(sanitizeWebPhotoUrl).filter(Boolean), ...roomPhotosFromDb])),
+            beds: mappedBeds,
+          };
+        });
       } catch {
         // Fallback property detail tailored specifically for the requested PG ID
         if (id === 'prop-pg-2') {
@@ -761,18 +808,21 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
           {/* Header Banner - Amenities beside image & Google Maps Address (Requirement 4) */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
             {/* Left: Image Container */}
-            <div className="md:col-span-5 w-full">
-              <div className="w-full h-52 md:h-60 rounded-2xl overflow-hidden shadow-sm bg-slate-50 relative group">
-                {property.primaryPhotoUrl ? (
+            <div className="md:col-span-5 w-full space-y-2.5">
+              <div className="w-full h-52 md:h-60 rounded-2xl overflow-hidden shadow-sm bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/60 to-[#EFE8DC] relative group border border-[#EAE6DF]">
+                {sanitizeWebPhotoUrl(property.primaryPhotoUrl) ? (
                   <img
-                    src={property.primaryPhotoUrl}
+                    src={sanitizeWebPhotoUrl(property.primaryPhotoUrl)}
                     alt={property.name}
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50 text-slate-400">
-                    <i className="fa-regular fa-image text-4xl mb-2 text-slate-300"></i>
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">No Photo Added</span>
+                  <div className="w-full h-full flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/70 to-[#EFE8DC] text-slate-400">
+                    <i className="fa-regular fa-image text-4xl mb-2 text-[#EA580C]/50"></i>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">No Photo Added</span>
                   </div>
                 )}
                 <div className="absolute top-2.5 left-2.5 flex gap-1.5">
@@ -793,6 +843,24 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                   ₹{(property.startingPricePaise / 100).toLocaleString('en-IN')} <span className="text-[10px] font-normal text-slate-300">/mo</span>
                 </div>
               </div>
+              {property.photos && property.photos.length > 1 && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                  {property.photos.map((ph, idx) => (
+                    <button
+                      key={ph.id || idx}
+                      type="button"
+                      onClick={() => setProperty((prev) => (prev ? { ...prev, primaryPhotoUrl: ph.photoUrl } : prev))}
+                      className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 transition ${
+                        property.primaryPhotoUrl === ph.photoUrl
+                          ? 'border-[#EA580C] shadow-sm'
+                          : 'border-[#EAE6DF] opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={ph.photoUrl} alt={ph.caption || `${property.name} photo ${idx + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Right: Details, Google Map Address & Amenities Beside the Image Only (Requirement 4) */}

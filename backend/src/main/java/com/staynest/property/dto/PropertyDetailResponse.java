@@ -35,6 +35,7 @@ public class PropertyDetailResponse {
     private String rules;
     private String cancellationPolicy;
     private List<String> amenities = new ArrayList<>();
+    private String primaryPhotoUrl;
     private List<PropertyPhotoResponse> photos = new ArrayList<>();
     private List<RoomDetailDto> rooms = new ArrayList<>();
     private Instant publishedAt;
@@ -369,6 +370,14 @@ public class PropertyDetailResponse {
 
     public void setAmenities(List<String> amenities) {
         this.amenities = amenities;
+    }
+
+    public String getPrimaryPhotoUrl() {
+        return primaryPhotoUrl;
+    }
+
+    public void setPrimaryPhotoUrl(String primaryPhotoUrl) {
+        this.primaryPhotoUrl = primaryPhotoUrl;
     }
 
     public List<PropertyPhotoResponse> getPhotos() {

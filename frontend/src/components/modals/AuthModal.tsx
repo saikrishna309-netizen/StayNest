@@ -210,7 +210,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-white shadow-lg border border-orange-100 flex items-center justify-center transition-transform duration-200"
             style={{
               animation: 'modalLogoFloat3D 2.8s ease-in-out infinite',
-              transform: phone || otp ? 'scale(1.06)' : undefined,
+              transform: phone || enteredOtp ? 'scale(1.06)' : undefined,
             }}
           >
             <img

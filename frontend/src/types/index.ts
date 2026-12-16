@@ -84,7 +84,22 @@ export interface PropertySummary {
   published: boolean;
   amenities: string[];
   googleMapsUrl?: string;
+  availableBedsCount?: number;
+  totalBedsCount?: number;
+  sharingTypes?: string[];
+  rating?: number | null;
+  reviewCount?: number;
   createdAt: string;
+}
+
+export interface PropertyPhoto {
+  id: string;
+  propertyId?: string;
+  photoUrl: string;
+  caption?: string;
+  primary?: boolean;
+  isPrimary?: boolean;
+  displayOrder?: number;
 }
 
 export interface PropertyDetail extends PropertySummary {
@@ -98,6 +113,7 @@ export interface PropertyDetail extends PropertySummary {
   payAtPropertyAllowed: boolean;
   rules: string;
   cancellationPolicy: string;
+  photos?: PropertyPhoto[];
   rooms: Room[];
 }
 

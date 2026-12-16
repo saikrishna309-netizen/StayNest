@@ -1,10 +1,61 @@
 // ============================================================================
 // StayNests Image & Camera Picker Adapter
-// Opens Live Camera & Photo Gallery on Android/iOS, and File Input on Web
+// Opens Live Camera & Photo Gallery on Android/iOS, and File Input on Web.
+// Encodes picked images as compact Data URLs (`data:image/jpeg;base64,...`)
+// so uploaded photos persist to PostgreSQL and load publicly on staynests.com.
 // ============================================================================
 
 import { Alert, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+
+const assetToUploadUri = (asset: ImagePicker.ImagePickerAsset): string => {
+  if (asset.base64) {
+    const mime = asset.mimeType && asset.mimeType.startsWith('image/') ? asset.mimeType : 'image/jpeg';
+    return `data:${mime};base64,${asset.base64}`;
+  }
+  return asset.uri;
+};
+
+const compressWebFileToDataUrl = (file: File): Promise<string | null> => {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const rawUrl = (event.target?.result as string) || '';
+      if (!rawUrl || typeof Image === 'undefined' || typeof document === 'undefined') {
+        resolve(rawUrl || null);
+        return;
+      }
+      // Keep already small images untouched; downscale large camera images cleanly
+      if (rawUrl.length <= 320_000) {
+        resolve(rawUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1080;
+          const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(rawUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        } catch {
+          resolve(rawUrl);
+        }
+      };
+      img.onerror = () => resolve(rawUrl);
+      img.src = rawUrl;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+};
 
 export const pickImageFromDevice = async (): Promise<string | null> => {
   if (Platform.OS === 'web') {
@@ -13,8 +64,8 @@ export const pickImageFromDevice = async (): Promise<string | null> => {
 
   return new Promise((resolve) => {
     Alert.alert(
-      '📷 Add Bed Photo',
-      'Choose an option to upload bed photo:',
+      '📷 Add Photo',
+      'Choose an option to upload photo:',
       [
         {
           text: '📸 Take Photo (Camera)',
@@ -22,7 +73,7 @@ export const pickImageFromDevice = async (): Promise<string | null> => {
             try {
               const { status } = await ImagePicker.requestCameraPermissionsAsync();
               if (status !== 'granted') {
-                Alert.alert('Permission Denied', 'Camera permission is required to capture bed photo.');
+                Alert.alert('Permission Denied', 'Camera permission is required to capture a photo.');
                 resolve(null);
                 return;
               }
@@ -30,10 +81,11 @@ export const pickImageFromDevice = async (): Promise<string | null> => {
                 mediaTypes: ['images'],
                 allowsEditing: true,
                 aspect: [4, 3],
-                quality: 0.8,
+                quality: 0.45,
+                base64: true,
               });
               if (!result.canceled && result.assets && result.assets.length > 0) {
-                resolve(result.assets[0].uri);
+                resolve(assetToUploadUri(result.assets[0]));
               } else {
                 resolve(null);
               }
@@ -57,10 +109,11 @@ export const pickImageFromDevice = async (): Promise<string | null> => {
                 mediaTypes: ['images'],
                 allowsEditing: true,
                 aspect: [4, 3],
-                quality: 0.8,
+                quality: 0.45,
+                base64: true,
               });
               if (!result.canceled && result.assets && result.assets.length > 0) {
-                resolve(result.assets[0].uri);
+                resolve(assetToUploadUri(result.assets[0]));
               } else {
                 resolve(null);
               }
@@ -89,18 +142,13 @@ const pickImageWeb = (): Promise<string | null> => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = (e: any) => {
+    input.onchange = async (e: any) => {
       const file = e.target?.files?.[0];
       if (!file) {
         resolve(null);
         return;
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        resolve((event.target?.result as string) || null);
-      };
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(file);
+      resolve(await compressWebFileToDataUrl(file));
     };
     input.click();
   });
@@ -123,17 +171,8 @@ export const pickMultipleImagesFromDevice = async (): Promise<string[]> => {
           resolve([]);
           return;
         }
-        const readPromises = files.map(
-          (file) =>
-            new Promise<string>((res) => {
-              const reader = new FileReader();
-              reader.onload = (event) => res((event.target?.result as string) || '');
-              reader.onerror = () => res('');
-              reader.readAsDataURL(file);
-            })
-        );
-        const results = await Promise.all(readPromises);
-        resolve(results.filter((url) => Boolean(url)));
+        const results = await Promise.all(files.map(compressWebFileToDataUrl));
+        resolve(results.filter((url): url is string => Boolean(url)));
       };
       input.click();
     });
@@ -147,10 +186,11 @@ export const pickMultipleImagesFromDevice = async (): Promise<string[]> => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
-      quality: 0.8,
+      quality: 0.45,
+      base64: true,
     });
     if (!result.canceled && result.assets) {
-      return result.assets.map((a) => a.uri);
+      return result.assets.map(assetToUploadUri);
     }
     return [];
   } catch {

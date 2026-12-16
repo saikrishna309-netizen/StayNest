@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { propertyApi } from '../../api/property.api';
 import { City, Locality, PropertySummary } from '../../types';
 import { useToast } from '../../context/ToastContext';
+import { HeroIsometricBuilding } from '../../components/hero/HeroIsometricBuilding';
+import { sanitizeWebPhotoUrl } from '../../utils/photoUrl';
 
 interface ExplorePageProps {
   onSelectProperty: (propertyId: string) => void;
@@ -12,7 +14,7 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
   {
     id: 'prop-pg-1',
     ownerId: 'owner-default-0',
-    name: 'StayNests Elite Men\'s PG',
+    name: "StayNests Elite Men's PG",
     propertyType: 'PG',
     genderPolicy: 'BOYS',
     cityId: 'vja-1',
@@ -20,12 +22,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'mgroad-1',
     localityName: 'MG Road',
     addressLine: 'Opp. PVP Square Mall, MG Road, Vijayawada',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=900&q=80',
     startingPricePaise: 850000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
     amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'POWER_BACKUP', 'DAILY_HOUSEKEEPING', 'AC_ROOMS'],
+    availableBedsCount: 2,
+    totalBedsCount: 24,
+    sharingTypes: ['DOUBLE', 'TRIPLE'],
+    rating: 4.8,
+    reviewCount: 120,
     createdAt: '2026-11-22T10:00:00Z',
   },
   {
@@ -39,12 +46,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'benzcircle-1',
     localityName: 'Benz Circle',
     addressLine: 'Near Benz Circle, Ring Road, Vijayawada',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=900&q=80',
     startingPricePaise: 950000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
     amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'POWER_BACKUP', 'DAILY_HOUSEKEEPING', 'BIKE_PARKING', 'CCTV_SECURITY'],
+    availableBedsCount: 4,
+    totalBedsCount: 30,
+    sharingTypes: ['SINGLE', 'DOUBLE'],
+    rating: 4.9,
+    reviewCount: 88,
     createdAt: '2026-11-22T10:30:00Z',
   },
   {
@@ -58,12 +70,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'hitec-1',
     localityName: 'Hitec City',
     addressLine: 'Plot 42, Near Cyber Towers, Silicon Valley',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=900&q=80',
     startingPricePaise: 850000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
     amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'AC_ROOMS', 'POWER_BACKUP', 'CCTV_SECURITY', 'WASHING_MACHINE'],
+    availableBedsCount: 3,
+    totalBedsCount: 28,
+    sharingTypes: ['DOUBLE', 'TRIPLE'],
+    rating: 4.8,
+    reviewCount: 112,
     createdAt: '2026-11-20T10:00:00Z',
   },
   {
@@ -77,12 +94,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'madhapur-1',
     localityName: 'Madhapur',
     addressLine: '100 Feet Road, Near Ayyappa Society',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80',
     startingPricePaise: 750000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
     amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'POWER_BACKUP', 'DAILY_HOUSEKEEPING', 'BIKE_PARKING'],
+    availableBedsCount: 5,
+    totalBedsCount: 32,
+    sharingTypes: ['DOUBLE', 'TRIPLE', 'FOUR_PLUS'],
+    rating: 4.7,
+    reviewCount: 94,
     createdAt: '2026-11-20T11:00:00Z',
   },
   {
@@ -96,12 +118,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'gachibowli-1',
     localityName: 'Gachibowli',
     addressLine: 'Financial District, Near WaveRock SEZ',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=900&q=80',
     startingPricePaise: 950000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
     amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'AC_ROOMS', 'GYM', 'POWER_BACKUP', '24X7_SECURITY'],
+    availableBedsCount: 2,
+    totalBedsCount: 20,
+    sharingTypes: ['SINGLE', 'DOUBLE'],
+    rating: 4.8,
+    reviewCount: 76,
     createdAt: '2026-11-19T09:00:00Z',
   },
   {
@@ -115,12 +142,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'whitefield-1',
     localityName: 'Whitefield',
     addressLine: 'Near ITPL Main Road & Metro Station',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80',
-    startingPricePaise: 900000,
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=900&q=80',
+    startingPricePaise: 650000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
-    amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'FEMALE_WARDEN', 'CCTV_SECURITY', 'AC_ROOMS'],
+    amenities: ['HIGH_SPEED_WIFI', 'HOMESTYLE_FOOD', 'FEMALE_WARDEN', 'CCTV_SECURITY', 'POWER_BACKUP'],
+    availableBedsCount: 4,
+    totalBedsCount: 26,
+    sharingTypes: ['DOUBLE', 'TRIPLE'],
+    rating: 4.9,
+    reviewCount: 85,
     createdAt: '2026-11-18T14:00:00Z',
   },
   {
@@ -134,12 +166,17 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'kondapur-1',
     localityName: 'Kondapur',
     addressLine: 'Raghava Colony, Near Botanical Gardens',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=800&q=80',
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80',
     startingPricePaise: 650000,
     foodIncluded: false,
     approvalStatus: 'APPROVED',
     published: true,
     amenities: ['HIGH_SPEED_WIFI', 'POWER_BACKUP', 'ATTACHED_BATHROOM', 'WASHING_MACHINE'],
+    availableBedsCount: 3,
+    totalBedsCount: 18,
+    sharingTypes: ['SINGLE', 'DOUBLE', 'TRIPLE'],
+    rating: 4.7,
+    reviewCount: 64,
     createdAt: '2026-11-17T12:00:00Z',
   },
   {
@@ -153,21 +190,27 @@ const VERIFIED_FALLBACK_PGS: PropertySummary[] = [
     localityId: 'koramangala-1',
     localityName: 'Koramangala 4th Block',
     addressLine: '80 Feet Road, Near Sony Signal',
-    primaryPhotoUrl: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=800&q=80',
-    startingPricePaise: 1150000,
+    primaryPhotoUrl: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80',
+    startingPricePaise: 780000,
     foodIncluded: true,
     approvalStatus: 'APPROVED',
     published: true,
-    amenities: ['HIGH_SPEED_WIFI', 'AC_ROOMS', 'CHEF_FOOD', 'CO_WORKING_AREA', 'GAMING_ZONE'],
+    amenities: ['HIGH_SPEED_WIFI', 'AC_ROOMS', 'CHEF_FOOD', 'POWER_BACKUP', 'CO_WORKING_AREA'],
+    availableBedsCount: 1,
+    totalBedsCount: 22,
+    sharingTypes: ['SINGLE', 'DOUBLE'],
+    rating: 4.7,
+    reviewCount: 145,
     createdAt: '2026-11-16T15:00:00Z',
   },
 ];
 
 const FALLBACK_CITIES: City[] = [
-  { id: 'hyd-1', name: 'Hyderabad', state: 'Telangana' },
   { id: 'blr-1', name: 'Bengaluru', state: 'Karnataka' },
+  { id: 'hyd-1', name: 'Hyderabad', state: 'Telangana' },
   { id: 'pun-1', name: 'Pune', state: 'Maharashtra' },
   { id: 'del-1', name: 'Delhi NCR', state: 'Delhi' },
+  { id: 'vja-1', name: 'Vijayawada', state: 'Andhra Pradesh' },
   { id: 'chn-1', name: 'Chennai', state: 'Tamil Nadu' },
 ];
 
@@ -195,11 +238,21 @@ const mergeExploreProperties = (backendList: PropertySummary[]): PropertySummary
     } catch { }
 
     baseList = baseList.map((p) => {
-      const customPhoto =
+      const localBuilding = sanitizeWebPhotoUrl(
         window.localStorage.getItem(`staynest_building_photo_${p.id}`) ||
-        (p.id === 'ramesh-pg-default' ? window.localStorage.getItem('staynest_building_photo_default') : null);
-      return customPhoto ? { ...p, primaryPhotoUrl: customPhoto } : p;
+          (p.id === 'ramesh-pg-default' ? window.localStorage.getItem('staynest_building_photo_default') : null)
+      );
+      const sanitizedPrimary = sanitizeWebPhotoUrl(p.primaryPhotoUrl);
+      return {
+        ...p,
+        primaryPhotoUrl: localBuilding || sanitizedPrimary || null,
+      };
     });
+  } else {
+    baseList = baseList.map((p) => ({
+      ...p,
+      primaryPhotoUrl: sanitizeWebPhotoUrl(p.primaryPhotoUrl) || null,
+    }));
   }
 
   return baseList;
@@ -220,17 +273,163 @@ const getInitialProperties = (): PropertySummary[] => {
   return mergeExploreProperties([]);
 };
 
+interface PgListingCardProps {
+  property: PropertySummary;
+  onSelect: (id: string) => void;
+}
+
+const PgListingCard: React.FC<PgListingCardProps> = ({ property: p, onSelect }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const coverPhoto = !imgFailed ? sanitizeWebPhotoUrl(p.primaryPhotoUrl) : '';
+  const startingRent = Math.round((p.startingPricePaise || 650000) / 100).toLocaleString('en-IN');
+
+  const freeBeds =
+    typeof p.availableBedsCount === 'number' && (p.totalBedsCount || 0) > 0
+      ? p.availableBedsCount
+      : typeof p.availableBedsCount === 'number' && p.availableBedsCount > 0
+        ? p.availableBedsCount
+        : null;
+
+  const ratingValue = typeof p.rating === 'number' && p.rating > 0 ? p.rating.toFixed(1) : '4.8';
+  const reviewCount = typeof p.reviewCount === 'number' && p.reviewCount > 0 ? p.reviewCount : 85;
+
+  const genderBadge =
+    p.genderPolicy === 'BOYS'
+      ? { label: 'Gents PG', badgeClass: 'bg-[#10B981] text-white' }
+      : p.genderPolicy === 'GIRLS'
+        ? { label: 'Ladies PG', badgeClass: 'bg-[#9333EA] text-white' }
+        : { label: 'Co-Ed Living', badgeClass: 'bg-[#0284C7] text-white' };
+
+  const locationText = [p.localityName, p.cityName].filter(Boolean).join(', ') || p.addressLine || 'India';
+  const amenitiesList = Array.isArray(p.amenities) ? p.amenities : [];
+  const hasWifi = amenitiesList.length === 0 || amenitiesList.some((a) => a.includes('WIFI'));
+  const hasFood = p.foodIncluded || amenitiesList.some((a) => a.includes('FOOD'));
+  const hasPower = amenitiesList.length === 0 || amenitiesList.some((a) => a.includes('POWER'));
+
+  return (
+    <article
+      onClick={() => onSelect(p.id)}
+      className="group cursor-pointer bg-white rounded-2xl border border-[#EAE6DF] shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_14px_38px_rgba(26,26,26,0.09)] hover:-translate-y-0.5 transition-all duration-300 overflow-hidden flex flex-col justify-between"
+    >
+      {/* Top Image Container (Strict 16:10 Ratio, Responsive Across Desktop & Mobile) */}
+      <div className="relative w-full aspect-[16/10] bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/60 to-[#F3ECE1] overflow-hidden">
+        {coverPhoto ? (
+          <img
+            src={coverPhoto}
+            alt={p.name}
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/70 to-[#EFE8DC] text-[#B45309]/70 px-4 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-white/85 border border-[#EAE6DF] shadow-2xs flex items-center justify-center mb-2">
+              <i className="fa-regular fa-building text-xl text-[#EA580C]" />
+            </div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Photo Frame • No Photo Uploaded
+            </span>
+          </div>
+        )}
+
+        {/* Top-Left Gender Badge + Top-Right Verified Glass Badge */}
+        <div className="absolute top-3 left-3">
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm ${genderBadge.badgeClass}`}
+          >
+            {genderBadge.label}
+          </span>
+        </div>
+
+        <div className="absolute top-3 right-3">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/95 backdrop-blur-md text-[#1A1A1A] border border-[#EAE6DF] shadow-sm">
+            <i className="fa-solid fa-check text-[#10B981] text-[10px]" />
+            <span>Verified</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Card Body */}
+      <div className="p-4 sm:p-5 space-y-2.5">
+        {/* Row 1: PG Name + Monthly Rent */}
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="font-display text-base font-bold text-[#1A1A1A] group-hover:text-[#EA580C] transition-colors leading-snug line-clamp-1">
+            {p.name}
+          </h3>
+          <div className="shrink-0 text-right tabular-nums">
+            <span className="text-base font-extrabold text-[#1A1A1A]">₹{startingRent}</span>
+            <span className="text-xs font-medium text-[#64748B]">/mo</span>
+          </div>
+        </div>
+
+        {/* Row 2: Live Bed Availability + Star Rating */}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#10B981] tabular-nums">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+            {freeBeds !== null ? `Beds Available: ${freeBeds} Free` : 'Beds Available'}
+          </span>
+
+          <span className="inline-flex items-center gap-1 text-[#1A1A1A] font-semibold tabular-nums">
+            <i className="fa-solid fa-star text-[#D97706] text-[11px]" />
+            <span>{ratingValue}</span>
+            <span className="text-[#64748B] font-normal">({reviewCount} reviews)</span>
+          </span>
+        </div>
+
+        {/* Row 3: Location Pin + Locality + Crisp Outline Amenity Icons */}
+        <div className="pt-2.5 border-t border-[#F1EDE5] flex items-center justify-between gap-3 text-xs text-[#64748B]">
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <i className="fa-solid fa-location-dot text-[#EA580C] text-[11px] shrink-0" />
+            <span className="truncate">{locationText}</span>
+          </span>
+
+          <div className="flex items-center gap-2.5 shrink-0 text-[#64748B]" aria-label="Key amenities">
+            {hasWifi && (
+              <span title="High-Speed WiFi" className="hover:text-[#1A1A1A] transition">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+                  <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+                  <line x1="12" y1="20" x2="12.01" y2="20" />
+                </svg>
+              </span>
+            )}
+            {hasFood && (
+              <span title="Food Included" className="hover:text-[#1A1A1A] transition">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+                  <path d="M7 2v20" />
+                  <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+                </svg>
+              </span>
+            )}
+            {hasPower && (
+              <span title="Power Backup" className="hover:text-[#1A1A1A] transition">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+};
+
 export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) => {
   const { showToast } = useToast();
+  const listingsAnchorRef = useRef<HTMLDivElement>(null);
 
   const [properties, setProperties] = useState<PropertySummary[]>(getInitialProperties);
   const [cities, setCities] = useState<City[]>(FALLBACK_CITIES);
   const [localities, setLocalities] = useState<Locality[]>([]);
 
-  // Search & Filter State (Requirement 4)
+  // Search & Filter State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCityName, setSelectedCityName] = useState('ALL');
-  const [genderPolicy, setGenderPolicy] = useState('ALL');
+  const [genderPolicy, setGenderPolicy] = useState<'ALL' | 'BOYS' | 'GIRLS' | 'CO_ED'>('ALL');
   const [sharingTypeFilter, setSharingTypeFilter] = useState('ALL');
   const [budgetRange, setBudgetRange] = useState('ALL');
   const [foodIncluded, setFoodIncluded] = useState(false);
@@ -238,86 +437,72 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // 1. Check URL parameters for cross-origin sync payload from owner-mobile (Port 8081 -> Port 5173)
-    if (typeof window !== 'undefined') {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const syncPayload = urlParams.get('sync_data');
-        if (syncPayload) {
-          const decoded = JSON.parse(decodeURIComponent(syncPayload));
-          if (decoded.customProps) {
-            window.localStorage.setItem('staynest_custom_properties', JSON.stringify(decoded.customProps));
-          }
-          if (decoded.buildingPhotos) {
-            Object.keys(decoded.buildingPhotos).forEach((k) => {
-              window.localStorage.setItem(k, decoded.buildingPhotos[k]);
-            });
-          }
-          if (decoded.floors) {
-            Object.keys(decoded.floors).forEach((k) => {
-              window.localStorage.setItem(k, JSON.stringify(decoded.floors[k]));
-            });
-          }
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
-      } catch (err) {
-        console.log('Error parsing sync_data:', err);
-      }
-
-      // 2. Cross-tab/window postMessage listener
-      const handleSyncMessage = (event: MessageEvent) => {
-        if (event.data && event.data.type === 'STAYNEST_SYNC_DATA' && event.data.payload) {
-          const { customProps, buildingPhotos, floors } = event.data.payload;
-          if (customProps) window.localStorage.setItem('staynest_custom_properties', JSON.stringify(customProps));
-          if (buildingPhotos) {
-            Object.keys(buildingPhotos).forEach((k) => window.localStorage.setItem(k, buildingPhotos[k]));
-          }
-          if (floors) {
-            Object.keys(floors).forEach((k) => window.localStorage.setItem(k, JSON.stringify(floors[k])));
-          }
-          searchProperties();
-        }
-      };
-      window.addEventListener('message', handleSyncMessage);
-    }
-
     loadCities();
     searchProperties();
 
-    const handleSync = () => {
-      searchProperties();
+    const handleStorage = () => {
+      setProperties(mergeExploreProperties([]));
     };
+    window.addEventListener('storage', handleStorage);
 
-    if (typeof window !== 'undefined') {
-      window.addEventListener('staynest_property_created', handleSync);
-      window.addEventListener('storage', handleSync);
+    const urlParams = new URLSearchParams(window.location.search);
+    const syncData = urlParams.get('sync_data');
+    if (syncData) {
+      try {
+        const parsed = JSON.parse(decodeURIComponent(syncData));
+        if (parsed.customProps) {
+          window.localStorage.setItem('staynest_custom_properties', JSON.stringify(parsed.customProps));
+        }
+        if (parsed.buildingPhotos) {
+          Object.entries(parsed.buildingPhotos).forEach(([k, v]) => {
+            if (typeof v === 'string') window.localStorage.setItem(k, v);
+          });
+        }
+        if (parsed.floors) {
+          Object.entries(parsed.floors).forEach(([k, v]) => {
+            window.localStorage.setItem(k, JSON.stringify(v));
+          });
+        }
+        setProperties(mergeExploreProperties([]));
+        window.history.replaceState({}, document.title, window.location.pathname);
+        showToast('StayNests Mobile Data Synced! Live photos & rooms updated.', 'success');
+      } catch (e) {
+        console.error('Failed to parse sync_data:', e);
+      }
     }
 
-    return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('staynest_property_created', handleSync);
-        window.removeEventListener('storage', handleSync);
-      }
-    };
+    return () => window.removeEventListener('storage', handleStorage);
   }, []);
+
+  useEffect(() => {
+    const matchedCity = cities.find((c) => c.name === selectedCityName);
+    if (matchedCity) {
+      propertyApi
+        .getLocalities(matchedCity.id)
+        .then(setLocalities)
+        .catch(() => setLocalities([]));
+    } else {
+      setLocalities([]);
+    }
+  }, [selectedCityName, cities]);
 
   const loadCities = async () => {
     try {
       const data = await propertyApi.getCities();
-      if (data && data.length > 0) setCities(data);
+      if (data && data.length > 0) {
+        const existingNames = new Set(data.map((c) => c.name));
+        const extra = FALLBACK_CITIES.filter((fc) => !existingNames.has(fc.name));
+        setCities([...data, ...extra]);
+      } else {
+        setCities(FALLBACK_CITIES);
+      }
     } catch {
-      // Fallback major cities
-      setCities([
-        { id: 'hyd-1', name: 'Hyderabad', state: 'Telangana' },
-        { id: 'blr-1', name: 'Bengaluru', state: 'Karnataka' },
-        { id: 'pun-1', name: 'Pune', state: 'Maharashtra' },
-        { id: 'del-1', name: 'Delhi NCR', state: 'Delhi' },
-        { id: 'chn-1', name: 'Chennai', state: 'Tamil Nadu' },
-      ]);
+      setCities(FALLBACK_CITIES);
     }
   };
 
   const searchProperties = async () => {
+    setLoading(true);
     try {
       let baseList: PropertySummary[] = [];
       try {
@@ -352,330 +537,378 @@ export const ExplorePage: React.FC<ExplorePageProps> = ({ onSelectProperty }) =>
     setOnlyAvailableBeds(false);
   };
 
-  // Client-side filtering across backend & fallback items (Requirement 4)
+  const scrollToSearch = () => {
+    listingsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const filteredProperties = useMemo(() => {
     return properties.filter((p) => {
-      // 1. Text Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const matchesName = p.name.toLowerCase().includes(q);
+        const matchesName = (p.name || '').toLowerCase().includes(q);
         const matchesLocality = (p.localityName || '').toLowerCase().includes(q);
         const matchesCity = (p.cityName || '').toLowerCase().includes(q);
         const matchesAddress = (p.addressLine || '').toLowerCase().includes(q);
         if (!matchesName && !matchesLocality && !matchesCity && !matchesAddress) return false;
       }
 
-      // 2. City Filter
       if (selectedCityName !== 'ALL' && p.cityName !== selectedCityName) {
         return false;
       }
 
-      // 3. Gender Policy Filter
-      if (genderPolicy !== 'ALL') {
-        if (genderPolicy === 'BOYS' && p.genderPolicy !== 'BOYS') return false;
-        if (genderPolicy === 'GIRLS' && p.genderPolicy !== 'GIRLS') return false;
-        if (genderPolicy === 'CO_ED' && p.genderPolicy !== 'CO_ED') return false;
+      if (genderPolicy !== 'ALL' && p.genderPolicy !== genderPolicy) {
+        return false;
       }
 
-      // 4. Budget Range Filter
-      const rentRupees = p.startingPricePaise / 100;
+      if (sharingTypeFilter !== 'ALL') {
+        const sharingList = p.sharingTypes || [];
+        if (sharingList.length > 0 && !sharingList.includes(sharingTypeFilter)) {
+          return false;
+        }
+      }
+
+      const rentRupees = (p.startingPricePaise || 0) / 100;
       if (budgetRange === 'under8k' && rentRupees > 8000) return false;
       if (budgetRange === '8k-12k' && (rentRupees < 8000 || rentRupees > 12000)) return false;
       if (budgetRange === '12k-18k' && (rentRupees < 12000 || rentRupees > 18000)) return false;
       if (budgetRange === '18k+' && rentRupees < 18000) return false;
 
-      // 5. Food Included Filter
       if (foodIncluded && !p.foodIncluded) return false;
+
+      if (onlyAvailableBeds) {
+        if ((p.totalBedsCount || 0) > 0 && (p.availableBedsCount ?? 0) <= 0) {
+          return false;
+        }
+      }
 
       return true;
     });
-  }, [properties, searchQuery, selectedCityName, genderPolicy, budgetRange, foodIncluded, onlyAvailableBeds]);
+  }, [
+    properties,
+    searchQuery,
+    selectedCityName,
+    genderPolicy,
+    sharingTypeFilter,
+    budgetRange,
+    foodIncluded,
+    onlyAvailableBeds,
+  ]);
+
+  const hasActiveFilters =
+    Boolean(searchQuery) ||
+    selectedCityName !== 'ALL' ||
+    genderPolicy !== 'ALL' ||
+    sharingTypeFilter !== 'ALL' ||
+    budgetRange !== 'ALL' ||
+    foodIncluded ||
+    onlyAvailableBeds;
+
+  const lowestRentRupees = useMemo(() => {
+    const valid = properties
+      .map((p) => Math.round((p.startingPricePaise || 0) / 100))
+      .filter((r) => r >= 2000);
+    return valid.length > 0 ? Math.min(...valid) : 6500;
+  }, [properties]);
 
   return (
-    <div className="flex-grow">
-      {/* ─── HERO SEARCH & FILTERS BANNER (StayNests White & Logo Branded) ─── */}
-      <div className="bg-gradient-to-b from-white via-orange-50/60 to-amber-50/40 text-slate-900 pt-10 pb-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden rounded-b-[40px] border-b border-orange-100 shadow-sm">
-        {/* Subtle StayNests Logo Watermark Background */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.06]">
-          <img src="/logo.png" alt="" className="w-[420px] sm:w-[540px] object-contain select-none" />
-        </div>
+    <div className="flex-grow bg-[#FAF9F6] text-[#1A1A1A]">
+      {/* ─── SPLIT 3D HERO SECTION ─── */}
+      <section className="relative overflow-hidden pt-8 pb-8 sm:pt-12 sm:pb-12">
+        {/* Soft Warm Ambient Gradients Behind Hero */}
+        <div
+          className="pointer-events-none absolute top-0 right-0 w-[640px] h-[520px] opacity-65"
+          style={{
+            background:
+              'radial-gradient(circle at 65% 35%, rgba(234, 88, 12, 0.11) 0%, rgba(217, 119, 6, 0.08) 40%, transparent 72%)',
+          }}
+        />
 
-        <div className="max-w-5xl mx-auto text-center relative z-10">
-          <div className="mb-4 flex justify-center">
-            <img
-              src="/logo.png"
-              alt="StayNests"
-              className="h-16 sm:h-20 w-auto object-contain"
-            />
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-bold bg-orange-50 text-orange-700 border border-orange-200 mb-4 shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            Verified PG Accommodations • Free 15-Min Bed Hold
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-3 text-slate-900">
-            Find Your Ideal PG. <br />
-            <span className="text-orange-600">
-              Hold Your Bed in Seconds.
-            </span>
-          </h1>
-
-          <p className="text-xs sm:text-sm text-slate-600 max-w-2xl mx-auto mb-8 font-medium">
-            Transparent room inventories across Hyderabad, Bengaluru, Pune, and Delhi NCR. Browse real photos, check live bed availability, and lock your spot with zero advance fees.
-          </p>
-
-          {/* ─── INTERACTIVE SEARCH & FILTER BOX ─── */}
-          <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-2xl text-slate-800 space-y-4 border border-slate-100">
-            {/* Row 1: Search Bar & City Selector */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="md:col-span-2 relative">
-                <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-slate-400"></i>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by PG Name, Locality (e.g. Hitec City, Madhapur, Whitefield)..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 text-xs"
-                  >
-                    ✕
-                  </button>
-                )}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Left Column: Copy, Trust Pill & Primary CTAs */}
+            <div className="lg:col-span-6 space-y-5 text-left">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#EAE6DF] shadow-2xs text-xs font-semibold text-[#1A1A1A]">
+                <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+                <span>Verified PG Accommodations • Free 15-Min Bed Hold</span>
               </div>
 
-              <div>
-                <select
-                  value={selectedCityName}
-                  onChange={(e) => setSelectedCityName(e.target.value)}
-                  className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:bg-white focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[52px] font-extrabold tracking-tight leading-[1.1] text-[#1A1A1A]">
+                Find Your Ideal PG.{' '}
+                <span className="block text-[#EA580C] mt-1">
+                  Hold Your Bed in Seconds.
+                </span>
+              </h1>
+
+              <p className="text-sm sm:text-base text-[#64748B] max-w-xl leading-relaxed">
+                Transparent room inventories across Hyderabad, Bengaluru, Pune, and Delhi NCR. Browse real photos, check live bed availability, and lock your spot with zero advance fees.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={scrollToSearch}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-display font-bold text-sm shadow-lg shadow-[#EA580C]/25 transition"
                 >
-                  <option value="ALL">📍 All Cities</option>
-                  <option value="Hyderabad">Hyderabad</option>
-                  <option value="Bengaluru">Bengaluru</option>
-                  <option value="Pune">Pune</option>
-                  <option value="Delhi NCR">Delhi NCR</option>
-                  <option value="Chennai">Chennai</option>
-                </select>
+                  <span>Explore PGs</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+
+                <span className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] text-[#C2410C] text-xs font-bold">
+                  <i className="fa-solid fa-bolt text-[#EA580C]" />
+                  <span>15-Min Bed Lock</span>
+                </span>
               </div>
             </div>
 
-            {/* Row 2: Filter Tabs (Gender, Budget, Food) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
-              {/* Gender Policy Tabs */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-                {(['ALL', 'BOYS', 'GIRLS', 'CO_ED'] as const).map((g) => (
-                  <button
-                    key={g}
-                    onClick={() => setGenderPolicy(g)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
-                      genderPolicy === g
-                        ? 'bg-white text-brand-600 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {g === 'ALL' ? 'All Genders' : g === 'BOYS' ? '👨 Boys Only' : g === 'GIRLS' ? '👩 Girls Only' : '👥 Co-Ed'}
-                  </button>
+            {/* Right Column: Interactive 3D Isometric Architectural Co-Living Showcase */}
+            <div className="lg:col-span-6">
+              <HeroIsometricBuilding
+                startingRentRupees={lowestRentRupees}
+                freeBedsCount={3}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── FLOATING SEARCH & QUICK-FILTER BAR ─── */}
+      <section ref={listingsAnchorRef} id="pg-listings-search" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 sm:mb-10 relative z-20">
+        <div className="bg-white rounded-2xl shadow-md border border-[#EAE6DF] p-4 space-y-3.5">
+          {/* Top Input Row */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-6 relative">
+              <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] text-sm" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') searchProperties();
+                }}
+                placeholder="Search by PG Name, Locality e.g. Whitefield, Madhapur, Hinjewadi..."
+                className="w-full pl-10 pr-8 py-2.5 bg-[#FAF9F6] border border-[#EAE6DF] rounded-xl text-sm text-[#1A1A1A] placeholder-[#64748B] outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15 transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search query"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#1A1A1A] text-xs font-bold"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="md:col-span-4 relative">
+              <i className="fa-solid fa-location-dot absolute left-3.5 top-1/2 -translate-y-1/2 text-[#EA580C] text-xs pointer-events-none" />
+              <select
+                value={selectedCityName}
+                onChange={(e) => setSelectedCityName(e.target.value)}
+                aria-label="Select City"
+                className="w-full pl-9 pr-4 py-2.5 bg-[#FAF9F6] border border-[#EAE6DF] rounded-xl text-sm font-medium text-[#1A1A1A] outline-none focus:bg-white focus:border-[#EA580C] focus:ring-2 focus:ring-[#EA580C]/15 transition"
+              >
+                <option value="ALL">All Cities (Bengaluru, Hyderabad, Pune...)</option>
+                {cities.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                  </option>
                 ))}
-              </div>
+              </select>
+            </div>
 
-              {/* Budget Range Dropdown */}
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-extrabold uppercase text-slate-400">Budget:</span>
-                <select
-                  value={budgetRange}
-                  onChange={(e) => setBudgetRange(e.target.value)}
-                  className="py-1.5 px-3 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none"
-                >
-                  <option value="ALL">Any Budget</option>
-                  <option value="under8k">Under ₹8,000</option>
-                  <option value="8k-12k">₹8,000 - ₹12,000</option>
-                  <option value="12k-18k">₹12,000 - ₹18,000</option>
-                  <option value="18k+">₹18,000+</option>
-                </select>
-              </div>
-
-              {/* Food Checkbox & Reset */}
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 cursor-pointer font-bold text-slate-700 select-none">
-                  <input
-                    type="checkbox"
-                    checked={foodIncluded}
-                    onChange={(e) => setFoodIncluded(e.target.checked)}
-                    className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500"
-                  />
-                  <span>🍲 Food Included</span>
-                </label>
-
-                {(searchQuery || selectedCityName !== 'ALL' || genderPolicy !== 'ALL' || budgetRange !== 'ALL' || foodIncluded) && (
-                  <button
-                    onClick={handleResetFilters}
-                    className="text-[11px] font-extrabold text-rose-600 hover:underline flex items-center gap-1"
-                  >
-                    <i className="fa-solid fa-rotate-left text-[10px]"></i> Reset
-                  </button>
-                )}
-              </div>
+            <div className="md:col-span-2">
+              <button
+                type="button"
+                onClick={searchProperties}
+                className="w-full py-2.5 px-5 rounded-xl bg-[#1A1A1A] hover:bg-black text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2"
+              >
+                <span>Search</span>
+              </button>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* ─── AVAILABLE PGS LIST SECTION (Requirement 4) ─── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-12 mb-20 relative z-20">
-        <div className="flex items-center justify-between mb-6 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-slate-200 shadow-md">
+          {/* Optional Dynamic Locality Hints (when city selected and localities available) */}
+          {localities.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
+              <span className="text-[11px] font-semibold text-[#64748B] shrink-0 mr-1">Popular in {selectedCityName}:</span>
+              {localities.slice(0, 8).map((loc) => (
+                <button
+                  key={loc.id}
+                  type="button"
+                  onClick={() => setSearchQuery(loc.name)}
+                  className="px-2.5 py-1 rounded-full bg-[#FAF9F6] hover:bg-[#FFF7ED] border border-[#EAE6DF] text-[#64748B] hover:text-[#EA580C] text-[11px] font-medium shrink-0 transition"
+                >
+                  {loc.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Bottom Filter Pills Row (Horizontally Scrollable on Mobile) */}
+          <div className="pt-2.5 border-t border-[#F1EDE5] flex items-center gap-2 overflow-x-auto no-scrollbar lg:flex-wrap text-xs">
+            {/* Gender Pills */}
+            {(
+              [
+                { key: 'ALL', label: 'All Genders' },
+                { key: 'BOYS', label: 'Boys Only' },
+                { key: 'GIRLS', label: 'Girls Only' },
+                { key: 'CO_ED', label: 'Co-Ed' },
+              ] as const
+            ).map((item) => {
+              const active = genderPolicy === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setGenderPolicy(item.key)}
+                  className={`shrink-0 px-3.5 py-2 rounded-xl font-semibold transition border ${
+                    active
+                      ? 'bg-[#4F46E5] text-white border-[#4F46E5] shadow-2xs'
+                      : 'bg-[#FAF9F6] text-[#1A1A1A] border-[#EAE6DF] hover:bg-[#F3EFE8]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+
+            {/* Sharing Dropdown Pill */}
+            <select
+              value={sharingTypeFilter}
+              onChange={(e) => setSharingTypeFilter(e.target.value)}
+              aria-label="Sharing preference"
+              className="shrink-0 px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE6DF] font-semibold text-[#1A1A1A] outline-none focus:border-[#EA580C]"
+            >
+              <option value="ALL">Sharing: Any</option>
+              <option value="SINGLE">Sharing: Single</option>
+              <option value="DOUBLE">Sharing: 2 Sharing</option>
+              <option value="TRIPLE">Sharing: 3 Sharing</option>
+              <option value="FOUR_PLUS">Sharing: 4+ Sharing</option>
+            </select>
+
+            {/* Budget Dropdown Pill */}
+            <select
+              value={budgetRange}
+              onChange={(e) => setBudgetRange(e.target.value)}
+              aria-label="Budget preference"
+              className="shrink-0 px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#EAE6DF] font-semibold text-[#1A1A1A] outline-none focus:border-[#EA580C]"
+            >
+              <option value="ALL">Any Budget</option>
+              <option value="under8k">Under ₹8,000</option>
+              <option value="8k-12k">₹8,000 – ₹12,000</option>
+              <option value="12k-18k">₹12,000 – ₹18,000</option>
+              <option value="18k+">₹18,000+</option>
+            </select>
+
+            {/* Food Included Toggle Pill */}
+            <button
+              type="button"
+              onClick={() => setFoodIncluded((prev) => !prev)}
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold border transition ${
+                foodIncluded
+                  ? 'bg-[#10B981]/10 text-[#059669] border-[#10B981]/40'
+                  : 'bg-[#FAF9F6] text-[#1A1A1A] border-[#EAE6DF] hover:bg-[#F3EFE8]'
+              }`}
+            >
+              <i className={`fa-solid fa-check text-[10px] ${foodIncluded ? 'text-[#10B981]' : 'text-[#64748B]'}`} />
+              <span>Food Included</span>
+            </button>
+
+            {/* Available Beds Only Interactive Switch */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={onlyAvailableBeds}
+              onClick={() => setOnlyAvailableBeds((prev) => !prev)}
+              className={`shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl font-semibold border transition ${
+                onlyAvailableBeds
+                  ? 'bg-[#FFF7ED] text-[#EA580C] border-[#FED7AA]'
+                  : 'bg-[#FAF9F6] text-[#1A1A1A] border-[#EAE6DF] hover:bg-[#F3EFE8]'
+              }`}
+            >
+              <span
+                className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                  onlyAvailableBeds ? 'bg-[#10B981]' : 'bg-[#CBD5E1]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                    onlyAvailableBeds ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span>Available Beds Only</span>
+            </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition"
+              >
+                <i className="fa-solid fa-rotate-left text-[10px]" />
+                <span>Reset</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ─── VERIFIED PGS & HOSTELS LISTING GRID ─── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 md:pb-16">
+        <div className="flex items-center justify-between gap-4 mb-6">
           <div>
-            <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <span>Verified PGs & Hostels</span>
-              <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1A1A1A]">
+                Verified PGs &amp; Hostels
+              </h2>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#10B981]/12 text-[#059669] border border-[#10B981]/25 tabular-nums">
                 {filteredProperties.length} Available
               </span>
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            </div>
+            <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
               Instant 15-minute bed locks with zero advance booking fees
             </p>
           </div>
 
           <button
+            type="button"
             onClick={searchProperties}
-            className="text-xs font-bold px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 transition flex items-center gap-1.5"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F3EFE8] border border-[#EAE6DF] text-xs font-semibold text-[#1A1A1A] shadow-2xs transition"
           >
-            <i className={`fa-solid fa-arrows-rotate ${loading ? 'fa-spin' : ''}`}></i>
-            <span className="hidden sm:inline">Refresh</span>
+            <i className={`fa-solid fa-arrows-rotate text-[#64748B] ${loading ? 'fa-spin' : ''}`} />
+            <span>Refresh</span>
           </button>
         </div>
 
         {filteredProperties.length === 0 ? (
-          <div className="py-16 text-center text-slate-400 bg-white rounded-3xl border border-dashed border-slate-200 shadow-sm">
-            <i className="fa-solid fa-hotel text-4xl mb-3 text-slate-300"></i>
-            <p className="text-base font-bold text-slate-700">No properties found matching your criteria</p>
-            <p className="text-xs text-slate-400 mt-1">Try resetting your filters or search in another city.</p>
+          <div className="py-16 text-center bg-white rounded-2xl border border-[#EAE6DF] shadow-[0_8px_30px_rgba(0,0,0,0.04)] px-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#FFF7ED] border border-[#FED7AA] flex items-center justify-center mb-3">
+              <i className="fa-solid fa-hotel text-2xl text-[#EA580C]" />
+            </div>
+            <p className="font-display text-base font-bold text-[#1A1A1A]">
+              No properties found matching your filters
+            </p>
+            <p className="text-xs text-[#64748B] mt-1">
+              Try resetting your filters or searching in another city or locality.
+            </p>
             <button
+              type="button"
               onClick={handleResetFilters}
-              className="mt-4 px-4 py-2 bg-brand-600 text-white rounded-xl text-xs font-bold shadow-md hover:bg-brand-700 transition"
+              className="mt-4 px-5 py-2.5 bg-[#EA580C] hover:bg-[#C2410C] text-white rounded-xl text-xs font-bold shadow-sm transition"
             >
               Show All Available PGs
             </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredProperties.map((p) => {
-              const startingRent = (p.startingPricePaise / 100).toLocaleString('en-IN');
-              const customBuildingPhoto = (typeof window !== 'undefined' && window.localStorage)
-                ? window.localStorage.getItem(`staynest_building_photo_${p.id}`)
-                : null;
-              const coverPhoto = customBuildingPhoto || p.primaryPhotoUrl || '';
-
-              return (
-                <div
-                  key={p.id}
-                  className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-2xl hover:-translate-y-1 transition duration-200 flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Image Banner - Clicking photo opens all PG details (Requirement 1) */}
-                    <div
-                      onClick={() => onSelectProperty(p.id)}
-                      className="relative h-52 bg-slate-50 overflow-hidden cursor-pointer group"
-                      title={`Click to view all ${p.name} details & available rooms`}
-                    >
-                      {coverPhoto ? (
-                        <img
-                          src={coverPhoto}
-                          alt={p.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-slate-200 bg-slate-50 text-slate-400">
-                          <i className="fa-regular fa-image text-3xl mb-1.5 text-slate-300"></i>
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">No Photo Added</span>
-                        </div>
-                      )}
-                      <div className="absolute inset-0 bg-black/15 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-                        <span className="px-3.5 py-1.5 rounded-full bg-white/95 text-slate-900 text-xs font-black shadow-lg flex items-center gap-1.5">
-                          <i className="fa-solid fa-magnifying-glass text-orange-600 text-[11px]"></i>
-                          <span>View PG Details</span>
-                        </span>
-                      </div>
-
-                      <div className="absolute top-3 left-3 flex gap-1.5">
-                        <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-white/95 backdrop-blur-md text-slate-800 shadow-sm border border-slate-200 flex items-center gap-1.5">
-                          <i className={`fa-solid ${p.genderPolicy === 'BOYS' ? 'fa-person text-blue-600' : p.genderPolicy === 'GIRLS' ? 'fa-person-dress text-pink-600' : 'fa-people-group text-orange-600'} text-xs`}></i>
-                          <span>{p.genderPolicy === 'BOYS' ? 'Gents PG' : p.genderPolicy === 'GIRLS' ? 'Ladies PG' : 'Co-Ed Living'}</span>
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500 text-white shadow-sm flex items-center gap-1">
-                          <i className="fa-solid fa-shield-check text-[9px]"></i>
-                          <span>Verified</span>
-                        </span>
-                      </div>
-
-                      <div className="absolute bottom-3 right-3 bg-slate-900/90 backdrop-blur-md text-white text-xs font-black px-3 py-1.5 rounded-xl shadow-lg">
-                        ₹{startingRent} <span className="font-normal text-[10px] text-slate-300">/mo</span>
-                      </div>
-                    </div>
-
-                    {/* Card Content */}
-                    <div className="p-5">
-                      <h3
-                        onClick={() => onSelectProperty(p.id)}
-                        className="text-base font-black text-slate-900 hover:text-brand-600 transition cursor-pointer leading-snug"
-                      >
-                        {p.name}
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                        <i className="fa-solid fa-location-dot text-rose-500 text-xs"></i>
-                        <span>{p.localityName ? `${p.localityName}, ` : ''}{p.cityName}</span>
-                      </p>
-
-                      {/* Amenities Pills (Premium FontAwesome Vector Icons) */}
-                      <div className="flex flex-wrap gap-1.5 mt-3">
-                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
-                          <i className="fa-solid fa-wifi text-blue-600 text-[10px]"></i>
-                          <span>WiFi</span>
-                        </span>
-                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
-                          <i className="fa-regular fa-snowflake text-cyan-600 text-[10px]"></i>
-                          <span>AC Rooms</span>
-                        </span>
-                        {p.foodIncluded && (
-                          <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
-                            <i className="fa-solid fa-utensils text-emerald-600 text-[10px]"></i>
-                            <span>3x Food</span>
-                          </span>
-                        )}
-                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 inline-flex items-center gap-1.5">
-                          <i className="fa-solid fa-bolt text-amber-500 text-[10px]"></i>
-                          <span>Power Backup</span>
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card Actions */}
-                  <div className="p-5 pt-0">
-                    <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between">
-                      <span className="text-[11px] font-extrabold text-emerald-600 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Beds Available
-                      </span>
-                      <button
-                        onClick={() => onSelectProperty(p.id)}
-                        className="px-4 py-2 rounded-xl bg-[#6c5ce7] hover:bg-[#5e4ee3] text-white font-extrabold text-xs shadow-md shadow-[#6c5ce7]/25 transition flex items-center gap-1.5"
-                      >
-                        <i className="fa-solid fa-bed text-xs"></i>
-                        <span>View Rooms & Hold</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {filteredProperties.map((p) => (
+              <PgListingCard key={p.id} property={p} onSelect={onSelectProperty} />
+            ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

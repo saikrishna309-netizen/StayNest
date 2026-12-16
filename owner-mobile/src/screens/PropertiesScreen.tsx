@@ -390,6 +390,31 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     };
   }, [activeProperty?.id, activeProperty?.primaryPhotoUrl]);
 
+  const syncPropertyPhotoToBackend = async (
+    propertyId: string,
+    photoUrl: string,
+    caption: string,
+    primary: boolean
+  ): Promise<boolean> => {
+    if (!isValidUuid(propertyId)) return false;
+    try {
+      await apiClient(`/owner/properties/${propertyId}/photos`, {
+        method: 'POST',
+        body: JSON.stringify({
+          photoUrl,
+          caption,
+          primary,
+        }),
+      });
+      fastDataCache.invalidateAll();
+      emitDataChanged();
+      return true;
+    } catch (e: any) {
+      console.log('Backend photo sync note:', e?.message);
+      return false;
+    }
+  };
+
   const handleUpdateBuildingPhoto = async () => {
     try {
       const picked = await pickImageFromDevice();
@@ -403,22 +428,7 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         await safeStorage.setItem(`@staynest_building_photo_${activeProperty.id}`, picked).catch(() => {});
 
         // Sync building photo to backend DB so it persists across refresh & appears on staynests.com
-        let savedToDb = false;
-        if (isValidUuid(activeProperty.id)) {
-          try {
-            await apiClient(`/owner/properties/${activeProperty.id}/photos`, {
-              method: 'POST',
-              body: JSON.stringify({
-                photoUrl: picked,
-                caption: 'Building Exterior',
-                primary: true,
-              }),
-            });
-            savedToDb = true;
-          } catch (e: any) {
-            console.log('Backend photo sync note:', e?.message);
-          }
-        }
+        const savedToDb = await syncPropertyPhotoToBackend(activeProperty.id, picked, 'Building Exterior', true);
 
         if (typeof window !== 'undefined' && window.localStorage) {
           window.localStorage.setItem(`staynest_building_photo_${activeProperty.id}`, picked);
@@ -477,6 +487,9 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     try {
       const picked = await pickImageFromDevice();
       if (!picked) return;
+      const targetRoom = floors
+        .find((fl) => fl.floorNumber === floorNum)
+        ?.rooms.find((rm) => rm.id === roomId);
       setFloors((prev) => {
         const nextFloors = prev.map((fl) => {
           if (fl.floorNumber !== floorNum) return fl;
@@ -502,7 +515,20 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         }
         return nextFloors;
       });
-      notifyUser('Room Photo Added! 📸', 'Room photo saved and synchronized with website.');
+      const savedToDb = activeProperty?.id
+        ? await syncPropertyPhotoToBackend(
+            activeProperty.id,
+            picked,
+            `Room ${targetRoom?.roomNumber || '101'}`,
+            !buildingPhoto && !activeProperty.primaryPhotoUrl
+          )
+        : false;
+      notifyUser(
+        'Room Photo Added! 📸',
+        savedToDb
+          ? 'Room photo saved to database and synced to staynests.com.'
+          : 'Room photo saved locally.'
+      );
     } catch (e) {
       console.log('Error adding room photo:', e);
     }
@@ -544,6 +570,10 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
     try {
       const picked = await pickImageFromDevice();
       if (!picked) return;
+      const targetRoom = floors
+        .find((fl) => fl.floorNumber === floorNum)
+        ?.rooms.find((rm) => rm.id === roomId);
+      const targetBed = targetRoom?.beds.find((b) => b.id === bedId);
       setFloors((prev) => {
         const nextFloors = prev.map((fl) => {
           if (fl.floorNumber !== floorNum) return fl;
@@ -571,7 +601,20 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         }
         return nextFloors;
       });
-      notifyUser('Bed Photo Uploaded! 📸', 'Photo for this bed has been saved and will show in the bed box.');
+      const savedToDb = activeProperty?.id
+        ? await syncPropertyPhotoToBackend(
+            activeProperty.id,
+            picked,
+            `Room ${targetRoom?.roomNumber || '101'} - ${targetBed?.bedLabel || 'Bed'}`,
+            false
+          )
+        : false;
+      notifyUser(
+        'Bed Photo Uploaded! 📸',
+        savedToDb
+          ? 'Bed photo saved to database and synced to staynests.com.'
+          : 'Photo for this bed has been saved locally.'
+      );
     } catch (e) {
       console.log('Error adding bed photo:', e);
     }
