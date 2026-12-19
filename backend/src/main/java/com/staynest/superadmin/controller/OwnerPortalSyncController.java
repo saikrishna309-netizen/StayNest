@@ -11,6 +11,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.text.NumberFormat;
 import java.util.*;
 
 @RestController
@@ -329,9 +330,11 @@ public class OwnerPortalSyncController {
         UUID ownerId = currentUser.getId();
         String tenantId = body.get("tenantId") != null ? String.valueOf(body.get("tenantId")).trim() : "";
         String tenantName = body.get("tenantName") != null ? String.valueOf(body.get("tenantName")).trim() : "Tenant";
+        String effectiveTenantName = tenantName.isBlank() ? "Resident" : tenantName;
         String phone = body.get("phone") != null ? String.valueOf(body.get("phone")).trim() : "";
         String message = body.get("message") != null ? String.valueOf(body.get("message")).trim() : "";
         String reason = body.get("reason") != null ? String.valueOf(body.get("reason")).trim() : "";
+        String breakdown = body.get("breakdown") != null ? String.valueOf(body.get("breakdown")).trim() : "";
         String propertyName = body.get("propertyName") != null ? String.valueOf(body.get("propertyName")).trim() : "";
         String roomLabel = body.get("roomLabel") != null ? String.valueOf(body.get("roomLabel")).trim() : "";
         String monthLabel = body.get("monthLabel") != null ? String.valueOf(body.get("monthLabel")).trim() : "";
@@ -344,16 +347,23 @@ public class OwnerPortalSyncController {
             return ResponseEntity.badRequest().body(Map.of("sent", false, "message", "Phone and due amount or message are required."));
         }
 
-        String templateContext = buildDueTemplateContext(propertyName, roomLabel, monthLabel, reason);
+        String effectivePgName = resolveActualPgName(ownerId, tenantId, propertyName);
+        String stayContext = buildStayContext(roomLabel, monthLabel, reason);
+        String effectiveBreakdown = resolveBreakdownText(breakdown, reason, dueAmountRupees);
+        String legacyContext = buildDueTemplateContext(effectivePgName, stayContext, effectiveBreakdown);
+        String formattedDue = NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN"))
+                .format(Math.max(0L, dueAmountRupees));
         if (reason.isBlank()) {
-            reason = templateContext;
+            reason = legacyContext;
         }
         if (message.isBlank()) {
             message = String.format(
-                    "Hello %s, your StayNests PG rent reminder for %s is Rs. %d. Please review your stay details in the StayNests portal.",
-                    tenantName.isBlank() ? "Resident" : tenantName,
-                    templateContext,
-                    Math.max(0L, dueAmountRupees)
+                    "*%s — Payment Reminder*\n\nHello %s,\nYour pending payment details for *%s*:\n\n• Breakdown: %s\n• Total Due: *₹%s*\n\nPlease pay at your earliest convenience or contact your PG manager. Kindly ignore if already paid.",
+                    effectivePgName,
+                    effectiveTenantName,
+                    stayContext,
+                    effectiveBreakdown,
+                    formattedDue
             );
         }
 
@@ -404,9 +414,17 @@ public class OwnerPortalSyncController {
             return ResponseEntity.ok(resp);
         }
 
-        // 3. Dispatch via approved Meta WhatsApp Utility template (staynests_due_reminder) with text fallback
+        // 3. Dispatch via Meta WhatsApp template (PG-branded detailed v2 -> 3-param fallback -> session text)
         WhatsAppService.WhatsAppResult waResult = whatsAppService.sendDueReminder(
-                phone, tenantName, templateContext, dueAmountRupees, message);
+                phone,
+                effectiveTenantName,
+                effectivePgName,
+                stayContext,
+                effectiveBreakdown,
+                dueAmountRupees,
+                legacyContext,
+                message
+        );
         if (!waResult.success()) {
             return ResponseEntity.ok(Map.of(
                     "sent", false,
@@ -433,26 +451,97 @@ public class OwnerPortalSyncController {
         return ResponseEntity.ok(out);
     }
 
-    private static String buildDueTemplateContext(
-            String propertyName,
-            String roomLabel,
-            String monthLabel,
-            String reason) {
-        if (!propertyName.isBlank() || !roomLabel.isBlank()) {
-            StringBuilder sb = new StringBuilder();
-            if (!monthLabel.isBlank()) sb.append(monthLabel).append(" at ");
-            if (!propertyName.isBlank()) sb.append(propertyName);
-            if (!roomLabel.isBlank()) {
-                if (!propertyName.isBlank()) sb.append(", ");
-                sb.append(roomLabel);
+    private static boolean isPlaceholderPgName(String name) {
+        if (name == null || name.isBlank()) return true;
+        String norm = name.trim().toLowerCase(Locale.ROOT);
+        return norm.equals("staynests")
+                || norm.equals("staynest")
+                || norm.equals("staynests pg")
+                || norm.equals("staynests residence")
+                || norm.equals("staynests luxury pg")
+                || norm.equals("all properties")
+                || norm.equals("add property")
+                || norm.equals("+ add property");
+    }
+
+    private String resolveActualPgName(UUID ownerId, String tenantId, String requestedPropertyName) {
+        if (!isPlaceholderPgName(requestedPropertyName)) {
+            return requestedPropertyName.trim();
+        }
+        if (tenantId != null && !tenantId.isBlank()) {
+            try {
+                UUID tenantUuid = UUID.fromString(tenantId.trim());
+                List<Map<String, Object>> rows = jdbc.queryForList("""
+                        SELECT p.name
+                        FROM tenant_stays ts
+                        JOIN properties p ON ts.property_id = p.id
+                        WHERE ts.tenant_id = ? AND p.owner_id = ?
+                        ORDER BY CASE WHEN ts.status = 'ACTIVE' THEN 0 ELSE 1 END, ts.created_at DESC
+                        LIMIT 1
+                        """, tenantUuid, ownerId);
+                if (!rows.isEmpty() && rows.get(0).get("name") != null) {
+                    String dbName = String.valueOf(rows.get(0).get("name")).trim();
+                    if (!isPlaceholderPgName(dbName)) return dbName;
+                }
+            } catch (Exception ignored) {}
+        }
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList("""
+                    SELECT name FROM properties WHERE owner_id = ? ORDER BY created_at ASC LIMIT 1
+                    """, ownerId);
+            if (!rows.isEmpty() && rows.get(0).get("name") != null) {
+                String dbName = String.valueOf(rows.get(0).get("name")).trim();
+                if (!isPlaceholderPgName(dbName)) return dbName;
             }
-            return sb.toString().trim();
+        } catch (Exception ignored) {}
+        return "PG Accommodation";
+    }
+
+    private static String buildStayContext(String roomLabel, String monthLabel, String reason) {
+        if (!roomLabel.isBlank() || !monthLabel.isBlank()) {
+            if (!roomLabel.isBlank() && !monthLabel.isBlank()) {
+                return roomLabel + " • " + monthLabel;
+            }
+            return !roomLabel.isBlank() ? roomLabel : monthLabel;
         }
         if (!reason.isBlank()) {
-            String stripped = reason.replaceFirst("(?i)^Pending payment for\\s+", "").trim();
-            return stripped.isEmpty() ? "your StayNests PG stay" : stripped;
+            String stripped = reason
+                    .replaceFirst("(?i)^Pending payment for\\s+", "")
+                    .replaceFirst("\\s*\\([^)]*\\)\\s*$", "")
+                    .trim();
+            if (!stripped.isEmpty()) return stripped;
         }
-        return "your StayNests PG stay";
+        return "Monthly PG Stay";
+    }
+
+    private static String resolveBreakdownText(String breakdown, String reason, long dueAmountRupees) {
+        String source = breakdown != null ? breakdown.trim() : "";
+        if (source.isEmpty() && reason != null && reason.contains("(") && reason.endsWith(")")) {
+            int openIdx = reason.lastIndexOf('(');
+            if (openIdx >= 0 && openIdx + 1 < reason.length() - 1) {
+                source = reason.substring(openIdx + 1, reason.length() - 1).trim();
+            }
+        }
+        if (!source.isEmpty()) {
+            return source.replaceAll("(?i)\\bRs\\.\\s*", "₹");
+        }
+        String formattedDue = NumberFormat.getIntegerInstance(Locale.forLanguageTag("en-IN"))
+                .format(Math.max(0L, dueAmountRupees));
+        return "Pending Due ₹" + formattedDue;
+    }
+
+    private static String buildDueTemplateContext(
+            String pgName,
+            String stayContext,
+            String breakdown) {
+        StringBuilder sb = new StringBuilder(pgName);
+        if (!stayContext.isBlank()) {
+            sb.append(" (").append(stayContext).append(")");
+        }
+        if (!breakdown.isBlank()) {
+            sb.append(" — ").append(breakdown);
+        }
+        return sb.toString().trim();
     }
 
     // ── OWNER MAINTENANCE ISSUES (PERSISTED WITH PHOTOS ACROSS LOGOUT/LOGIN) ──

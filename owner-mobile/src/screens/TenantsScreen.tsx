@@ -58,6 +58,7 @@ import {
 import {
   isTenantIn24hCooldown,
   ReminderCooldownMap,
+  resolveReminderPropertyName,
   sendOneClickDueSmsReminder,
   syncReminderStatusFromServer,
 } from '../services/reminderService';
@@ -1328,17 +1329,29 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
       ? `Flat ${tenant.roomNumber || '101'}`
       : `Room ${tenant.roomNumber || '101'} (${tenant.bedLabel || 'Bed 1'})`;
 
+    const pendingRentAmt = Math.max(0, baseRent - paidAmt);
+    const paidBeyondRent = Math.max(0, paidAmt - baseRent);
+    const pendingElectricityAmt = Math.max(0, electricityAmt - paidBeyondRent);
+    const paidBeyondElectricity = Math.max(0, paidBeyondRent - electricityAmt);
+    const pendingMaintenanceAmt = Math.max(0, maintenanceAmt - paidBeyondElectricity);
+
+    const actualPropertyName = resolveReminderPropertyName(
+      tenant.propertyName,
+      properties,
+      tenant.propertyId
+    );
+
     const result = await sendOneClickDueSmsReminder(
       {
         tenantId: tenant.id,
         tenantName: tenant.fullName,
         phone: tenant.phone,
-        propertyName: tenant.propertyName || propObj?.name || 'StayNests',
+        propertyName: actualPropertyName,
         roomLabel,
         monthLabel: selectedMonthOption?.label || formatMonthLabel(new Date().toISOString().slice(0, 7)).label,
-        baseRent,
-        electricity: electricityAmt,
-        maintenance: maintenanceAmt,
+        baseRent: pendingRentAmt,
+        electricity: pendingElectricityAmt,
+        maintenance: pendingMaintenanceAmt,
         depositDue: depositDueAmt,
         paidAmount: paidAmt,
         totalDue: dueRent,

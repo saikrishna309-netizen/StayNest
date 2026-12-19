@@ -69,6 +69,7 @@ import { isValidUuid } from '../services/propertyDataService';
 import { buildRentReminderMessage, getOwnerPayoutDetails } from '../services/upiPaymentService';
 import {
   ReminderCooldownMap,
+  resolveReminderPropertyName,
   sendOneClickDueSmsReminder,
   syncReminderStatusFromServer,
 } from '../services/reminderService';
@@ -306,12 +307,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       : (tenant.rentStatus === 'PAID' ? 0 : totalRent);
 
     const cleanPhone = tenant.phone.replace(/[^0-9]/g, '');
-    const ownerUpi = '9876543210@upi';
-    const ownerName = user?.fullName || 'Ramesh Kumar';
+    const payout = await getOwnerPayoutDetails();
+    const ownerUpi = payout.upiId?.trim() || '9876543210@upi';
+    const ownerName = user?.fullName || 'PG Owner';
+    const actualPgName = resolveReminderPropertyName(tenant.propertyName, properties, tenant.propertyId);
 
     const webPayUrl = `https://staynests.com/pay?t=${tenant.id}&amt=${dueRent}&pa=${ownerUpi}`;
 
-    const message = `📢 *${tenant.propertyName || 'StayNests PG'} — Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${tenant.propertyName || 'StayNests PG'} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (${tenant.propertyName || 'StayNests PG'})\nhttps://staynests.com`;
+    const message = `📢 *${actualPgName} — Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${actualPgName} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (${actualPgName})\nhttps://staynests.com`;
 
     try {
       const params = new URLSearchParams();
@@ -2112,15 +2115,28 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
     const payout = await getOwnerPayoutDetails();
     const currentSub = await getSubscriptionState();
+    const propObj = properties.find((p) => p.id === tenant.propertyId);
+    const isRentalProp = propObj?.propertyType === 'RENTAL_BUILDING' || tenant.bedLabel === 'Unit';
+    const roomLabel = isRentalProp
+      ? `Flat ${tenant.roomNumber || '101'}`
+      : tenant.bedLabel
+        ? `Room ${tenant.roomNumber || '101'} (${tenant.bedLabel})`
+        : `Room ${tenant.roomNumber || '101'}`;
+    const actualPropertyName = resolveReminderPropertyName(
+      tenant.propertyName,
+      properties,
+      tenant.propertyId,
+      activePropertyName
+    );
     const result = await sendOneClickDueSmsReminder(
       {
         tenantId: tenant.id,
         tenantName: tenant.fullName,
         phone: tenant.phone,
-        propertyName: tenant.propertyName || activePropertyName || 'StayNests',
-        roomLabel: `Room ${tenant.roomNumber || '101'}`,
+        propertyName: actualPropertyName,
+        roomLabel,
         monthLabel: selectedMonthOption?.label || 'Current Month',
-        baseRent: dueRent > 0 ? dueRent : totalRent,
+        baseRent: dueRent > 0 ? dueRent : (electricityDue > 0 || depositDue > 0 ? 0 : totalRent),
         electricity: electricityDue,
         depositDue,
         totalDue,

@@ -40,20 +40,71 @@ export interface SendDueSmsResult {
   monthlyLimit?: number;
 }
 
-export const buildClearDueReason = (p: DueSmsPayload): string => {
+const PLACEHOLDER_PROPERTY_NAMES = new Set([
+  'staynests',
+  'staynest',
+  'staynests pg',
+  'staynests residence',
+  'staynests luxury pg',
+  'all properties',
+  'add property',
+  '+ add property',
+  'pg accommodation',
+]);
+
+const isRealPropertyName = (name?: string | null): boolean => {
+  if (!name || typeof name !== 'string') return false;
+  const trimmed = name.trim();
+  return Boolean(trimmed) && !PLACEHOLDER_PROPERTY_NAMES.has(trimmed.toLowerCase());
+};
+
+/**
+ * Resolves the tenant's actual PG/Property name, ignoring placeholder strings like "StayNests".
+ */
+export const resolveReminderPropertyName = (
+  tenantPropertyName?: string | null,
+  propertiesList?: Array<{ id?: string; name?: string | null }>,
+  tenantPropertyId?: string | null,
+  fallbackName?: string | null
+): string => {
+  if (isRealPropertyName(tenantPropertyName)) {
+    return tenantPropertyName!.trim();
+  }
+  if (tenantPropertyId && Array.isArray(propertiesList)) {
+    const matched = propertiesList.find((p) => p.id === tenantPropertyId);
+    if (isRealPropertyName(matched?.name)) {
+      return matched!.name!.trim();
+    }
+  }
+  if (isRealPropertyName(fallbackName)) {
+    return fallbackName!.trim();
+  }
+  if (Array.isArray(propertiesList)) {
+    const firstReal = propertiesList.find((p) => isRealPropertyName(p.name));
+    if (firstReal?.name) return firstReal.name.trim();
+  }
+  return 'PG Accommodation';
+};
+
+export const buildDueBreakdownText = (p: DueSmsPayload): string => {
   const parts: string[] = [];
-  if (p.baseRent > 0) parts.push(`Rent Rs.${p.baseRent.toLocaleString('en-IN')}`);
-  if ((p.electricity || 0) > 0) parts.push(`Electricity Rs.${(p.electricity || 0).toLocaleString('en-IN')}`);
-  if ((p.maintenance || 0) > 0) parts.push(`Maintenance Rs.${(p.maintenance || 0).toLocaleString('en-IN')}`);
-  if ((p.depositDue || 0) > 0) parts.push(`Deposit Due Rs.${(p.depositDue || 0).toLocaleString('en-IN')}`);
-  const breakdown = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-  return `Pending payment for ${p.monthLabel} at ${p.propertyName}, ${p.roomLabel}${breakdown}`;
+  if (p.baseRent > 0) parts.push(`Rent ₹${p.baseRent.toLocaleString('en-IN')}`);
+  if ((p.electricity || 0) > 0) parts.push(`Electricity ₹${(p.electricity || 0).toLocaleString('en-IN')}`);
+  if ((p.maintenance || 0) > 0) parts.push(`Maintenance ₹${(p.maintenance || 0).toLocaleString('en-IN')}`);
+  if ((p.depositDue || 0) > 0) parts.push(`Deposit Due ₹${(p.depositDue || 0).toLocaleString('en-IN')}`);
+  if (parts.length > 0) return parts.join(', ');
+  return `Pending Due ₹${Math.max(0, p.totalDue).toLocaleString('en-IN')}`;
+};
+
+export const buildClearDueReason = (p: DueSmsPayload): string => {
+  const breakdown = buildDueBreakdownText(p);
+  return `Pending payment for ${p.monthLabel} at ${p.propertyName}, ${p.roomLabel} (${breakdown})`;
 };
 
 export const buildDueSmsMessage = (p: DueSmsPayload): string => {
-  const reason = buildClearDueReason(p);
-  const upiPart = p.ownerUpiId ? ` Pay via UPI: ${p.ownerUpiId}.` : '';
-  return `Dear ${p.tenantName} (${p.propertyName}), your pending due is Rs.${p.totalDue.toLocaleString('en-IN')}. Reason: ${reason}. Please clear the due at the earliest.${upiPart}\nhttps://staynests.com`;
+  const breakdown = buildDueBreakdownText(p);
+  const upiLine = p.ownerUpiId ? `\n• Pay via UPI: ${p.ownerUpiId}` : '';
+  return `*${p.propertyName} — Payment Reminder*\n\nHello ${p.tenantName},\nYour pending payment details for *${p.roomLabel} • ${p.monthLabel}*:\n\n• Breakdown: ${breakdown}\n• Total Due: *₹${p.totalDue.toLocaleString('en-IN')}*${upiLine}\n\nPlease pay at your earliest convenience or contact your PG manager. Kindly ignore if already paid.`;
 };
 
 export const getReminderCooldownMap = async (): Promise<ReminderCooldownMap> => {
@@ -185,6 +236,7 @@ export const sendOneClickDueSmsReminder = async (
     };
   }
 
+  const breakdown = buildDueBreakdownText(payload);
   const reason = buildClearDueReason(payload);
   const message = buildDueSmsMessage(payload);
 
@@ -199,6 +251,7 @@ export const sendOneClickDueSmsReminder = async (
         roomLabel: payload.roomLabel,
         monthLabel: payload.monthLabel,
         dueAmountRupees: payload.totalDue,
+        breakdown,
         reason,
         message,
       }),

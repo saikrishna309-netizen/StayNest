@@ -35,6 +35,9 @@ public class WhatsAppService {
     @Value("${staynest.whatsapp.meta.reminder-template:staynests_due_reminder}")
     private String metaReminderTemplate;
 
+    @Value("${staynest.whatsapp.meta.detailed-reminder-template:staynests_pg_due_reminder}")
+    private String metaDetailedReminderTemplate;
+
     @Value("${staynest.whatsapp.meta.language:en}")
     private String metaLanguage;
 
@@ -88,9 +91,9 @@ public class WhatsAppService {
     }
 
     /**
-     * Sends a rent/due reminder via the approved Meta Utility template
-     * (`staynests_due_reminder`: Hello {{1}}, your StayNests PG rent reminder for {{2}} is Rs. {{3}}...),
-     * falling back to free-form text inside active 24h sessions or configured fallback gateways.
+     * Sends a rent/due reminder via Meta WhatsApp templates, preferring the PG-branded 5-param
+     * detailed template (`staynests_pg_due_reminder`) and falling back cleanly to the active
+     * 3-param template (`staynests_due_reminder`) or free-form session text.
      */
     public WhatsAppResult sendDueReminder(
             String phone,
@@ -98,20 +101,87 @@ public class WhatsAppService {
             String periodOrProperty,
             long dueAmountRupees,
             String fallbackMessage) {
+        String amountText = formatRupees(Math.max(0L, dueAmountRupees));
+        return sendDueReminder(
+                phone,
+                tenantName,
+                "PG Accommodation",
+                periodOrProperty,
+                "Pending Due ₹" + amountText,
+                dueAmountRupees,
+                periodOrProperty,
+                fallbackMessage
+        );
+    }
+
+    /**
+     * Sends a PG-branded rent/due reminder with structured PG name, room/month context,
+     * breakdown, and formatted amount across detailed (5-param) and legacy (3-param) templates.
+     */
+    public WhatsAppResult sendDueReminder(
+            String phone,
+            String tenantName,
+            String propertyName,
+            String stayContext,
+            String breakdown,
+            long dueAmountRupees,
+            String legacyContext,
+            String fallbackMessage) {
         String cleanPhone = normalizePhone(phone);
         if (isMetaConfigured()) {
-            String safeName = sanitizeTemplateParam(tenantName, "Resident", 80);
-            String safeContext = sanitizeTemplateParam(periodOrProperty, "your StayNests PG stay", 160);
+            String safeName = sanitizeTemplateParam(tenantName, "Resident", 60);
             String safeAmount = formatRupees(Math.max(0L, dueAmountRupees));
+            String safePgName = sanitizeTemplateParam(propertyName, "PG Accommodation", 80);
+            String safeStayContext = sanitizeTemplateParam(stayContext, "Monthly PG Stay", 100);
+            String safeBreakdown = sanitizeTemplateParam(breakdown, "Pending Due ₹" + safeAmount, 140);
+            String safeLegacyContext = sanitizeTemplateParam(legacyContext, safePgName + " (" + safeStayContext + ")", 160);
 
-            WhatsAppResult tplRes = sendViaMetaDueReminderTemplate(cleanPhone, safeName, safeContext, safeAmount);
-            if (tplRes.success()) return tplRes;
+            String detailedTpl = metaDetailedReminderTemplate != null ? metaDetailedReminderTemplate.trim() : "";
+            String legacyTpl = metaReminderTemplate != null ? metaReminderTemplate.trim() : "";
+
+            WhatsAppResult lastFailure = null;
+            if (!detailedTpl.isEmpty()) {
+                WhatsAppResult detailedRes = sendViaMetaTemplateParams(
+                        detailedTpl,
+                        cleanPhone,
+                        "due-reminder-detailed",
+                        safeName, safePgName, safeStayContext, safeBreakdown, safeAmount
+                );
+                if (detailedRes.success()) return detailedRes;
+                lastFailure = detailedRes;
+            }
+
+            if (!legacyTpl.isEmpty() && !legacyTpl.equals(detailedTpl)) {
+                WhatsAppResult legacyRes = sendViaMetaTemplateParams(
+                        legacyTpl,
+                        cleanPhone,
+                        "due-reminder-template",
+                        safeName, safeLegacyContext, safeAmount
+                );
+                if (legacyRes.success()) return legacyRes;
+
+                // Support owners who edited the existing reminder template in-place to the 5-param format
+                if (legacyRes.message() != null && legacyRes.message().contains("132000")) {
+                    WhatsAppResult upgradedRes = sendViaMetaTemplateParams(
+                            legacyTpl,
+                            cleanPhone,
+                            "due-reminder-upgraded",
+                            safeName, safePgName, safeStayContext, safeBreakdown, safeAmount
+                    );
+                    if (upgradedRes.success()) return upgradedRes;
+                    lastFailure = upgradedRes;
+                } else {
+                    lastFailure = legacyRes;
+                }
+            }
 
             if (fallbackMessage != null && !fallbackMessage.isBlank()) {
                 WhatsAppResult textRes = sendViaMetaText(cleanPhone, fallbackMessage);
                 if (textRes.success()) return textRes;
             }
-            return tplRes;
+            return lastFailure != null
+                    ? lastFailure
+                    : new WhatsAppResult(false, "WhatsApp due reminder template failed to deliver");
         }
         return dispatchFallbackText(cleanPhone, fallbackMessage);
     }
@@ -245,26 +315,28 @@ public class WhatsAppService {
         }
     }
 
-    private WhatsAppResult sendViaMetaDueReminderTemplate(
+    private WhatsAppResult sendViaMetaTemplateParams(
+            String templateName,
             String phoneWithCountry,
-            String tenantName,
-            String periodOrProperty,
-            String amountText) {
+            String mode,
+            String... bodyParams) {
         try {
             String url = String.format("https://graph.facebook.com/v21.0/%s/messages", metaPhoneNumberId.trim());
-            String components = String.format(
-                    "[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"%s\"},{\"type\":\"text\",\"text\":\"%s\"},{\"type\":\"text\",\"text\":\"%s\"}]}]",
-                    escapeJson(tenantName),
-                    escapeJson(periodOrProperty),
-                    escapeJson(amountText)
-            );
+            StringBuilder paramArray = new StringBuilder("[");
+            for (int i = 0; i < bodyParams.length; i++) {
+                if (i > 0) paramArray.append(",");
+                paramArray.append("{\"type\":\"text\",\"text\":\"").append(escapeJson(bodyParams[i])).append("\"}");
+            }
+            paramArray.append("]");
+
+            String components = "[{\"type\":\"body\",\"parameters\":" + paramArray + "}]";
             String payload = String.format(
                     "{\"messaging_product\":\"whatsapp\",\"to\":\"%s\",\"type\":\"template\",\"template\":{\"name\":\"%s\",\"language\":{\"code\":\"%s\"},\"components\":%s}}",
-                    escapeJson(phoneWithCountry), escapeJson(metaReminderTemplate.trim()), escapeJson(metaLanguage.trim()), components
+                    escapeJson(phoneWithCountry), escapeJson(templateName), escapeJson(metaLanguage.trim()), components
             );
-            return postMetaGraph(url, payload, "due-reminder-template");
+            return postMetaGraph(url, payload, mode);
         } catch (Exception e) {
-            return new WhatsAppResult(false, "Meta due reminder template error: " + e.getMessage());
+            return new WhatsAppResult(false, "Meta " + mode + " error: " + e.getMessage());
         }
     }
 
