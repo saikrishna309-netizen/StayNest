@@ -15,6 +15,12 @@ public class TenantResponse {
     private String emergencyContact;
     private String idProofType;
     private String idProofNumber;
+    private String fatherName;
+    private String alternatePhone;
+    private String aadhaarFrontPhoto;
+    private String aadhaarBackPhoto;
+    private boolean aadhaarVerified;
+    private String kycStatus;
     private boolean active = true;
     private Instant createdAt;
 
@@ -51,6 +57,12 @@ public class TenantResponse {
         res.setEmergencyContact(t.getEmergencyContact());
         res.setIdProofType(t.getIdProofType());
         res.setIdProofNumber(t.getIdProofNumber());
+        res.setFatherName(t.getFatherName());
+        res.setAlternatePhone(t.getAlternatePhone());
+        res.setAadhaarFrontPhoto(t.getAadhaarFrontPhoto());
+        res.setAadhaarBackPhoto(t.getAadhaarBackPhoto());
+        res.setAadhaarVerified(t.isAadhaarVerified());
+        res.setKycStatus(t.isAadhaarVerified() ? "VERIFIED" : "PENDING");
         res.setActive(t.isActive());
         res.setCreatedAt(t.getCreatedAt());
         return res;
@@ -262,5 +274,53 @@ public class TenantResponse {
 
     public void setOutstandingPaise(Long outstandingPaise) {
         this.outstandingPaise = outstandingPaise;
+    }
+
+    public String getFatherName() {
+        return fatherName;
+    }
+
+    public void setFatherName(String fatherName) {
+        this.fatherName = fatherName;
+    }
+
+    public String getAlternatePhone() {
+        return alternatePhone;
+    }
+
+    public void setAlternatePhone(String alternatePhone) {
+        this.alternatePhone = alternatePhone;
+    }
+
+    public String getAadhaarFrontPhoto() {
+        return aadhaarFrontPhoto;
+    }
+
+    public void setAadhaarFrontPhoto(String aadhaarFrontPhoto) {
+        this.aadhaarFrontPhoto = aadhaarFrontPhoto;
+    }
+
+    public String getAadhaarBackPhoto() {
+        return aadhaarBackPhoto;
+    }
+
+    public void setAadhaarBackPhoto(String aadhaarBackPhoto) {
+        this.aadhaarBackPhoto = aadhaarBackPhoto;
+    }
+
+    public boolean isAadhaarVerified() {
+        return aadhaarVerified;
+    }
+
+    public void setAadhaarVerified(boolean aadhaarVerified) {
+        this.aadhaarVerified = aadhaarVerified;
+    }
+
+    public String getKycStatus() {
+        return kycStatus;
+    }
+
+    public void setKycStatus(String kycStatus) {
+        this.kycStatus = kycStatus;
     }
 }

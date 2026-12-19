@@ -549,10 +549,21 @@ export const mergePortfolioTenants = (
           ? localMeta.electricityDuePaise
           : t.electricityDuePaise,
       stayStatus: localMeta.stayStatus === 'TERMINATED' ? 'TERMINATED' : t.stayStatus,
+      idProofType: t.idProofType || localMeta.idProofType,
+      idProofNumber: t.idProofNumber || localMeta.idProofNumber || localMeta.idProof,
+      idProof: t.idProof || t.idProofNumber || localMeta.idProof || localMeta.idProofNumber,
+      fatherName: t.fatherName || localMeta.fatherName,
+      alternatePhone: t.alternatePhone || localMeta.alternatePhone,
+      emergencyContact: t.emergencyContact || localMeta.emergencyContact,
       aadhaarNumber: t.aadhaarNumber || localMeta.aadhaarNumber,
-      aadhaarFrontUrl: t.aadhaarFrontUrl || localMeta.aadhaarFrontUrl,
-      aadhaarBackUrl: t.aadhaarBackUrl || localMeta.aadhaarBackUrl,
-      kycStatus: t.kycStatus || localMeta.kycStatus,
+      aadhaarFrontPhoto: t.aadhaarFrontPhoto || t.aadhaarFrontUrl || localMeta.aadhaarFrontPhoto || localMeta.aadhaarFrontUrl,
+      aadhaarBackPhoto: t.aadhaarBackPhoto || t.aadhaarBackUrl || localMeta.aadhaarBackPhoto || localMeta.aadhaarBackUrl,
+      aadhaarFrontUrl: t.aadhaarFrontPhoto || t.aadhaarFrontUrl || localMeta.aadhaarFrontPhoto || localMeta.aadhaarFrontUrl,
+      aadhaarBackUrl: t.aadhaarBackPhoto || t.aadhaarBackUrl || localMeta.aadhaarBackPhoto || localMeta.aadhaarBackUrl,
+      aadhaarVerified: Boolean(t.aadhaarVerified || localMeta.aadhaarVerified),
+      kycStatus: (t.aadhaarVerified || t.kycStatus === 'VERIFIED' || localMeta.aadhaarVerified || localMeta.kycStatus === 'VERIFIED')
+        ? 'VERIFIED'
+        : (t.kycStatus || localMeta.kycStatus),
     };
     if (customMatch && typeof customMatch._localPaymentUpdatedAt === 'number') {
       merged.outstandingPaise = customMatch.outstandingPaise;

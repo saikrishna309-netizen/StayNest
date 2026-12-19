@@ -4081,159 +4081,233 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
         </View>
       </Modal>
 
-      {/* ─── MODAL 2: EDIT ROOM DETAILS (Rent, AC, Bathroom) ─── */}
+      {/* ─── SCREEN: EDIT FLAT / ROOM DETAILS (Separate Full Screen) ─── */}
       <Modal
         visible={!!editingRoomDetails}
-        transparent
+        transparent={false}
+        presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : 'fullScreen'}
         statusBarTranslucent={false}
         animationType="slide"
         onRequestClose={() => setEditingRoomDetails(null)}
       >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior="padding"
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 16 : 0}
-        >
-          <View style={[styles.modalCard, { maxHeight: '88%' }]}>
-            <Text style={styles.modalTitle}>
-              Edit {isRentalMode ? 'Flat' : 'Room'} {editingRoomDetails?.room.roomNumber}
-            </Text>
-            <Text style={styles.modalSubtitle}>
-              {isRentalMode ? 'Flat type, pricing & unit number' : 'Sharing type, pricing, amenities & room number'}
-            </Text>
+        <SafeAreaView style={styles.addPropScreenSafe}>
+          {/* Top Full-Screen Header */}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              backgroundColor: '#ffffff',
+              borderBottomWidth: 1,
+              borderBottomColor: '#e2e8f0',
+            }}
+          >
+            <TouchableOpacity
+              onPress={() => setEditingRoomDetails(null)}
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 12,
+                backgroundColor: '#f1f5f9',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              activeOpacity={0.75}
+            >
+              <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a' }}>←</Text>
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]} numberOfLines={1}>
+                Edit {isRentalMode ? 'Flat' : 'Room'} {editingRoomDetails?.room.roomNumber}
+              </Text>
+              <Text style={[styles.modalSubtitle, { marginBottom: 0, marginTop: 2 }]} numberOfLines={1}>
+                {activeProperty?.name || 'Property'} • Floor {editingRoomDetails?.floorNum ?? 1}
+              </Text>
+            </View>
+          </View>
 
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 16 : 0}
+          >
             {editingRoomDetails && (
               <ScrollView
-                style={{ flexShrink: 1 }}
-                contentContainerStyle={{ paddingBottom: 20 }}
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
-                <Text style={styles.inputLabel}>{isRentalMode ? 'Flat Number / Name' : 'Room Number / Name'}</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={editingRoomDetails.room.roomNumber}
-                  onChangeText={(val) =>
-                    setEditingRoomDetails({
-                      ...editingRoomDetails,
-                      room: { ...editingRoomDetails.room, roomNumber: val },
-                    })
-                  }
-                  placeholder="e.g. 101"
-                />
+                <View
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: 18,
+                    borderWidth: 1,
+                    borderColor: '#e2e8f0',
+                    padding: 16,
+                    marginBottom: 14,
+                  }}
+                >
+                  <Text style={styles.inputLabel}>{isRentalMode ? 'Flat Number / Name' : 'Room Number / Name'}</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={editingRoomDetails.room.roomNumber}
+                    onChangeText={(val) =>
+                      setEditingRoomDetails({
+                        ...editingRoomDetails,
+                        room: { ...editingRoomDetails.room, roomNumber: val },
+                      })
+                    }
+                    placeholder="e.g. 101"
+                  />
 
-                <Text style={styles.inputLabel}>
-                  {isRentalMode ? 'Flat / Unit Type *' : 'Room Sharing Type *'}
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                  {(isRentalMode
-                    ? [
-                        { key: '1RK', label: '1RK' },
-                        { key: '1BHK', label: '1BHK' },
-                        { key: '2BHK', label: '2BHK' },
-                        { key: '3BHK', label: '3BHK' },
-                        { key: '4BHK', label: '4BHK' },
-                      ]
-                    : [
-                        { key: 'SINGLE', label: '1-Share' },
-                        { key: 'DOUBLE', label: '2-Share' },
-                        { key: 'TRIPLE', label: '3-Share' },
-                        { key: 'FOUR', label: '4-Share' },
-                      ]
-                  ).map((opt) => {
-                    const isSelected = (editingRoomDetails.room.sharingType || '').toUpperCase() === opt.key;
+                  <Text style={styles.inputLabel}>
+                    {isRentalMode ? 'Flat / Unit Type *' : 'Room Sharing Type *'}
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                    {(isRentalMode
+                      ? [
+                          { key: '1RK', label: '1RK' },
+                          { key: '1BHK', label: '1BHK' },
+                          { key: '2BHK', label: '2BHK' },
+                          { key: '3BHK', label: '3BHK' },
+                          { key: '4BHK', label: '4BHK' },
+                        ]
+                      : [
+                          { key: 'SINGLE', label: '1-Share' },
+                          { key: 'DOUBLE', label: '2-Share' },
+                          { key: 'TRIPLE', label: '3-Share' },
+                          { key: 'FOUR', label: '4-Share' },
+                        ]
+                    ).map((opt) => {
+                      const isSelected = (editingRoomDetails.room.sharingType || '').toUpperCase() === opt.key;
 
-  return (
-                      <TouchableOpacity
-                        key={opt.key}
-                        style={[
-                          styles.choicePill,
-                          isSelected && { backgroundColor: '#ea580c', borderColor: '#ea580c' },
-                        ]}
-                        onPress={() =>
+                      return (
+                        <TouchableOpacity
+                          key={opt.key}
+                          style={[
+                            styles.choicePill,
+                            isSelected && { backgroundColor: '#ea580c', borderColor: '#ea580c' },
+                          ]}
+                          onPress={() =>
+                            setEditingRoomDetails({
+                              ...editingRoomDetails,
+                              room: { ...editingRoomDetails.room, sharingType: opt.key },
+                            })
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.choicePillText,
+                              isSelected && { color: '#ffffff' },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.inputLabel}>
+                    {isRentalMode ? 'Monthly Rent (₹)' : 'Monthly Rent per Bed (₹)'}
+                  </Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    value={String(editingRoomDetails.room.rentRupees)}
+                    onChangeText={(val) =>
+                      setEditingRoomDetails({
+                        ...editingRoomDetails,
+                        room: {
+                          ...editingRoomDetails.room,
+                          rentRupees: parseInt(val, 10) || 0,
+                        },
+                      })
+                    }
+                    placeholder={isRentalMode ? '12000' : '8500'}
+                  />
+
+                  <Text style={styles.inputLabel}>
+                    {isRentalMode ? 'Security Deposit (₹)' : 'Security Deposit per Bed (₹)'}
+                  </Text>
+                  <TextInput
+                    style={styles.textInput}
+                    keyboardType="numeric"
+                    value={String(editingRoomDetails.room.depositRupees)}
+                    onChangeText={(val) =>
+                      setEditingRoomDetails({
+                        ...editingRoomDetails,
+                        room: {
+                          ...editingRoomDetails.room,
+                          depositRupees: parseInt(val, 10) || 0,
+                        },
+                      })
+                    }
+                    placeholder={isRentalMode ? '12000' : '8500'}
+                  />
+
+                  {isRentalMode && (
+                    <>
+                      <Text style={styles.inputLabel}>Monthly Maintenance (₹ Optional)</Text>
+                      <TextInput
+                        style={styles.textInput}
+                        keyboardType="numeric"
+                        value={String(editingRoomDetails.room.maintenanceRupees || 0)}
+                        onChangeText={(val) =>
                           setEditingRoomDetails({
                             ...editingRoomDetails,
-                            room: { ...editingRoomDetails.room, sharingType: opt.key },
+                            room: {
+                              ...editingRoomDetails.room,
+                              maintenanceRupees: parseInt(val, 10) || 0,
+                            },
                           })
                         }
-                      >
-                        <Text
-                          style={[
-                            styles.choicePillText,
-                            isSelected && { color: '#ffffff' },
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                        placeholder="0"
+                      />
+                    </>
+                  )}
                 </View>
 
-                <Text style={styles.inputLabel}>
-                  {isRentalMode ? 'Monthly Rent (₹)' : 'Monthly Rent per Bed (₹)'}
-                </Text>
-                <TextInput
-                  style={styles.textInput}
-                  keyboardType="numeric"
-                  value={String(editingRoomDetails.room.rentRupees)}
-                  onChangeText={(val) =>
-                    setEditingRoomDetails({
-                      ...editingRoomDetails,
-                      room: {
-                        ...editingRoomDetails.room,
-                        rentRupees: parseInt(val, 10) || 0,
-                      },
-                    })
-                  }
-                  placeholder={isRentalMode ? '12000' : '8500'}
-                />
+                <View
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: 18,
+                    borderWidth: 1,
+                    borderColor: '#e2e8f0',
+                    padding: 16,
+                    marginBottom: 14,
+                  }}
+                >
+                  <View style={styles.switchRow}>
+                    <Text style={styles.switchLabel}>Air Conditioner (AC)</Text>
+                    <Switch
+                      value={editingRoomDetails.room.ac}
+                      onValueChange={(val) =>
+                        setEditingRoomDetails({
+                          ...editingRoomDetails,
+                          room: { ...editingRoomDetails.room, ac: val },
+                        })
+                      }
+                      trackColor={{ false: '#cbd5e1', true: '#4f46e5' }}
+                    />
+                  </View>
 
-                <Text style={styles.inputLabel}>
-                  {isRentalMode ? 'Security Deposit (₹)' : 'Security Deposit per Bed (₹)'}
-                </Text>
-                <TextInput
-                  style={styles.textInput}
-                  keyboardType="numeric"
-                  value={String(editingRoomDetails.room.depositRupees)}
-                  onChangeText={(val) =>
-                    setEditingRoomDetails({
-                      ...editingRoomDetails,
-                      room: {
-                        ...editingRoomDetails.room,
-                        depositRupees: parseInt(val, 10) || 0,
-                      },
-                    })
-                  }
-                  placeholder={isRentalMode ? '12000' : '8500'}
-                />
-
-                <View style={styles.switchRow}>
-                  <Text style={styles.switchLabel}>Air Conditioner (AC)</Text>
-                  <Switch
-                    value={editingRoomDetails.room.ac}
-                    onValueChange={(val) =>
-                      setEditingRoomDetails({
-                        ...editingRoomDetails,
-                        room: { ...editingRoomDetails.room, ac: val },
-                      })
-                    }
-                    trackColor={{ false: '#cbd5e1', true: '#4f46e5' }}
-                  />
-                </View>
-
-                <View style={styles.switchRow}>
-                  <Text style={styles.switchLabel}>Attached Bathroom</Text>
-                  <Switch
-                    value={editingRoomDetails.room.attachedBathroom}
-                    onValueChange={(val) =>
-                      setEditingRoomDetails({
-                        ...editingRoomDetails,
-                        room: { ...editingRoomDetails.room, attachedBathroom: val },
-                      })
-                    }
-                    trackColor={{ false: '#cbd5e1', true: '#4f46e5' }}
-                  />
+                  <View style={[styles.switchRow, { borderBottomWidth: 0 }]}>
+                    <Text style={styles.switchLabel}>Attached Bathroom</Text>
+                    <Switch
+                      value={editingRoomDetails.room.attachedBathroom}
+                      onValueChange={(val) =>
+                        setEditingRoomDetails({
+                          ...editingRoomDetails,
+                          room: { ...editingRoomDetails.room, attachedBathroom: val },
+                        })
+                      }
+                      trackColor={{ false: '#cbd5e1', true: '#4f46e5' }}
+                    />
+                  </View>
                 </View>
 
                 {/* Delete Room / Flat Button */}
@@ -4257,27 +4331,37 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               </ScrollView>
             )}
 
-            <View style={{ flexDirection: 'row', marginTop: 20 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                gap: 10,
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                backgroundColor: '#ffffff',
+                borderTopWidth: 1,
+                borderTopColor: '#e2e8f0',
+              }}
+            >
               <TouchableOpacity
-                style={[styles.closeModalBtn, { flex: 1, marginRight: 8 }]}
+                style={[styles.closeModalBtn, { flex: 1 }]}
                 onPress={() => setEditingRoomDetails(null)}
               >
                 <Text style={styles.closeModalBtnText}>Cancel</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.saveModalBtn, { flex: 1, marginLeft: 8 }]}
+                style={[styles.saveModalBtn, { flex: 1.4 }]}
                 onPress={() => {
                   if (editingRoomDetails) {
                     handleUpdateRoomDetails(editingRoomDetails.room);
                   }
                 }}
               >
-                <Text style={styles.saveModalBtnText}>Done</Text>
+                <Text style={styles.saveModalBtnText}>Save Changes</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
       </Modal>
 
       {/* ─── MODAL 3: PROPERTY SWITCHER ─── */}

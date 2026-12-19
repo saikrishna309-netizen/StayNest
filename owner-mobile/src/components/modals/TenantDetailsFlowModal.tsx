@@ -88,6 +88,15 @@ interface TenantDetailsFlowModalProps {
   setEditIdProofType: (t: 'AADHAAR' | 'PAN') => void;
   editIdProofNumber: string;
   setEditIdProofNumber: (val: string) => void;
+  editFatherName?: string;
+  setEditFatherName?: (val: string) => void;
+  editAlternatePhone?: string;
+  setEditAlternatePhone?: (val: string) => void;
+  editAadhaarFrontPhoto?: string;
+  setEditAadhaarFrontPhoto?: (val: string) => void;
+  editAadhaarBackPhoto?: string;
+  setEditAadhaarBackPhoto?: (val: string) => void;
+  onOpenKycVerify?: (tenant: Tenant) => void;
   savingEdit: boolean;
   onSaveEdit: () => Promise<void> | void;
 }
@@ -255,6 +264,15 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   setEditIdProofType,
   editIdProofNumber,
   setEditIdProofNumber,
+  editFatherName = '',
+  setEditFatherName,
+  editAlternatePhone = '',
+  setEditAlternatePhone,
+  editAadhaarFrontPhoto = '',
+  setEditAadhaarFrontPhoto,
+  editAadhaarBackPhoto = '',
+  setEditAadhaarBackPhoto,
+  onOpenKycVerify,
   savingEdit,
   onSaveEdit,
 }) => {
@@ -267,6 +285,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   const [collectionMode, setCollectionMode] = useState<CollectionModeOption>('GPAY');
   const [showBreakup, setShowBreakup] = useState(false);
   const [attachmentUri, setAttachmentUri] = useState<string>('');
+  const [previewDocUri, setPreviewDocUri] = useState<string | null>(null);
   const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryRow[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
@@ -916,6 +935,16 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                         <Text style={styles.breakupVal}>{tenant.phone}</Text>
                       </View>
                       <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>Father&apos;s Name</Text>
+                        <Text style={styles.breakupVal}>{tenant.fatherName || 'Not added'}</Text>
+                      </View>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>Alternate / Parent Phone</Text>
+                        <Text style={styles.breakupVal}>
+                          {tenant.alternatePhone || tenant.emergencyContact || 'Not added'}
+                        </Text>
+                      </View>
+                      <View style={styles.breakupRow}>
                         <Text style={styles.breakupLabel}>Monthly Rent</Text>
                         <Text style={[styles.breakupVal, { color: '#FF6B00', fontWeight: '800' }]}>
                           ₹{baseRent.toLocaleString('en-IN')}/mo
@@ -926,11 +955,78 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                         <Text style={styles.breakupVal}>{tenant.checkIn || 'Active Stay'}</Text>
                       </View>
                       <View style={styles.breakupRow}>
-                        <Text style={styles.breakupLabel}>KYC Verification</Text>
-                        <Text style={[styles.breakupVal, { color: tenant.aadhaarVerified ? '#16A34A' : '#D97706' }]}>
-                          {tenant.aadhaarVerified ? 'Verified' : tenant.kycStatus || 'Pending'}
+                        <Text style={styles.breakupLabel}>Aadhaar / ID Number</Text>
+                        <Text style={styles.breakupVal}>
+                          {tenant.idProofNumber || tenant.idProof || 'Not added'}
                         </Text>
                       </View>
+                      <View style={styles.breakupRow}>
+                        <Text style={styles.breakupLabel}>KYC Verification</Text>
+                        <Text style={[styles.breakupVal, { color: tenant.aadhaarVerified ? '#16A34A' : '#D97706' }]}>
+                          {tenant.aadhaarVerified ? '✓ Verified' : tenant.kycStatus || 'Pending'}
+                        </Text>
+                      </View>
+
+                      {(() => {
+                        const frontImg = tenant.aadhaarFrontPhoto || (tenant as any).aadhaarFrontUrl || '';
+                        const backImg = tenant.aadhaarBackPhoto || (tenant as any).aadhaarBackUrl || '';
+                        if (!frontImg && !backImg) return null;
+                        return (
+                          <View style={{ marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F3F4F6' }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#374151', marginBottom: 8 }}>
+                              Aadhaar Photos (Tap to view)
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 10 }}>
+                              {frontImg ? (
+                                <TouchableOpacity
+                                  style={{ flex: 1 }}
+                                  onPress={() => setPreviewDocUri(frontImg)}
+                                  activeOpacity={0.85}
+                                >
+                                  <Image
+                                    source={{ uri: frontImg }}
+                                    style={{ width: '100%', height: 96, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB' }}
+                                    resizeMode="cover"
+                                  />
+                                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#6B7280', marginTop: 4, textAlign: 'center' }}>
+                                    Front Side
+                                  </Text>
+                                </TouchableOpacity>
+                              ) : null}
+                              {backImg ? (
+                                <TouchableOpacity
+                                  style={{ flex: 1 }}
+                                  onPress={() => setPreviewDocUri(backImg)}
+                                  activeOpacity={0.85}
+                                >
+                                  <Image
+                                    source={{ uri: backImg }}
+                                    style={{ width: '100%', height: 96, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB' }}
+                                    resizeMode="cover"
+                                  />
+                                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#6B7280', marginTop: 4, textAlign: 'center' }}>
+                                    Back Side
+                                  </Text>
+                                </TouchableOpacity>
+                              ) : null}
+                            </View>
+                          </View>
+                        );
+                      })()}
+
+                      {onOpenKycVerify && (
+                        <TouchableOpacity
+                          style={[
+                            styles.outlineOrangeBtn,
+                            { marginTop: 10, flex: 0, borderColor: '#ea580c' },
+                          ]}
+                          onPress={() => onOpenKycVerify(tenant)}
+                        >
+                          <Text style={styles.outlineOrangeBtnText}>
+                            ⚡ {tenant.aadhaarVerified ? 'Update Aadhaar / Photos' : 'Verify Aadhaar & Add Photos'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   ) : (
                     <View>
@@ -938,6 +1034,29 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                       <TextInput style={styles.textInput} value={editTenantName} onChangeText={setEditTenantName} />
                       <Text style={styles.fieldLabel}>MOBILE PHONE</Text>
                       <TextInput style={styles.textInput} value={editTenantPhone} onChangeText={setEditTenantPhone} keyboardType="phone-pad" />
+                      {setEditFatherName ? (
+                        <>
+                          <Text style={styles.fieldLabel}>FATHER&apos;S NAME (OPTIONAL)</Text>
+                          <TextInput
+                            style={styles.textInput}
+                            value={editFatherName}
+                            onChangeText={setEditFatherName}
+                            placeholder="e.g. Suresh Kumar"
+                          />
+                        </>
+                      ) : null}
+                      {setEditAlternatePhone ? (
+                        <>
+                          <Text style={styles.fieldLabel}>ALTERNATE / PARENT PHONE (OPTIONAL)</Text>
+                          <TextInput
+                            style={styles.textInput}
+                            value={editAlternatePhone}
+                            onChangeText={setEditAlternatePhone}
+                            keyboardType="phone-pad"
+                            placeholder="e.g. 9876543210"
+                          />
+                        </>
+                      ) : null}
                       <Text style={styles.fieldLabel}>MONTHLY RENT (₹)</Text>
                       <TextInput style={styles.textInput} value={editMonthlyRent} onChangeText={setEditMonthlyRent} keyboardType="numeric" />
                       <Text style={styles.fieldLabel}>EMERGENCY CONTACT</Text>
@@ -971,6 +1090,32 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                           {validateVerhoeffAadhaar(editIdProofNumber).isValid ? '✓ Valid Aadhaar' : validateVerhoeffAadhaar(editIdProofNumber).message}
                         </Text>
                       )}
+                      {setEditAadhaarFrontPhoto && setEditAadhaarBackPhoto ? (
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, marginBottom: 6 }}>
+                          <TouchableOpacity
+                            style={[styles.bedChip, { flex: 1, alignItems: 'center' }]}
+                            onPress={async () => {
+                              const img = await pickImageFromDevice();
+                              if (img) setEditAadhaarFrontPhoto(img);
+                            }}
+                          >
+                            <Text style={styles.bedChipText}>
+                              {editAadhaarFrontPhoto ? '✓ Front Added (Change)' : '+ Aadhaar Front (Opt.)'}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.bedChip, { flex: 1, alignItems: 'center' }]}
+                            onPress={async () => {
+                              const img = await pickImageFromDevice();
+                              if (img) setEditAadhaarBackPhoto(img);
+                            }}
+                          >
+                            <Text style={styles.bedChipText}>
+                              {editAadhaarBackPhoto ? '✓ Back Added (Change)' : '+ Aadhaar Back (Opt.)'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : null}
                       <TouchableOpacity
                         style={[styles.solidOrangeBtn, { marginTop: 10, flex: 0 }, savingEdit && { opacity: 0.6 }]}
                         disabled={savingEdit}
@@ -1354,6 +1499,32 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
+        </Modal>
+
+        {/* Fullscreen Document Photo Zoom Modal */}
+        <Modal
+          visible={!!previewDocUri}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPreviewDocUri(null)}
+        >
+          <View style={styles.popupBackdrop}>
+            <View style={[styles.popupCard, { padding: 14 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }}>Aadhaar Document Photo</Text>
+                <TouchableOpacity onPress={() => setPreviewDocUri(null)} style={styles.popupCloseBtn}>
+                  <Text style={{ fontSize: 14, fontWeight: '800', color: '#4B5563' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              {previewDocUri ? (
+                <Image
+                  source={{ uri: previewDocUri }}
+                  style={{ width: '100%', height: 320, borderRadius: 12, backgroundColor: '#F3F4F6' }}
+                  resizeMode="contain"
+                />
+              ) : null}
+            </View>
+          </View>
         </Modal>
       </SafeAreaView>
     </Modal>

@@ -33,7 +33,7 @@ export const ComplaintQrPosterModal: React.FC<ComplaintQrPosterModalProps> = ({
   visible,
   onClose,
   property,
-  ownerPhone = '+91 95156 14331',
+  ownerPhone = '+91 90199 92684',
   onOpenReportForm,
 }) => {
   const [copied, setCopied] = useState(false);

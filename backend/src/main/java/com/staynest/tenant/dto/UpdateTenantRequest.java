@@ -7,6 +7,11 @@ public class UpdateTenantRequest {
     private String emergencyContact;
     private String idProofType;
     private String idProofNumber;
+    private String fatherName;
+    private String alternatePhone;
+    private String aadhaarFrontPhoto;
+    private String aadhaarBackPhoto;
+    private Boolean aadhaarVerified;
     private Boolean active;
     private Long monthlyRentPaise;
 
@@ -75,6 +80,46 @@ public class UpdateTenantRequest {
 
     public void setMonthlyRentPaise(Long monthlyRentPaise) {
         this.monthlyRentPaise = monthlyRentPaise;
+    }
+
+    public String getFatherName() {
+        return fatherName;
+    }
+
+    public void setFatherName(String fatherName) {
+        this.fatherName = fatherName;
+    }
+
+    public String getAlternatePhone() {
+        return alternatePhone;
+    }
+
+    public void setAlternatePhone(String alternatePhone) {
+        this.alternatePhone = alternatePhone;
+    }
+
+    public String getAadhaarFrontPhoto() {
+        return aadhaarFrontPhoto;
+    }
+
+    public void setAadhaarFrontPhoto(String aadhaarFrontPhoto) {
+        this.aadhaarFrontPhoto = aadhaarFrontPhoto;
+    }
+
+    public String getAadhaarBackPhoto() {
+        return aadhaarBackPhoto;
+    }
+
+    public void setAadhaarBackPhoto(String aadhaarBackPhoto) {
+        this.aadhaarBackPhoto = aadhaarBackPhoto;
+    }
+
+    public Boolean getAadhaarVerified() {
+        return aadhaarVerified;
+    }
+
+    public void setAadhaarVerified(Boolean aadhaarVerified) {
+        this.aadhaarVerified = aadhaarVerified;
     }
 }
 

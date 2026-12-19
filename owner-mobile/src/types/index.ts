@@ -67,6 +67,10 @@ export interface Tenant {
   idProofType?: string;
   idProofNumber?: string;
   idProof?: string;
+  fatherName?: string;
+  alternatePhone?: string;
+  aadhaarFrontPhoto?: string;
+  aadhaarBackPhoto?: string;
   aadhaarVerified?: boolean;
   kycStatus?: 'VERIFIED' | 'PENDING' | 'REJECTED';
   active?: boolean;

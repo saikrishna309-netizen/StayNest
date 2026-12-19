@@ -25,6 +25,14 @@ public class Tenant {
     private String emergencyContact;
     private String idProofType;
     private String idProofNumber;
+    private String fatherName;
+    private String alternatePhone;
+    @Column(columnDefinition = "TEXT")
+    private String aadhaarFrontPhoto;
+    @Column(columnDefinition = "TEXT")
+    private String aadhaarBackPhoto;
+    @Column(nullable = false)
+    private boolean aadhaarVerified = false;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -120,6 +128,46 @@ public class Tenant {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public String getFatherName() {
+        return fatherName;
+    }
+
+    public void setFatherName(String fatherName) {
+        this.fatherName = fatherName;
+    }
+
+    public String getAlternatePhone() {
+        return alternatePhone;
+    }
+
+    public void setAlternatePhone(String alternatePhone) {
+        this.alternatePhone = alternatePhone;
+    }
+
+    public String getAadhaarFrontPhoto() {
+        return aadhaarFrontPhoto;
+    }
+
+    public void setAadhaarFrontPhoto(String aadhaarFrontPhoto) {
+        this.aadhaarFrontPhoto = aadhaarFrontPhoto;
+    }
+
+    public String getAadhaarBackPhoto() {
+        return aadhaarBackPhoto;
+    }
+
+    public void setAadhaarBackPhoto(String aadhaarBackPhoto) {
+        this.aadhaarBackPhoto = aadhaarBackPhoto;
+    }
+
+    public boolean isAadhaarVerified() {
+        return aadhaarVerified;
+    }
+
+    public void setAadhaarVerified(boolean aadhaarVerified) {
+        this.aadhaarVerified = aadhaarVerified;
     }
 }
 

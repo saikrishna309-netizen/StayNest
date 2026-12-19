@@ -76,6 +76,10 @@ import { RentalAgreementModal } from '../components/modals/RentalAgreementModal'
 import { MonthYearPickerModal, formatMonthLabel } from '../components/modals/MonthYearPickerModal';
 import { PaymentReceiptModal } from '../components/modals/PaymentReceiptModal';
 import { TenantDetailsFlowModal } from '../components/modals/TenantDetailsFlowModal';
+import {
+  TenantAadhaarVerifyModal,
+  TenantAadhaarVerifyPayload,
+} from '../components/modals/TenantAadhaarVerifyModal';
 import { generateReceiptNumber } from '../services/receiptService';
 import { PaymentReceiptData } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -312,6 +316,12 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const [editMonthlyRent, setEditMonthlyRent] = useState('8500');
   const [editIdProofType, setEditIdProofType] = useState<'AADHAAR' | 'PAN'>('AADHAAR');
   const [editIdProofNumber, setEditIdProofNumber] = useState('');
+  const [editFatherName, setEditFatherName] = useState('');
+  const [editAlternatePhone, setEditAlternatePhone] = useState('');
+  const [editAadhaarFrontPhoto, setEditAadhaarFrontPhoto] = useState('');
+  const [editAadhaarBackPhoto, setEditAadhaarBackPhoto] = useState('');
+  const [verifyingTenantKyc, setVerifyingTenantKyc] = useState<Tenant | null>(null);
+  const [savingKycVerify, setSavingKycVerify] = useState(false);
   const [showEditIdDropdown, setShowEditIdDropdown] = useState(false);
   const [savingTenantEdit, setSavingTenantEdit] = useState(false);
   const [deletingTenant, setDeletingTenant] = useState(false);
@@ -342,6 +352,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     const initialIdType = (tenant.idProofType === 'PAN' || (tenant.idProof && /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i.test(tenant.idProof.trim()))) ? 'PAN' : 'AADHAAR';
     setEditIdProofType(initialIdType);
     setEditIdProofNumber(tenant.idProof || tenant.idProofNumber || '');
+    setEditFatherName(tenant.fatherName || '');
+    setEditAlternatePhone(tenant.alternatePhone || tenant.emergencyContact || '');
+    setEditAadhaarFrontPhoto(tenant.aadhaarFrontPhoto || (tenant as any).aadhaarFrontUrl || '');
+    setEditAadhaarBackPhoto(tenant.aadhaarBackPhoto || (tenant as any).aadhaarBackUrl || '');
     const totalRent = tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500;
     const dueRent = typeof tenant.outstandingPaise === 'number'
       ? Math.round(tenant.outstandingPaise / 100)
@@ -1169,7 +1183,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
         outstandingBalancePaise: (newDue + newDepositDue) * 100,
         ownerName: user?.fullName || 'Property Manager',
-        ownerPhone: user?.phone || '+91 95156 14331',
+        ownerPhone: user?.phone || '+91 90199 92684',
       };
       setPendingReceiptData(receipt);
       setShowReceiptModal(true);
@@ -1562,6 +1576,11 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           fullName: editTenantName.trim(),
           phone: editTenantPhone.trim(),
           emergencyContact: editEmergencyContact.trim() || null,
+          fatherName: editFatherName.trim() || null,
+          alternatePhone: editAlternatePhone.trim() || null,
+          aadhaarFrontPhoto: editAadhaarFrontPhoto || null,
+          aadhaarBackPhoto: editAadhaarBackPhoto || null,
+          aadhaarVerified: isEditVerified || selectedTenantForAction.aadhaarVerified || false,
           monthlyRentPaise: editMonthlyRent ? Number(editMonthlyRent) * 100 : undefined,
           idProofType: editIdProofType,
           idProofNumber: editIdProofNumber.trim() || undefined,
@@ -1602,6 +1621,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         fullName: editTenantName.trim(),
         phone: editTenantPhone.trim(),
         emergencyContact: editEmergencyContact.trim() || undefined,
+        fatherName: editFatherName.trim() || selectedTenantForAction.fatherName,
+        alternatePhone: editAlternatePhone.trim() || selectedTenantForAction.alternatePhone,
+        aadhaarFrontPhoto: editAadhaarFrontPhoto || selectedTenantForAction.aadhaarFrontPhoto,
+        aadhaarBackPhoto: editAadhaarBackPhoto || selectedTenantForAction.aadhaarBackPhoto,
         monthlyRentPaise: newRentRupees * 100,
         outstandingPaise: newOutstandingRupees * 100,
         rentStatus: newRentStatus,
@@ -2767,8 +2790,84 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         setEditIdProofType={setEditIdProofType}
         editIdProofNumber={editIdProofNumber}
         setEditIdProofNumber={setEditIdProofNumber}
+        editFatherName={editFatherName}
+        setEditFatherName={setEditFatherName}
+        editAlternatePhone={editAlternatePhone}
+        setEditAlternatePhone={setEditAlternatePhone}
+        editAadhaarFrontPhoto={editAadhaarFrontPhoto}
+        setEditAadhaarFrontPhoto={setEditAadhaarFrontPhoto}
+        editAadhaarBackPhoto={editAadhaarBackPhoto}
+        setEditAadhaarBackPhoto={setEditAadhaarBackPhoto}
+        onOpenKycVerify={(t) => {
+          setSelectedTenantForAction(null);
+          setVerifyingTenantKyc(t);
+        }}
         savingEdit={savingTenantEdit}
         onSaveEdit={handleSaveTenantEdit}
+      />
+
+      <TenantAadhaarVerifyModal
+        visible={!!verifyingTenantKyc}
+        tenant={verifyingTenantKyc}
+        saving={savingKycVerify}
+        onClose={() => setVerifyingTenantKyc(null)}
+        onVerifySave={async (payload: TenantAadhaarVerifyPayload) => {
+          setSavingKycVerify(true);
+          try {
+            if (isValidUuid(payload.tenantId)) {
+              await apiClient(`/owner/tenants/${payload.tenantId}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  idProofType: 'AADHAAR',
+                  idProofNumber: payload.aadhaarNumber,
+                  fatherName: payload.fatherName || null,
+                  alternatePhone: payload.alternatePhone || null,
+                  aadhaarFrontPhoto: payload.aadhaarFrontPhoto || null,
+                  aadhaarBackPhoto: payload.aadhaarBackPhoto || null,
+                  aadhaarVerified: true,
+                }),
+              }).catch(() => {});
+            }
+            const nextList = tenants.map((t) =>
+              t.id === payload.tenantId
+                ? {
+                    ...t,
+                    idProofType: 'AADHAAR',
+                    idProof: payload.aadhaarNumber,
+                    idProofNumber: payload.aadhaarNumber,
+                    fatherName: payload.fatherName || t.fatherName,
+                    alternatePhone: payload.alternatePhone || t.alternatePhone,
+                    aadhaarFrontPhoto: payload.aadhaarFrontPhoto || t.aadhaarFrontPhoto,
+                    aadhaarBackPhoto: payload.aadhaarBackPhoto || t.aadhaarBackPhoto,
+                    aadhaarVerified: true,
+                    kycStatus: 'VERIFIED' as const,
+                  }
+                : t
+            );
+            setTenants(nextList);
+            try {
+              const updatedTarget = nextList.find((t) => t.id === payload.tenantId);
+              if (updatedTarget) {
+                const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+                const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+                await safeStorage.setItem(
+                  '@staynest_custom_tenants',
+                  JSON.stringify([updatedTarget, ...customList.filter((ct) => ct.id !== updatedTarget.id)])
+                );
+              }
+              await safeStorage.setItem(`staynest_kyc_${payload.tenantId}`, 'VERIFIED');
+            } catch {}
+            emitDataChanged();
+            setVerifyingTenantKyc(null);
+            showGlassSuccess({
+              title: 'Aadhaar Verified',
+              message: 'Resident Aadhaar & optional profile details saved.',
+              buttonText: 'Done',
+            });
+          } finally {
+            setSavingKycVerify(false);
+          }
+        }}
       />
 
       {/* ─── MODAL 2: MONTH & YEAR PICKER (Past, Current & Future Years) ─── */}
@@ -3034,7 +3133,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         tenant={selectedTenantForAgreement}
         property={properties.find((p) => p.id === (selectedTenantForAgreement?.propertyId || selectedPropId || selectedPropertyId))}
         ownerName={user?.fullName || 'Property Manager'}
-        ownerPhone={user?.phone || '+91 95156 14331'}
+        ownerPhone={user?.phone || '+91 90199 92684'}
       />
 
       {/* Payment Receipt Modal */}

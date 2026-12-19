@@ -35,7 +35,7 @@ export const RentalAgreementModal: React.FC<RentalAgreementModalProps> = ({
   tenant,
   property,
   ownerName = 'Property Manager',
-  ownerPhone = '+91 95156 14331',
+  ownerPhone = '+91 90199 92684',
 }) => {
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);

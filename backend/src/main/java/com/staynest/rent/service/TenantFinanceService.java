@@ -518,6 +518,11 @@ public class TenantFinanceService {
         if (request.getEmergencyContact() != null) tenant.setEmergencyContact(request.getEmergencyContact());
         if (request.getIdProofType() != null) tenant.setIdProofType(request.getIdProofType());
         if (request.getIdProofNumber() != null) tenant.setIdProofNumber(request.getIdProofNumber());
+        if (request.getFatherName() != null) tenant.setFatherName(request.getFatherName().trim());
+        if (request.getAlternatePhone() != null) tenant.setAlternatePhone(request.getAlternatePhone().trim());
+        if (request.getAadhaarFrontPhoto() != null) tenant.setAadhaarFrontPhoto(request.getAadhaarFrontPhoto());
+        if (request.getAadhaarBackPhoto() != null) tenant.setAadhaarBackPhoto(request.getAadhaarBackPhoto());
+        if (request.getAadhaarVerified() != null) tenant.setAadhaarVerified(request.getAadhaarVerified());
         if (request.getActive() != null) tenant.setActive(request.getActive());
 
         if (request.getMonthlyRentPaise() != null && request.getMonthlyRentPaise() > 0) {

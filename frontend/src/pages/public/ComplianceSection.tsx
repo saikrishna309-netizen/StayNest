@@ -222,7 +222,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
               <div>
                 <h2 className="text-base font-extrabold text-amber-300 mb-1">4. How to Request a Refund</h2>
                 <p>
-                  Email <strong>support@staynests.com</strong> or call <strong>+91 9515614331</strong> with your registered phone number and Razorpay Payment ID / Transaction reference.
+                  Email <strong>support@staynests.com</strong> or contact <strong>+91 90199 92684</strong> (Call / WhatsApp) with your registered phone number and Razorpay Payment ID / Transaction reference.
                 </p>
               </div>
             </div>
@@ -277,7 +277,7 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                 </div>
                 <div className="rounded-2xl bg-slate-900/80 border border-slate-700 p-4">
                   <div className="text-xs font-bold uppercase text-amber-300">Official Support Channels</div>
-                  <div className="text-slate-200 text-xs mt-2">Phone: +91 9515614331</div>
+                  <div className="text-slate-200 text-xs mt-2">Phone &amp; WhatsApp: +91 90199 92684</div>
                   <div className="text-slate-200 text-xs mt-1">Email: support@staynests.com</div>
                   <div className="text-slate-400 text-xs mt-1">Hours: Mon–Sat, 9:00 AM – 7:00 PM IST</div>
                 </div>
@@ -292,8 +292,23 @@ export const CompliancePage: React.FC<CompliancePageProps> = ({
                 <p className="text-slate-300 mt-2 text-xs leading-relaxed">
                   For Razorpay payment queries, subscription cancellations, booking assistance, or data privacy requests:
                 </p>
-                <div className="mt-4 space-y-2 text-xs">
-                  <div><strong className="text-white">Phone:</strong> <a href="tel:9515614331" className="text-orange-400 hover:underline">+91 9515614331</a></div>
+                <div className="mt-4 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href="tel:+919019992684"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500 text-white font-bold hover:bg-orange-600 transition"
+                    >
+                      📞 Call Support
+                    </a>
+                    <a
+                      href="https://wa.me/919019992684?text=Hello%20StayNests%20Support%2C%20I%20need%20help."
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition"
+                    >
+                      💬 WhatsApp Support
+                    </a>
+                  </div>
                   <div><strong className="text-white">Email:</strong> <a href="mailto:support@staynests.com" className="text-orange-400 hover:underline">support@staynests.com</a></div>
                   <div><strong className="text-white">Website:</strong> <a href="https://staynests.com" className="text-orange-400 hover:underline">https://staynests.com</a></div>
                   <div><strong className="text-white">Location:</strong> <span className="text-slate-300">Bengaluru, Karnataka, India</span></div>
@@ -482,7 +497,7 @@ export const ComplianceFooter: React.FC<ComplianceFooterProps> = ({ onNavigate }
                   Contact Us &amp; Grievance
                 </a>
               </li>
-              <li className="text-slate-400">Phone: +91 9515614331</li>
+              <li className="text-slate-400">Support: +91 90199 92684</li>
               <li className="text-slate-400">Email: support@staynests.com</li>
             </ul>
           </div>
@@ -514,7 +529,7 @@ export const ComplianceFooter: React.FC<ComplianceFooterProps> = ({ onNavigate }
 
         <div className="border-t border-slate-800 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
           <span>© {new Date().getFullYear()} StayNests India. All rights reserved.</span>
-          <span>Bengaluru, Karnataka • Support: +91 9515614331</span>
+          <span>Bengaluru, Karnataka • Support: +91 90199 92684</span>
         </div>
       </div>
     </footer>

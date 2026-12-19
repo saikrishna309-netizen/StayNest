@@ -38,6 +38,11 @@ import { ResidentIssueReportModal } from '../components/modals/ResidentIssueRepo
 import { generateReceiptNumber } from '../services/receiptService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
 import { OnboardResidentModal } from '../components/modals/OnboardResidentModal';
+import {
+  TenantAadhaarVerifyModal,
+  TenantAadhaarVerifyPayload,
+} from '../components/modals/TenantAadhaarVerifyModal';
+import { PendingDuesModal } from '../components/modals/PendingDuesModal';
 import { LocationPickerModal } from '../components/modals/LocationPickerModal';
 import { DashboardSkeleton } from '../components/SkeletonLoader';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
@@ -305,6 +310,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [reminderCooldownMap, setReminderCooldownMap] = useState<ReminderCooldownMap>({});
   const [pendingUpiProofs, setPendingUpiProofs] = useState<UpiProofItem[]>([]);
   const [ownerUpiId, setOwnerUpiId] = useState('');
+  const [showPendingDuesPage, setShowPendingDuesPage] = useState(false);
 
   useEffect(() => {
     syncReminderStatusFromServer().then((res) => {
@@ -1557,9 +1563,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return () => clearInterval(interval);
   }, [pendingKycTenants.length]);
 
-  // Handle Free Aadhaar Verification for Tenant
-  const handleVerifyTenantAadhaar = async (tenantId: string, aadhaarNum: string) => {
-    const clean = aadhaarNum.replace(/\s+/g, '');
+  // Handle Free Aadhaar Verification for Tenant (number + optional father name, alternate phone & photos)
+  const handleVerifyTenantAadhaar = async (payloadOrId: TenantAadhaarVerifyPayload | string, legacyAadhaar?: string) => {
+    const payload: TenantAadhaarVerifyPayload =
+      typeof payloadOrId === 'string'
+        ? { tenantId: payloadOrId, aadhaarNumber: legacyAadhaar || '' }
+        : payloadOrId;
+    const clean = payload.aadhaarNumber.replace(/\s+/g, '');
     const check = validateVerhoeffAadhaar(clean);
     if (!check.isValid) {
       Alert.alert('Invalid Aadhaar', check.message);
@@ -1568,20 +1578,67 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
     setVerifyingKycLoading(true);
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(`staynest_kyc_${tenantId}`, 'VERIFIED');
-        window.localStorage.setItem(`staynest_aadhaar_${tenantId}`, clean);
+      if (isValidUuid(payload.tenantId)) {
+        await apiClient(`/owner/tenants/${payload.tenantId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            idProofType: 'AADHAAR',
+            idProofNumber: clean,
+            fatherName: payload.fatherName || null,
+            alternatePhone: payload.alternatePhone || null,
+            aadhaarFrontPhoto: payload.aadhaarFrontPhoto || null,
+            aadhaarBackPhoto: payload.aadhaarBackPhoto || null,
+            aadhaarVerified: true,
+          }),
+        }).catch(() => {});
       }
 
-      setTenants((prev) =>
-        prev.map((t) =>
-          t.id === tenantId
-            ? ({ ...t, idProof: clean, aadhaarVerified: true, kycStatus: 'VERIFIED' } as any)
-            : t
-        )
-      );
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(`staynest_kyc_${payload.tenantId}`, 'VERIFIED');
+        window.localStorage.setItem(`staynest_aadhaar_${payload.tenantId}`, clean);
+      }
+      await safeStorage.setItem(`staynest_kyc_${payload.tenantId}`, 'VERIFIED').catch(() => {});
 
-      Alert.alert('✓ KYC Verified Free', 'UIDAI Aadhaar checksum passed! Tenant KYC marked as COMPLETE.');
+      const updatedTenants = tenants.map((t) =>
+        t.id === payload.tenantId
+          ? ({
+              ...t,
+              idProofType: 'AADHAAR',
+              idProof: clean,
+              idProofNumber: clean,
+              fatherName: payload.fatherName || t.fatherName,
+              alternatePhone: payload.alternatePhone || t.alternatePhone,
+              aadhaarFrontPhoto: payload.aadhaarFrontPhoto || t.aadhaarFrontPhoto,
+              aadhaarBackPhoto: payload.aadhaarBackPhoto || t.aadhaarBackPhoto,
+              aadhaarVerified: true,
+              kycStatus: 'VERIFIED',
+            } as Tenant)
+          : t
+      );
+      setTenants(updatedTenants);
+
+      try {
+        const updatedRecord = updatedTenants.find((t) => t.id === payload.tenantId);
+        if (updatedRecord) {
+          const storedCustomStr = await safeStorage.getItem('@staynest_custom_tenants');
+          const customList: Tenant[] = storedCustomStr ? JSON.parse(storedCustomStr) : [];
+          await safeStorage.setItem(
+            '@staynest_custom_tenants',
+            JSON.stringify([updatedRecord, ...customList.filter((ct) => ct.id !== updatedRecord.id)])
+          );
+          await safeStorage.setItem('@staynest_cached_tenants', JSON.stringify(updatedTenants));
+          if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem('staynest_cached_tenants', JSON.stringify(updatedTenants));
+          }
+        }
+      } catch {}
+
+      emitDataChanged();
+      showGlassSuccess({
+        title: 'Aadhaar Verified',
+        message: 'UIDAI checksum passed! Resident Aadhaar & profile details saved.',
+        buttonText: 'Done',
+      });
       setVerifyingTenantKyc(null);
       setKycVerifyAadhaarInput('');
     } finally {
@@ -2133,7 +2190,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
         outstandingBalancePaise: (newRentDue + newDepositDue) * 100,
         ownerName: user?.fullName || 'Property Manager',
-        ownerPhone: user?.phone || '+91 95156 14331',
+        ownerPhone: user?.phone || '+91 90199 92684',
       };
       setPendingReceiptData(receipt);
       setShowReceiptModal(true);
@@ -2221,6 +2278,89 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     }
 
     Alert.alert('Could Not Send Reminder', result.message);
+  };
+
+  // Bulk 1-Click Send WhatsApp Due Reminder across all eligible pending residents
+  const handleBulkSendReminders = async (
+    targets: Tenant[],
+    onProgress: (done: number, total: number) => void
+  ): Promise<{ sentCount: number; skippedCooldown: number; quotaStopped: boolean; failedCount: number }> => {
+    const payout = await syncOwnerPayoutFromBackend();
+    const currentSub = await getSubscriptionState();
+    let sentCount = 0;
+    let skippedCooldown = 0;
+    let failedCount = 0;
+    let quotaStopped = false;
+    const newCooldowns: ReminderCooldownMap = { ...reminderCooldownMap };
+
+    for (let idx = 0; idx < targets.length; idx++) {
+      const tenant = targets[idx];
+      onProgress(idx + 1, targets.length);
+
+      const totalRent = tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500;
+      const dueRent =
+        typeof tenant.outstandingPaise === 'number'
+          ? Math.round(tenant.outstandingPaise / 100)
+          : tenant.rentStatus === 'PAID'
+            ? 0
+            : totalRent;
+      const depositDue =
+        typeof (tenant as any).depositDuePaise === 'number'
+          ? Math.round((tenant as any).depositDuePaise / 100)
+          : 0;
+      const electricityDue =
+        typeof (tenant as any).electricityDuePaise === 'number'
+          ? Math.max(0, Math.round((tenant as any).electricityDuePaise / 100))
+          : 0;
+      const totalDue = dueRent + depositDue + electricityDue;
+      if (totalDue <= 0) continue;
+
+      const propObj = properties.find((p) => p.id === tenant.propertyId);
+      const isRentalProp = propObj?.propertyType === 'RENTAL_BUILDING' || tenant.bedLabel === 'Unit';
+      const roomLabel = isRentalProp
+        ? `Flat ${tenant.roomNumber || '101'}`
+        : tenant.bedLabel
+          ? `Room ${tenant.roomNumber || '101'} (${tenant.bedLabel})`
+          : `Room ${tenant.roomNumber || '101'}`;
+      const actualPropertyName = resolveReminderPropertyName(
+        tenant.propertyName,
+        properties,
+        tenant.propertyId,
+        activePropertyName
+      );
+
+      const result = await sendOneClickDueSmsReminder(
+        {
+          tenantId: tenant.id,
+          tenantName: tenant.fullName,
+          phone: tenant.phone,
+          propertyName: actualPropertyName,
+          roomLabel,
+          monthLabel: selectedMonthOption?.label || 'Current Month',
+          baseRent: dueRent > 0 ? dueRent : electricityDue > 0 || depositDue > 0 ? 0 : totalRent,
+          electricity: electricityDue,
+          depositDue,
+          totalDue,
+          ownerUpiId: payout.upiId || '',
+        },
+        currentSub
+      );
+
+      if (result.cooldownActive) {
+        skippedCooldown += 1;
+      } else if (result.quotaExceeded) {
+        quotaStopped = true;
+        break;
+      } else if (result.sent) {
+        sentCount += 1;
+        newCooldowns[tenant.id] = result.sentAt || new Date().toISOString();
+      } else {
+        failedCount += 1;
+      }
+    }
+
+    setReminderCooldownMap(newCooldowns);
+    return { sentCount, skippedCooldown, quotaStopped, failedCount };
   };
 
   // Handle Send Payment Reminder to Tenant (1-Click Company Fast2SMS)
@@ -3652,7 +3792,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         {/* ─── 4. RENT DUE SECTION (WARM ORANGE GLASSMORPHISM) ─── */}
         <RentDueSection
           dueTenants={dueTenants}
-          onViewAll={() => (onNavigateTab ? onNavigateTab('tenants') : null)}
+          onViewAll={() => setShowPendingDuesPage(true)}
           onWhatsApp={handleDirectWhatsAppReminder}
           onUpdate={handleOpenTenantModal}
           reminderCooldownMap={reminderCooldownMap}
@@ -3660,13 +3800,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
         {/* ─── 4A. ACTIVE MAINTENANCE COMPLAINTS / LOG ISSUE SECTION ─── */}
         {(() => {
+          const primaryPropId = properties[0]?.id;
+          const selectedPropName = currentSelectedPropObj?.name?.trim().toLowerCase();
           const allPropertyIssues = maintenanceIssues.filter((iss: any) => {
-            return (
-              !iss.propertyId ||
-              !selectedPropId ||
-              iss.propertyId === selectedPropId ||
-              (selectedPropId === 'prop-pg-1' && iss.propertyId === 'staynest-pg-01')
-            );
+            if (!selectedPropId) return true;
+            if (iss.propertyId === selectedPropId) return true;
+            if ((selectedPropId === 'prop-pg-1' && iss.propertyId === 'staynest-pg-01') || (selectedPropId === 'staynest-pg-01' && iss.propertyId === 'prop-pg-1')) {
+              return true;
+            }
+            if (!iss.propertyId && selectedPropId === primaryPropId) return true;
+            if (selectedPropName && iss.propertyName && String(iss.propertyName).trim().toLowerCase() === selectedPropName) {
+              return true;
+            }
+            return false;
           });
           const activePropertyIssues = allPropertyIssues.filter((iss: any) => iss.status !== 'RESOLVED');
 
@@ -4016,12 +4162,57 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <Text style={styles.infoLabel}>Contact Number:</Text>
                   <Text style={styles.infoVal}>📱 {selectedTenantForAction?.phone}</Text>
                 </View>
+                {selectedTenantForAction?.fatherName ? (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Father&apos;s Name:</Text>
+                    <Text style={styles.infoVal}>{selectedTenantForAction.fatherName}</Text>
+                  </View>
+                ) : null}
+                {selectedTenantForAction?.alternatePhone || selectedTenantForAction?.emergencyContact ? (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Alternate Phone:</Text>
+                    <Text style={styles.infoVal}>
+                      {selectedTenantForAction.alternatePhone || selectedTenantForAction.emergencyContact}
+                    </Text>
+                  </View>
+                ) : null}
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Monthly Rent:</Text>
                   <Text style={[styles.infoVal, { color: '#4f46e5', fontWeight: '900' }]}>
                     ₹{selectedTenantForAction?.monthlyRentPaise ? (selectedTenantForAction.monthlyRentPaise / 100).toLocaleString('en-IN') : '8,500'}/mo
                   </Text>
                 </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>KYC Verification:</Text>
+                  <Text
+                    style={[
+                      styles.infoVal,
+                      { color: selectedTenantForAction?.aadhaarVerified ? '#16a34a' : '#d97706', fontWeight: '800' },
+                    ]}
+                  >
+                    {selectedTenantForAction?.aadhaarVerified
+                      ? `✓ Verified (${selectedTenantForAction.idProofNumber || selectedTenantForAction.idProof || 'Aadhaar'})`
+                      : 'Pending'}
+                  </Text>
+                </View>
+                {selectedTenantForAction?.aadhaarFrontPhoto || selectedTenantForAction?.aadhaarBackPhoto ? (
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                    {selectedTenantForAction.aadhaarFrontPhoto ? (
+                      <Image
+                        source={{ uri: selectedTenantForAction.aadhaarFrontPhoto }}
+                        style={{ flex: 1, height: 68, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' }}
+                        resizeMode="cover"
+                      />
+                    ) : null}
+                    {selectedTenantForAction.aadhaarBackPhoto ? (
+                      <Image
+                        source={{ uri: selectedTenantForAction.aadhaarBackPhoto }}
+                        style={{ flex: 1, height: 68, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' }}
+                        resizeMode="cover"
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Rent Status:</Text>
                   <Text
@@ -4764,7 +4955,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                           rentMonth: selectedMonthOption?.label || formatMonthLabel(currentMonthKey).label,
                           outstandingBalancePaise: (dueRent + elecDue) * 100,
                           ownerName: user?.fullName || 'Property Manager',
-                          ownerPhone: user?.phone || '+91 95156 14331',
+                          ownerPhone: user?.phone || '+91 90199 92684',
                         });
                         setShowReceiptModal(true);
                       }}
@@ -5296,86 +5487,28 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </SafeAreaView>
       </Modal>
 
-      {/* ─── MODAL 8: QUICK AADHAAR VERIFICATION (FREE & OFFLINE) ─── */}
-      <Modal
+      {/* ─── MODAL 8: FULL-SCREEN AADHAAR VERIFICATION PAGE ─── */}
+      <TenantAadhaarVerifyModal
         visible={!!verifyingTenantKyc}
-        transparent
-        animationType="slide"
-        statusBarTranslucent={false}
-        onRequestClose={() => setVerifyingTenantKyc(null)}
-      >
-        <KeyboardAvoidingView style={styles.modalBackdrop} behavior="padding">
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeaderRow}>
-              <View>
-                <Text style={styles.modalTitle}>Aadhaar Verification</Text>
-                <Text style={styles.modalSub}>
-                  Resident: {verifyingTenantKyc?.fullName} (Room {verifyingTenantKyc?.roomNumber || '101'})
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setVerifyingTenantKyc(null)}>
-                <Text style={{ fontSize: 18, color: '#64748b', fontWeight: 'bold' }}>✕</Text>
-              </TouchableOpacity>
-            </View>
+        tenant={verifyingTenantKyc}
+        saving={verifyingKycLoading}
+        onClose={() => setVerifyingTenantKyc(null)}
+        onOpenQrScanner={() => setShowKycQrScanner(true)}
+        onVerifySave={handleVerifyTenantAadhaar}
+      />
 
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, marginBottom: 4 }}>
-              <Text style={styles.inputLabel}>12-Digit Aadhaar Number</Text>
-              <TouchableOpacity
-                style={styles.qrScanMiniBtn}
-                onPress={() => setShowKycQrScanner(true)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.qrScanMiniBtnText}>📷 Scan Aadhaar QR</Text>
-              </TouchableOpacity>
-            </View>
-
-            <TextInput
-              style={styles.textInput}
-              value={kycVerifyAadhaarInput}
-              onChangeText={setKycVerifyAadhaarInput}
-              keyboardType="numeric"
-              maxLength={14}
-              placeholder="e.g. 5489 1234 5678"
-              placeholderTextColor="#94a3b8"
-            />
-
-            {/* Real-time Verhoeff check */}
-            {(() => {
-              const clean = kycVerifyAadhaarInput.replace(/\s+/g, '');
-              if (!clean) return null;
-              const v = validateVerhoeffAadhaar(clean);
-              return (
-                <View style={[styles.verhoeffBadge, v.isValid ? styles.verhoeffValid : styles.verhoeffInvalid]}>
-                  <Text style={[styles.verhoeffText, v.isValid ? { color: '#16a34a' } : { color: '#dc2626' }]}>
-                    {v.message}
-                  </Text>
-                </View>
-              );
-            })()}
-
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              <TouchableOpacity
-                style={[
-                  styles.saveChangesBtn,
-                  { flex: 1 },
-                  (!kycVerifyAadhaarInput || verifyingKycLoading) && styles.buttonDisabled,
-                ]}
-                onPress={() =>
-                  verifyingTenantKyc &&
-                  handleVerifyTenantAadhaar(verifyingTenantKyc.id, kycVerifyAadhaarInput)
-                }
-                disabled={!kycVerifyAadhaarInput || verifyingKycLoading}
-              >
-                {verifyingKycLoading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.saveChangesBtnText}>✓ Verify Aadhaar</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      {/* ─── MODAL 8B: DEDICATED PENDING DUES PAGE WITH 1-CLICK BULK REMINDERS ─── */}
+      <PendingDuesModal
+        visible={showPendingDuesPage}
+        onClose={() => setShowPendingDuesPage(false)}
+        propertyName={activePropertyName}
+        dueTenants={dueTenants}
+        reminderCooldownMap={reminderCooldownMap}
+        onSendSingleReminder={handleDirectWhatsAppReminder}
+        onBulkSendAll={handleBulkSendReminders}
+        onSendPayLink={handleSendWhatsAppWithPaymentLink}
+        onUpdateTenant={handleOpenTenantModal}
+      />
 
       {/* ─── MODAL 9: IN-APP QR CODE SCANNER / PAYLOAD PARSER (REQUIREMENTS 2 & 4) ─── */}
       <Modal
@@ -5509,7 +5642,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         tenant={selectedTenantForAgreement}
         property={properties.find((p) => p.id === (selectedTenantForAgreement?.propertyId || selectedPropId)) || properties[0]}
         ownerName={user?.fullName || 'Property Manager'}
-        ownerPhone={user?.phone || '+91 95156 14331'}
+        ownerPhone={user?.phone || '+91 90199 92684'}
       />
 
       {/* ─── MODAL 10F: PAYMENT RECEIPT MODAL ─── */}
@@ -5527,7 +5660,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         visible={showComplaintQrModal}
         onClose={() => setShowComplaintQrModal(false)}
         property={properties.find((p) => p.id === selectedPropId) || properties[0]}
-        ownerPhone={user?.phone || '+91 95156 14331'}
+        ownerPhone={user?.phone || '+91 90199 92684'}
         onOpenReportForm={() => setShowResidentReportModal(true)}
       />
 

@@ -252,12 +252,16 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
       setSelectedIssueDetail(null);
       setHistoryFilter('ALL');
       setViewMode(initialViewMode || (initialSelectedIssueId ? 'HISTORY' : 'FORM'));
+      if (initialPropertyId) {
+        setSelectedPropertyId(initialPropertyId);
+      }
       void loadIssues(initialSelectedIssueId);
-      if (selectedPropertyId) {
-        void loadPropertyRooms(selectedPropertyId);
+      const targetProp = initialPropertyId || selectedPropertyId;
+      if (targetProp) {
+        void loadPropertyRooms(targetProp);
       }
     }
-  }, [visible, initialSelectedIssueId, initialViewMode]);
+  }, [visible, initialSelectedIssueId, initialViewMode, initialPropertyId]);
 
   useEffect(() => {
     if (visible && selectedPropertyId) {
@@ -274,11 +278,33 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
     return all.filter((opt) => opt.toLowerCase().includes(q));
   }, [propertyRooms, customLocation]);
 
+  const matchesSelectedProperty = (iss: MaintenanceIssue, propId: string): boolean => {
+    if (!propId) return true;
+    if (iss.propertyId === propId) return true;
+    if ((propId === 'prop-pg-1' && iss.propertyId === 'staynest-pg-01') || (propId === 'staynest-pg-01' && iss.propertyId === 'prop-pg-1')) {
+      return true;
+    }
+    if (!iss.propertyId && properties[0]?.id === propId) {
+      return true;
+    }
+    if (iss.propertyName) {
+      const targetProp = properties.find((p) => p.id === propId);
+      if (targetProp?.name && iss.propertyName.trim().toLowerCase() === targetProp.name.trim().toLowerCase()) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const propertyScopedIssues = useMemo(() => {
+    return issuesList.filter((iss) => matchesSelectedProperty(iss, selectedPropertyId));
+  }, [issuesList, selectedPropertyId, properties]);
+
   const filteredIssues = useMemo(() => {
-    if (historyFilter === 'OPEN') return issuesList.filter((i) => i.status !== 'RESOLVED');
-    if (historyFilter === 'RESOLVED') return issuesList.filter((i) => i.status === 'RESOLVED');
-    return issuesList;
-  }, [issuesList, historyFilter]);
+    if (historyFilter === 'OPEN') return propertyScopedIssues.filter((i) => i.status !== 'RESOLVED');
+    if (historyFilter === 'RESOLVED') return propertyScopedIssues.filter((i) => i.status === 'RESOLVED');
+    return propertyScopedIssues;
+  }, [propertyScopedIssues, historyFilter]);
 
   const loadIssues = async (targetDetailId?: string | null) => {
     try {
@@ -460,11 +486,12 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
                 <Path d="M15 18l-6-6 6-6" stroke="#111827" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
               </Svg>
             </TouchableOpacity>
-            <View style={{ alignItems: 'center' }}>
+            <View style={{ alignItems: 'center', flex: 1, paddingHorizontal: 6 }}>
               <Text style={styles.headerTitle}>{viewMode === 'FORM' ? 'Log issue' : 'Maintenance Issues'}</Text>
               {viewMode === 'HISTORY' && (
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#6B7280', marginTop: 1 }}>
-                  {issuesList.filter((i) => i.status !== 'RESOLVED').length} Open • {issuesList.length} Total
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#6B7280', marginTop: 1 }} numberOfLines={1}>
+                  {currentPropObj?.name ? `${currentPropObj.name} • ` : ''}
+                  {propertyScopedIssues.filter((i) => i.status !== 'RESOLVED').length} Open • {propertyScopedIssues.length} Total
                 </Text>
               )}
             </View>
@@ -477,7 +504,7 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
               activeOpacity={0.8}
             >
               <Text style={styles.historyPillText}>
-                {viewMode === 'FORM' ? `All (${issuesList.length})` : '+ Log New'}
+                {viewMode === 'FORM' ? `Issues (${propertyScopedIssues.length})` : '+ Log New'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -641,12 +668,29 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
               contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
               showsVerticalScrollIndicator={false}
             >
-              {/* Filter Tabs with Exact Counts */}
+              {/* Direct Property Switcher Inside Issue History */}
+              <View style={{ marginBottom: 12 }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#6B7280', marginBottom: 6, textTransform: 'uppercase' }}>
+                  Property
+                </Text>
+                <TouchableOpacity
+                  style={styles.selectBox}
+                  onPress={() => setShowPropertySheet(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.selectText} numberOfLines={1}>
+                    🏢 {currentPropObj?.name || 'Select Property'}
+                  </Text>
+                  <Text style={styles.chevronDown}>⌄</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Filter Tabs with Property-Wise Exact Counts */}
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
                 {([
-                  { key: 'ALL', label: `All (${issuesList.length})` },
-                  { key: 'OPEN', label: `Open (${issuesList.filter((i) => i.status !== 'RESOLVED').length})` },
-                  { key: 'RESOLVED', label: `Resolved (${issuesList.filter((i) => i.status === 'RESOLVED').length})` },
+                  { key: 'ALL', label: `All (${propertyScopedIssues.length})` },
+                  { key: 'OPEN', label: `Open (${propertyScopedIssues.filter((i) => i.status !== 'RESOLVED').length})` },
+                  { key: 'RESOLVED', label: `Resolved (${propertyScopedIssues.filter((i) => i.status === 'RESOLVED').length})` },
                 ] as const).map((tab) => {
                   const active = historyFilter === tab.key;
                   return (
@@ -677,9 +721,9 @@ export const LogIssueModal: React.FC<LogIssueModalProps> = ({
                       <Path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" stroke="#EA580C" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
                     </Svg>
                   </View>
-                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>No issues in this view</Text>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>No issues for this property</Text>
                   <Text style={{ fontSize: 13, color: '#6B7280', marginTop: 4, textAlign: 'center' }}>
-                    Tap &quot;+ Log New&quot; above to log an electrical, plumbing, appliance, internet, or housekeeping issue.
+                    Tap &quot;+ Log New&quot; above to log an issue for {currentPropObj?.name || 'this property'}, or switch property above.
                   </Text>
                 </View>
               ) : (
