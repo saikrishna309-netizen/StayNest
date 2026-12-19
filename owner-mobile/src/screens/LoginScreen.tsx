@@ -45,7 +45,7 @@ export const LoginScreen: React.FC = () => {
 
   // Email + Password Fallback State
   const [email, setEmail] = useState('owner@staynests.com');
-  const [password, setPassword] = useState('Owner@123456');
+  const [password, setPassword] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export const LoginScreen: React.FC = () => {
   const otpInputRef = useRef<any>(null);
 
   useEffect(() => {
-    // Pre-warm Render backend while the user types their mobile number or selects test login
+    // Pre-warm Render backend while the user types their mobile number
     fetch(`${API_BASE}/health`).catch(() => {});
   }, []);
 
@@ -182,26 +182,6 @@ export const LoginScreen: React.FC = () => {
         return;
       }
       setInfoMessage(`Verification code sent to +91 ${cleanPhone}`);
-    }
-  };
-
-  // One-tap Dummy/Test Login (fast 1-call path for existing account, falls back to sendOtp+verify for new phone)
-  const handleDummyTestLogin = async () => {
-    const cleanPhone = phone.replace(/[^0-9]/g, '');
-    const targetPhone = cleanPhone.length === 10 ? cleanPhone : '9876543210';
-    setLoading(true);
-    setTermsError(null);
-    try {
-      try {
-        await verifyOtp(targetPhone, '123456');
-      } catch {
-        await sendOtp(targetPhone);
-        await verifyOtp(targetPhone, '123456');
-      }
-    } catch (err: any) {
-      Alert.alert('Test Login Failed', err?.message || 'Unable to sign in with test account.');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -413,24 +393,6 @@ export const LoginScreen: React.FC = () => {
                         )}
                       </ScalePressable>
 
-                      <TouchableOpacity
-                        style={{
-                          marginTop: 10,
-                          paddingVertical: 11,
-                          borderRadius: 14,
-                          borderWidth: 1,
-                          borderColor: '#fed7aa',
-                          backgroundColor: '#fff7ed',
-                          alignItems: 'center',
-                        }}
-                        onPress={handleDummyTestLogin}
-                        disabled={loading}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#c2410c' }}>
-                          🧪 Dummy Test Login (For Razorpay & QA)
-                        </Text>
-                      </TouchableOpacity>
                     </View>
                   ) : (
                     /* Step 2: 6-Digit OTP Input */

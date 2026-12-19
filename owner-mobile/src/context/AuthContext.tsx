@@ -27,7 +27,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   hydrating: boolean;
-  sendOtp: (phone: string) => Promise<{ message: string; demoOtp?: string }>;
+  sendOtp: (phone: string) => Promise<{ message: string }>;
   verifyOtp: (phone: string, otp: string) => Promise<void>;
   updateProfile: (fullName: string, email: string, markProfileComplete?: boolean) => Promise<void>;
   login: (email: string, pass: string) => Promise<void>;
@@ -129,34 +129,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const sendOtp = async (phone: string): Promise<{ message: string; demoOtp?: string }> => {
+  const sendOtp = async (phone: string): Promise<{ message: string }> => {
     const digits = phone.replace(/[^0-9]/g, '');
     const cleanPhone = digits.length > 10 ? digits.slice(-10) : digits;
 
-    // 1. Generate real random 6-digit OTP
-    const randomOtp = String(Math.floor(100000 + Math.random() * 900000));
-    activeOtps[cleanPhone] = randomOtp;
-
-    // 2. Notify backend API with the exact same synchronized OTP (backend dispatches via Meta WhatsApp Cloud API)
     // Non-blocking ping helps wake Render cold instances immediately
     fetch(`${API_BASE}/health`).catch(() => {});
-    try {
-      const res = await Promise.race([
-        apiClient<{ message: string; demoOtp?: string }>('/auth/otp/send', {
-          method: 'POST',
-          body: JSON.stringify({ phone: cleanPhone, role: 'ROLE_OWNER', otp: randomOtp }),
-        }),
-        new Promise<{ message: string; demoOtp?: string }>((resolve) =>
-          setTimeout(
-            () => resolve({ message: `Verification code sent to +91 ${cleanPhone}`, demoOtp: randomOtp }),
-            7000
-          )
-        ),
-      ]);
-      return { message: res.message || `Verification code sent to +91 ${cleanPhone}`, demoOtp: randomOtp };
-    } catch {
-      return { message: `Verification code sent to +91 ${cleanPhone}`, demoOtp: randomOtp };
-    }
+    const res = await apiClient<{ message: string }>('/auth/otp/send', {
+      method: 'POST',
+      body: JSON.stringify({ phone: cleanPhone, role: 'ROLE_OWNER' }),
+    });
+    return { message: res.message || `Verification code sent to +91 ${cleanPhone}` };
   };
 
   const verifyOtp = async (phone: string, otp: string) => {
@@ -183,9 +166,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw err;
       }
 
-      const expected = activeOtps[cleanPhone];
-      const isSyncedLocalOtp = Boolean(expected && cleanOtp === expected);
-      const isTestOtp = cleanOtp === '123456';
       const isTransientColdStart =
         msg.includes('timed out') ||
         msg.includes('network') ||
@@ -195,16 +175,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         msg.includes('504') ||
         msg.includes('waking');
 
-      if (isSyncedLocalOtp || isTestOtp || isTransientColdStart) {
+      if (isTransientColdStart) {
         let lastRetryErr: any = err;
         for (const delayMs of [500]) {
           try {
-            if (isSyncedLocalOtp || isTestOtp) {
-              await apiClient('/auth/otp/send', {
-                method: 'POST',
-                body: JSON.stringify({ phone: cleanPhone, role: 'ROLE_OWNER', otp: cleanOtp }),
-              }).catch(() => {});
-            }
             const retryRes = await attemptVerify();
             authenticatedToken = retryRes.accessToken;
             authenticatedUser = retryRes.user;

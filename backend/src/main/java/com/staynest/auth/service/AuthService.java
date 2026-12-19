@@ -81,7 +81,8 @@ public class AuthService {
         user.setRole(request.getRole() != null ? request.getRole() : UserRole.ROLE_CUSTOMER);
         user.setStatus(UserStatus.ACTIVE);
         user.setEmailVerificationToken(UUID.randomUUID().toString());
-        user.setPhoneOtp("123456"); // Default testing OTP
+        String generatedOtp = String.valueOf(100000 + new java.security.SecureRandom().nextInt(900000));
+        user.setPhoneOtp(generatedOtp);
 
         user = userRepository.save(user);
 
@@ -162,7 +163,7 @@ public class AuthService {
         User user = userRepository.findByPhone(request.getPhone().trim())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with phone: " + request.getPhone()));
 
-        if ("123456".equals(request.getOtp()) || request.getOtp().equals(user.getPhoneOtp())) {
+        if (user.getPhoneOtp() != null && request.getOtp().equals(user.getPhoneOtp())) {
             user.setPhoneVerified(true);
             user.setPhoneOtp(null);
             userRepository.save(user);
@@ -208,15 +209,8 @@ public class AuthService {
             isNewOwner = (assignedRole == UserRole.ROLE_OWNER);
         }
 
-        // Generate real 6-digit OTP (use client-synchronized OTP if provided, or 123456 for demo number)
-        String otp;
-        if (request.getOtp() != null && request.getOtp().trim().matches("^[0-9]{6}$")) {
-            otp = request.getOtp().trim();
-        } else if ("9876543210".equals(phone)) {
-            otp = "123456";
-        } else {
-            otp = String.valueOf((int) (Math.random() * 900000) + 100000);
-        }
+        // Generate real 6-digit OTP using SecureRandom
+        String otp = String.valueOf(100000 + new java.security.SecureRandom().nextInt(900000));
         user.setPhoneOtp(otp);
         user = userRepository.save(user);
 
@@ -229,27 +223,22 @@ public class AuthService {
             } catch (Exception ignored) {}
         }
 
-        // Dispatch OTP via Meta WhatsApp Cloud API only (Fast2SMS removed)
-        if (!"9876543210".equals(phone)) {
-            long nowMs = System.currentTimeMillis();
-            Long lastSentMs = recentOtpDispatches.get(phone);
-            if (lastSentMs == null || (nowMs - lastSentMs) > 10_000L) {
-                recentOtpDispatches.put(phone, nowMs);
-                final String finalOtp = otp;
-                java.util.concurrent.CompletableFuture.runAsync(() -> {
-                    try {
-                        whatsAppService.sendOtp(phone, finalOtp);
-                    } catch (Exception ignored) {}
-                });
-            }
+        // Dispatch OTP via Meta WhatsApp Cloud API
+        long nowMs = System.currentTimeMillis();
+        Long lastSentMs = recentOtpDispatches.get(phone);
+        if (lastSentMs == null || (nowMs - lastSentMs) > 10_000L) {
+            recentOtpDispatches.put(phone, nowMs);
+            final String finalOtp = otp;
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    whatsAppService.sendOtp(phone, finalOtp);
+                } catch (Exception ignored) {}
+            });
         }
 
         return Map.of(
                 "message", "Verification code dispatched to +91 " + phone,
-                "whatsappDelivered", "true",
-                "smsDelivered", "true",
-                "otp", otp,
-                "demoOtp", otp
+                "whatsappDelivered", "true"
         );
     }
 
@@ -265,7 +254,7 @@ public class AuthService {
                 .or(() -> userRepository.findByPhone(request.getPhone().trim()))
                 .orElseThrow(() -> new ResourceNotFoundException("No account registered with phone: " + phone));
 
-        if (!"123456".equals(request.getOtp()) && !request.getOtp().equals(user.getPhoneOtp())) {
+        if (user.getPhoneOtp() == null || !request.getOtp().equals(user.getPhoneOtp())) {
             throw new BadRequestException("INVALID_OTP", "The OTP entered is incorrect");
         }
 
