@@ -3,6 +3,7 @@ import { Navbar } from './components/layout/Navbar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { ExplorePage } from './pages/public/ExplorePage';
 import { PublicIssueReportPage } from './pages/public/PublicIssueReportPage';
+import { PublicPayPage } from './pages/public/PublicPayPage';
 import { OwnerDashboard } from './pages/owner/OwnerDashboard';
 import { TenantDashboard } from './pages/tenant/TenantDashboard';
 import {
@@ -60,6 +61,19 @@ const resolveQrReportFromLocation = (): { propertyId: string; propertyName: stri
   return null;
 };
 
+const resolvePayTokenFromLocation = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const queryToken = params.get('pay');
+  if (queryToken && queryToken.trim()) return queryToken.trim();
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  if (path.toLowerCase().startsWith('pay/')) {
+    const tokenPart = decodeURIComponent(path.slice(4)).trim();
+    if (tokenPart) return tokenPart;
+  }
+  return null;
+};
+
 export const App: React.FC = () => {
   const { user, isOwner } = useAuth();
 
@@ -75,6 +89,7 @@ export const App: React.FC = () => {
   const [qrReportParams, setQrReportParams] = useState<{ propertyId: string; propertyName: string } | null>(() =>
     resolveQrReportFromLocation()
   );
+  const [payToken, setPayToken] = useState<string | null>(() => resolvePayTokenFromLocation());
   const [webBootSplash, setWebBootSplash] = useState(true);
 
   useEffect(() => {
@@ -86,6 +101,7 @@ export const App: React.FC = () => {
     const syncFromUrl = () => {
       setComplianceSlug(resolveComplianceFromLocation());
       setQrReportParams(resolveQrReportFromLocation());
+      setPayToken(resolvePayTokenFromLocation());
       setSelectedPropertyId(resolvePropertyRefFromLocation());
     };
     window.addEventListener('popstate', syncFromUrl);
@@ -135,7 +151,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1A1A1A]">
-      {webBootSplash && !qrReportParams && (
+      {webBootSplash && !qrReportParams && !payToken && (
         <div className="fixed inset-0 z-[9999] bg-[#FAF9F6] flex flex-col items-center justify-center transition-opacity duration-300">
           <style>{`
             @keyframes staynestsLogo3D {
@@ -162,6 +178,7 @@ export const App: React.FC = () => {
       <Navbar
         activeTab={activeTab as any}
         setActiveTab={(tab) => {
+          setPayToken(null);
           navigateCompliance(null);
           navigateToProperty(null);
           setActiveTab(tab as any);
@@ -171,7 +188,15 @@ export const App: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="flex-grow flex flex-col">
-        {qrReportParams ? (
+        {payToken ? (
+          <PublicPayPage
+            token={payToken}
+            onBackHome={() => {
+              setPayToken(null);
+              if (typeof window !== 'undefined') window.history.pushState({}, '', '/');
+            }}
+          />
+        ) : qrReportParams ? (
           <PublicIssueReportPage
             propertyId={qrReportParams.propertyId}
             propertyName={qrReportParams.propertyName}

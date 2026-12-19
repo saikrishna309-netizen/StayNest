@@ -43,15 +43,6 @@
         "ACCESS_COARSE_LOCATION"
       ]
     },
-    "web": {
-      "bundler": "metro",
-      "output": "single",
-      "favicon": "./assets/icon.png",
-      "name": "StayNests - PG Owner Portal",
-      "shortName": "StayNests Owner",
-      "themeColor": "#EA580C",
-      "backgroundColor": "#FAF7F4"
-    },
     "plugins": [
       "./plugins/withUpiQueries",
       [

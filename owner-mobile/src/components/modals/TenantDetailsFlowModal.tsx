@@ -52,6 +52,7 @@ interface TenantDetailsFlowModalProps {
   onClose: () => void;
   onWhatsApp?: (tenant: Tenant) => void;
   onSendReminder: (tenant: Tenant) => void;
+  onSendPayLink?: (tenant: Tenant) => void;
   onOpenInvoice: (tenant: Tenant) => void;
   onOpenAgreement: (tenant: Tenant) => void;
   onCheckout: (tenant: Tenant) => void;
@@ -222,6 +223,7 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
   summary,
   onClose,
   onSendReminder,
+  onSendPayLink,
   onOpenInvoice,
   onOpenAgreement,
   onCheckout,
@@ -585,26 +587,49 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                     </Text>
 
                     {summary.dueRent > 0 ? (
-                      <View style={styles.twoColBtns}>
-                        <TouchableOpacity
-                          style={styles.outlineOrangeBtn}
-                          onPress={() => {
-                            setManualPayAmount(String(summary.dueRent));
-                            setScreen('RECORD_PAYMENT');
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.solidOrangeBtn}
-                          onPress={() => onSendReminder(tenant)}
-                          activeOpacity={0.85}
-                        >
-                          <SendPlaneIcon size={14} color="#FFFFFF" />
-                          <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
-                        </TouchableOpacity>
-                      </View>
+                      <>
+                        <View style={styles.twoColBtns}>
+                          <TouchableOpacity
+                            style={styles.outlineOrangeBtn}
+                            onPress={() => {
+                              setManualPayAmount(String(summary.dueRent));
+                              setScreen('RECORD_PAYMENT');
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.solidOrangeBtn}
+                            onPress={() => onSendReminder(tenant)}
+                            activeOpacity={0.85}
+                          >
+                            <SendPlaneIcon size={14} color="#FFFFFF" />
+                            <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {onSendPayLink ? (
+                          <TouchableOpacity
+                            style={[
+                              styles.outlineOrangeBtn,
+                              {
+                                marginTop: 10,
+                                borderColor: '#16A34A',
+                                backgroundColor: '#ECFDF5',
+                                flex: 0,
+                                flexDirection: 'row',
+                                gap: 6,
+                              },
+                            ]}
+                            onPress={() => onSendPayLink(tenant)}
+                            activeOpacity={0.85}
+                          >
+                            <Text style={[styles.outlineOrangeBtnText, { color: '#15803D' }]}>
+                              🔗 Share ₹0-Fee UPI Pay Link (UTR Tracking)
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </>
                     ) : (
                       <TouchableOpacity
                         style={[styles.solidOrangeBtn, { backgroundColor: '#16A34A', flex: 0 }]}
@@ -802,21 +827,42 @@ export const TenantDetailsFlowModal: React.FC<TenantDetailsFlowModalProps> = ({
                         </View>
                       </View>
                       {summary.dueRent > 0 && (
-                        <View style={[styles.twoColBtns, { marginTop: 14 }]}>
-                          <TouchableOpacity
-                            style={styles.outlineOrangeBtn}
-                            onPress={() => {
-                              setManualPayAmount(String(summary.dueRent));
-                              setScreen('RECORD_PAYMENT');
-                            }}
-                          >
-                            <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity style={styles.solidOrangeBtn} onPress={() => onSendReminder(tenant)}>
-                            <SendPlaneIcon size={14} color="#FFFFFF" />
-                            <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
-                          </TouchableOpacity>
-                        </View>
+                        <>
+                          <View style={[styles.twoColBtns, { marginTop: 14 }]}>
+                            <TouchableOpacity
+                              style={styles.outlineOrangeBtn}
+                              onPress={() => {
+                                setManualPayAmount(String(summary.dueRent));
+                                setScreen('RECORD_PAYMENT');
+                              }}
+                            >
+                              <Text style={styles.outlineOrangeBtnText}>Record payment</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={styles.solidOrangeBtn} onPress={() => onSendReminder(tenant)}>
+                              <SendPlaneIcon size={14} color="#FFFFFF" />
+                              <Text style={styles.solidOrangeBtnText}>Send reminder</Text>
+                            </TouchableOpacity>
+                          </View>
+                          {onSendPayLink ? (
+                            <TouchableOpacity
+                              style={[
+                                styles.outlineOrangeBtn,
+                                {
+                                  marginTop: 10,
+                                  borderColor: '#16A34A',
+                                  backgroundColor: '#ECFDF5',
+                                  flex: 0,
+                                },
+                              ]}
+                              onPress={() => onSendPayLink(tenant)}
+                              activeOpacity={0.85}
+                            >
+                              <Text style={[styles.outlineOrangeBtnText, { color: '#15803D' }]}>
+                                🔗 Share ₹0-Fee UPI Pay Link (UTR Tracking)
+                              </Text>
+                            </TouchableOpacity>
+                          ) : null}
+                        </>
                       )}
                     </View>
                   )}

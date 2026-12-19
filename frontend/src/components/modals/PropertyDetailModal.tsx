@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { propertyApi } from '../../api/property.api';
 import { bookingApi } from '../../api/booking.api';
 import { PropertyDetail, PropertySummary, ResidentEnquiry } from '../../types';
@@ -216,6 +216,10 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
   // Local held bed IDs set
   const [localHeldBedIds, setLocalHeldBedIds] = useState<Set<string>>(new Set());
 
+  // PG Gallery Carousel & Fullscreen Lightbox state
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [galleryLightboxOpen, setGalleryLightboxOpen] = useState(false);
+
   useEffect(() => {
     if (user) {
       setCustomerName(user.fullName || '');
@@ -234,6 +238,8 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
       }
       setRelatedPgs(initialPool.filter((p) => !matchesPropertyRef(p, propertyId)));
 
+      setActivePhotoIndex(0);
+      setGalleryLightboxOpen(false);
       loadProperty(propertyId);
       // Refresh Related PGs from live backend in background
       propertyApi
@@ -697,6 +703,36 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     );
   }
 
+  const galleryPhotos = useMemo(() => {
+    if (!property) return [];
+    const seenUrls = new Set<string>();
+    const list: Array<{ photoUrl: string; caption: string }> = [];
+    const addPhoto = (rawUrl?: string | null, caption?: string) => {
+      const clean = sanitizeWebPhotoUrl(rawUrl || undefined);
+      if (!clean || seenUrls.has(clean)) return;
+      seenUrls.add(clean);
+      list.push({ photoUrl: clean, caption: caption || property.name });
+    };
+
+    addPhoto(property.primaryPhotoUrl, `${property.name} Cover`);
+    (property.photos || []).forEach((ph, idx) => {
+      addPhoto(ph.photoUrl, ph.caption || `${property.name} Photo ${idx + 1}`);
+    });
+    (property.rooms || []).forEach((rm: any) => {
+      (rm.photos || []).forEach((url: string, idx: number) => {
+        addPhoto(url, `Room ${rm.roomNumber} Photo ${idx + 1}`);
+      });
+      (rm.beds || []).forEach((b: any) => {
+        addPhoto(b.photo, `Room ${rm.roomNumber} • ${b.bedLabel || 'Bed'}`);
+      });
+    });
+    return list;
+  }, [property]);
+
+  const safePhotoIndex = galleryPhotos.length > 0 ? Math.min(activePhotoIndex, galleryPhotos.length - 1) : 0;
+  const activeHeroPhoto = galleryPhotos[safePhotoIndex]?.photoUrl || sanitizeWebPhotoUrl(property.primaryPhotoUrl);
+  const activeHeroCaption = galleryPhotos[safePhotoIndex]?.caption || property.name;
+
   const floors = Array.from(new Set((property.rooms || []).map((r) => r.floorNumber || 1))).sort(
     (a, b) => a - b
   );
@@ -829,17 +865,18 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
         <div className="p-6 md:p-8 space-y-6">
           {/* Header Banner - Amenities beside image & Google Maps Address (Requirement 4) */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-            {/* Left: Image Container */}
-            <div className="md:col-span-5 w-full space-y-2.5">
-              <div className="w-full h-52 md:h-60 rounded-2xl overflow-hidden shadow-sm bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/60 to-[#EFE8DC] relative group border border-[#EAE6DF]">
-                {sanitizeWebPhotoUrl(property.primaryPhotoUrl) ? (
+            {/* Left: Interactive PG Photo Gallery */}
+            <div className="md:col-span-5 w-full space-y-3">
+              <div className="w-full h-56 md:h-64 rounded-2xl overflow-hidden shadow-sm bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/60 to-[#EFE8DC] relative group border border-[#EAE6DF]">
+                {activeHeroPhoto ? (
                   <img
-                    src={sanitizeWebPhotoUrl(property.primaryPhotoUrl)}
-                    alt={property.name}
+                    src={activeHeroPhoto}
+                    alt={activeHeroCaption}
+                    onClick={() => setGalleryLightboxOpen(true)}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                     }}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-cover cursor-zoom-in group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-[#FFF7ED] via-[#FEF3C7]/70 to-[#EFE8DC] text-slate-400">
@@ -847,7 +884,8 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500">No Photo Added</span>
                   </div>
                 )}
-                <div className="absolute top-2.5 left-2.5 flex gap-1.5">
+
+                <div className="absolute top-2.5 left-2.5 flex gap-1.5 pointer-events-none">
                   <span className="text-[10px] uppercase font-extrabold px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md text-brand-700 shadow-sm flex items-center gap-1.5">
                     {property.genderPolicy === 'BOYS' ? (
                       <><i className="fa-solid fa-person text-brand-600"></i> Gents PG</>
@@ -861,26 +899,84 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
                     <i className="fa-solid fa-check text-[9px]"></i> Verified
                   </span>
                 </div>
-                <div className="absolute bottom-2.5 right-2.5 bg-slate-900/90 backdrop-blur-md text-white text-xs font-black px-3 py-1.5 rounded-xl shadow-lg">
+
+                {galleryPhotos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActivePhotoIndex((prev) => (prev - 1 + galleryPhotos.length) % galleryPhotos.length);
+                      }}
+                      aria-label="Previous PG photo"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md flex items-center justify-center transition"
+                    >
+                      <i className="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActivePhotoIndex((prev) => (prev + 1) % galleryPhotos.length);
+                      }}
+                      aria-label="Next PG photo"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-md flex items-center justify-center transition"
+                    >
+                      <i className="fa-solid fa-chevron-right text-xs"></i>
+                    </button>
+                  </>
+                )}
+
+                {galleryPhotos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setGalleryLightboxOpen(true)}
+                    className="absolute bottom-2.5 left-2.5 bg-slate-900/85 hover:bg-slate-900 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1.5 rounded-xl shadow-md flex items-center gap-1.5"
+                  >
+                    <i className="fa-regular fa-images text-[#FDBA74] text-[10px]"></i>
+                    <span>
+                      {safePhotoIndex + 1} / {galleryPhotos.length} Gallery
+                    </span>
+                  </button>
+                )}
+
+                <div className="absolute bottom-2.5 right-2.5 bg-slate-900/90 backdrop-blur-md text-white text-xs font-black px-3 py-1.5 rounded-xl shadow-lg pointer-events-none">
                   ₹{(property.startingPricePaise / 100).toLocaleString('en-IN')} <span className="text-[10px] font-normal text-slate-300">/mo</span>
                 </div>
               </div>
-              {property.photos && property.photos.length > 1 && (
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-                  {property.photos.map((ph, idx) => (
+
+              {galleryPhotos.length > 0 && (
+                <div className="rounded-2xl bg-[#FAF9F6] border border-[#EAE6DF] p-2.5 space-y-2">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-[11px] font-extrabold text-slate-700 flex items-center gap-1.5">
+                      <i className="fa-regular fa-images text-[#EA580C]"></i>
+                      <span>PG Photo Gallery ({galleryPhotos.length})</span>
+                    </span>
                     <button
-                      key={ph.id || idx}
                       type="button"
-                      onClick={() => setProperty((prev) => (prev ? { ...prev, primaryPhotoUrl: ph.photoUrl } : prev))}
-                      className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 transition ${
-                        property.primaryPhotoUrl === ph.photoUrl
-                          ? 'border-[#EA580C] shadow-sm'
-                          : 'border-[#EAE6DF] opacity-80 hover:opacity-100'
-                      }`}
+                      onClick={() => setGalleryLightboxOpen(true)}
+                      className="text-[11px] font-bold text-[#EA580C] hover:underline"
                     >
-                      <img src={ph.photoUrl} alt={ph.caption || `${property.name} photo ${idx + 1}`} className="w-full h-full object-cover" />
+                      View Fullscreen ↗
                     </button>
-                  ))}
+                  </div>
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                    {galleryPhotos.map((ph, idx) => (
+                      <button
+                        key={`${ph.photoUrl.slice(0, 32)}-${idx}`}
+                        type="button"
+                        onClick={() => setActivePhotoIndex(idx)}
+                        className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 transition ${
+                          safePhotoIndex === idx
+                            ? 'border-[#EA580C] shadow-sm scale-[1.03]'
+                            : 'border-[#EAE6DF] opacity-80 hover:opacity-100'
+                        }`}
+                        title={ph.caption}
+                      >
+                        <img src={ph.photoUrl} alt={ph.caption} className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -1420,6 +1516,77 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
             })}
           </div>
         </section>
+      )}
+      {/* Fullscreen PG Photo Gallery Lightbox */}
+      {galleryLightboxOpen && galleryPhotos.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex flex-col items-center justify-between p-4 sm:p-6"
+          onClick={() => setGalleryLightboxOpen(false)}
+        >
+          <div className="w-full max-w-4xl flex items-center justify-between text-white" onClick={(e) => e.stopPropagation()}>
+            <div>
+              <h4 className="text-sm sm:text-base font-extrabold">{property.name}</h4>
+              <p className="text-xs text-slate-300">
+                {activeHeroCaption} ({safePhotoIndex + 1} of {galleryPhotos.length})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGalleryLightboxOpen(false)}
+              className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+              aria-label="Close gallery"
+            >
+              <i className="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <div
+            className="relative w-full max-w-4xl flex-1 flex items-center justify-center my-4 min-h-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={activeHeroPhoto}
+              alt={activeHeroCaption}
+              className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+            {galleryPhotos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActivePhotoIndex((prev) => (prev - 1 + galleryPhotos.length) % galleryPhotos.length)}
+                  className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center"
+                >
+                  <i className="fa-solid fa-chevron-left"></i>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePhotoIndex((prev) => (prev + 1) % galleryPhotos.length)}
+                  className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-lg flex items-center justify-center"
+                >
+                  <i className="fa-solid fa-chevron-right"></i>
+                </button>
+              </>
+            )}
+          </div>
+
+          <div
+            className="w-full max-w-4xl flex items-center justify-center gap-2 overflow-x-auto no-scrollbar pb-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {galleryPhotos.map((ph, idx) => (
+              <button
+                key={`lb-${idx}`}
+                type="button"
+                onClick={() => setActivePhotoIndex(idx)}
+                className={`shrink-0 w-16 h-12 rounded-xl overflow-hidden border-2 transition ${
+                  safePhotoIndex === idx ? 'border-[#EA580C] scale-105' : 'border-white/25 opacity-70 hover:opacity-100'
+                }`}
+              >
+                <img src={ph.photoUrl} alt={ph.caption} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );

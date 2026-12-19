@@ -42,6 +42,7 @@ import { LocationPickerModal } from '../components/modals/LocationPickerModal';
 import { DashboardSkeleton } from '../components/SkeletonLoader';
 import { showGlassSuccess } from '../components/glass/GlassSuccessModal';
 import { RentDueSection } from '../components/RentDueSection';
+import { UpiProofVerificationSection } from '../components/UpiProofVerificationSection';
 import { QuickActionsGrid } from '../components/dashboard/QuickActionsGrid';
 import { QrCodeIcon } from '../components/icons/LucideIcons';
 import { buildResidentReportUrl } from '../services/reportUrlService';
@@ -66,7 +67,17 @@ import { pickMultipleImagesFromDevice } from '../utils/imagePicker';
 import { fetchCurrentPropertyLocation } from '../utils/locationHelper';
 import { emitDataChanged, emitMonthChanged, emitOpenAddExpense, onDataChanged, onMonthChanged, onScrollToTop } from '../utils/appEvents';
 import { isValidUuid } from '../services/propertyDataService';
-import { buildRentReminderMessage, getOwnerPayoutDetails } from '../services/upiPaymentService';
+import {
+  approveOwnerUpiProof,
+  buildRentReminderMessage,
+  getOwnerPayoutDetails,
+  listOwnerUpiProofs,
+  reconcileApprovedUpiProofLocally,
+  rejectOwnerUpiProof,
+  shareRentPayLinkWorkflow,
+  syncOwnerPayoutFromBackend,
+  UpiProofItem,
+} from '../services/upiPaymentService';
 import {
   ReminderCooldownMap,
   resolveReminderPropertyName,
@@ -292,48 +303,87 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const [gatewayProcessing, setGatewayProcessing] = useState(false);
   const [selectedGatewayApp, setSelectedGatewayApp] = useState<'GPAY' | 'PHONEPE' | 'PAYTM' | 'BHIM' | 'CARD'>('GPAY');
   const [reminderCooldownMap, setReminderCooldownMap] = useState<ReminderCooldownMap>({});
+  const [pendingUpiProofs, setPendingUpiProofs] = useState<UpiProofItem[]>([]);
+  const [ownerUpiId, setOwnerUpiId] = useState('');
 
   useEffect(() => {
     syncReminderStatusFromServer().then((res) => {
       if (res?.cooldownMap) setReminderCooldownMap(res.cooldownMap);
     });
+    syncOwnerPayoutFromBackend().then((p) => {
+      if (p?.upiId) setOwnerUpiId(p.upiId);
+    });
+    listOwnerUpiProofs('PENDING_APPROVAL').then((r) => {
+      setPendingUpiProofs(r.proofs || []);
+    });
   }, []);
 
-  // Trigger automated WhatsApp reminder with direct UPI payment link to owner
+  const handleApproveUpiProof = async (proof: UpiProofItem) => {
+    try {
+      const res = await approveOwnerUpiProof(proof.id);
+      const actualPgName = proof.propertyName || activePropertyName || 'StayNests PG';
+      const { updatedTenants, receiptData } = await reconcileApprovedUpiProofLocally({
+        proof: { ...proof, propertyName: actualPgName },
+        receiptNumber: res.receiptNumber,
+        tenants,
+        selectedMonth,
+        monthLabel: selectedMonthOption?.label,
+        ownerName: user?.fullName || 'Property Manager',
+        ownerPhone: user?.phone || '',
+      });
+      setTenants(updatedTenants);
+      setPendingUpiProofs((prev) => prev.filter((p) => p.id !== proof.id));
+      setPendingReceiptData(receiptData);
+      setShowReceiptModal(true);
+      loadData(true, true);
+    } catch (err: any) {
+      Alert.alert('Verification Failed', err?.message || 'Could not approve UPI payment proof right now.');
+    }
+  };
+
+  const handleRejectUpiProof = async (proof: UpiProofItem, reason: string) => {
+    try {
+      await rejectOwnerUpiProof(proof.id, reason);
+      setPendingUpiProofs((prev) => prev.filter((p) => p.id !== proof.id));
+      Alert.alert('Marked Not Received', `${proof.tenantName} can now recheck and submit the correct UTR on their pay link.`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not update payment proof.');
+    }
+  };
+
+  // Trigger automated WhatsApp reminder with tracked ₹0-fee UPI payment link
   const handleSendWhatsAppWithPaymentLink = async (tenant: Tenant) => {
     const totalRent = tenant.monthlyRentPaise ? Math.round(tenant.monthlyRentPaise / 100) : 8500;
-    const dueRent = typeof tenant.outstandingPaise === 'number'
+    const rentDue = typeof tenant.outstandingPaise === 'number'
       ? Math.round(tenant.outstandingPaise / 100)
       : (tenant.rentStatus === 'PAID' ? 0 : totalRent);
+    const depositDue = typeof (tenant as any).depositDuePaise === 'number'
+      ? Math.round((tenant as any).depositDuePaise / 100)
+      : 0;
+    const electricityDue = typeof (tenant as any).electricityDuePaise === 'number'
+      ? Math.max(0, Math.round((tenant as any).electricityDuePaise / 100))
+      : 0;
+    const totalDue = rentDue + depositDue + electricityDue;
 
-    const cleanPhone = tenant.phone.replace(/[^0-9]/g, '');
-    const payout = await getOwnerPayoutDetails();
-    const ownerUpi = payout.upiId?.trim() || '9876543210@upi';
     const ownerName = user?.fullName || 'PG Owner';
-    const actualPgName = resolveReminderPropertyName(tenant.propertyName, properties, tenant.propertyId);
-
-    const webPayUrl = `https://staynests.com/pay?t=${tenant.id}&amt=${dueRent}&pa=${ownerUpi}`;
-
-    const message = `📢 *${actualPgName} — Rent Payment Reminder*\n\nHello ${tenant.fullName}!\nYour monthly PG rent for *Room ${tenant.roomNumber || '101'}*, ${actualPgName} is pending.\n\n• *Balance Due: ₹${dueRent.toLocaleString('en-IN')}*\n• Total Rent: ₹${totalRent.toLocaleString('en-IN')}\n\n💳 *Direct UPI Payment Link (0% Free):*\nTap to pay directly to Owner via Google Pay, PhonePe, or Paytm:\n👉 ${webPayUrl}\n\nOwner UPI VPA: *${ownerUpi}*\n\n— *${ownerName}* (${actualPgName})\nhttps://staynests.com`;
+    const actualPgName = resolveReminderPropertyName(tenant.propertyName, properties, tenant.propertyId, activePropertyName);
+    const parts: string[] = [];
+    if (rentDue > 0) parts.push(`Rent ₹${rentDue.toLocaleString('en-IN')}`);
+    if (electricityDue > 0) parts.push(`Electricity ₹${electricityDue.toLocaleString('en-IN')}`);
+    if (depositDue > 0) parts.push(`Deposit Due ₹${depositDue.toLocaleString('en-IN')}`);
 
     try {
-      const params = new URLSearchParams();
-      params.append('token', '4kcul3wmcwdoh5d0');
-      params.append('to', `+91${cleanPhone}`);
-      params.append('body', message);
-
-      await fetch('https://api.ultramsg.com/instance197383/messages/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: params.toString(),
+      await shareRentPayLinkWorkflow({
+        tenant,
+        propertyName: actualPgName,
+        ownerName,
+        billingMonthLabel: selectedMonthOption?.label || 'Current Month',
+        dueRupees: totalDue,
+        breakdown: parts.join(', '),
+        onMissingUpi: () => onNavigateTab?.('profile'),
       });
-
-      Alert.alert(
-        'WhatsApp Payment Link Delivered! 💬',
-        `Direct WhatsApp reminder with 0% fee UPI payment link sent to ${tenant.fullName} (+91 ${cleanPhone})!\n\nWhen resident pays, funds go directly to your account: ${ownerUpi}.`
-      );
-    } catch {
-      Alert.alert('Notice', `WhatsApp reminder dispatched to ${tenant.fullName}.`);
+    } catch (err: any) {
+      Alert.alert('Could Not Create Pay Link', err?.message || 'Please check your UPI ID in Profile and try again.');
     }
   };
 
@@ -437,27 +487,23 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       fastDataCache.invalidateAll();
       emitDataChanged();
 
-      // 6. Send automated WhatsApp confirmation receipt
-      try {
-        const params = new URLSearchParams();
-        params.append('token', '4kcul3wmcwdoh5d0');
-        params.append('to', `+91${cleanPhone}`);
-        params.append(
-          'body',
-          `🎉 *StayNests Rent Payment Successful!* 🧾\n\nHello ${t.fullName}!\nYour rent payment of *₹${dueRent.toLocaleString('en-IN')}* for Room ${t.roomNumber || '101'} has been successfully credited directly to the Owner's account.\n\n• Transaction Mode: ${selectedGatewayApp}\n• Balance Due: *₹0 (Fully Paid)*\n• Date: ${new Date().toLocaleDateString('en-GB')}\n\nThank you for paying on time!\n— *Ramesh PG (StayNests)*`
-        );
-        fetch('https://api.ultramsg.com/instance197383/messages/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: params.toString(),
-        }).catch(() => {});
-      } catch {}
-
       setSelectedTenantForGateway(null);
-      Alert.alert(
-        'Payment Successful! 🎉',
-        `₹${dueRent.toLocaleString('en-IN')} successfully credited to Owner account via ${selectedGatewayApp}!\n\nResident ${t.fullName} marked as PAID with ₹0 balance due across all screens.`
-      );
+      const actualPgName = resolveReminderPropertyName(t.propertyName, properties, t.propertyId, activePropertyName);
+      setPendingReceiptData({
+        receiptNumber: generateReceiptNumber(t.id),
+        tenantName: t.fullName,
+        tenantPhone: t.phone,
+        propertyName: actualPgName,
+        roomNumber: t.roomNumber,
+        amountPaise: dueRent * 100,
+        paymentMethod: selectedGatewayApp,
+        paymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        rentMonth: selectedMonthOption?.label || new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+        outstandingBalancePaise: 0,
+        ownerName: user?.fullName || 'Property Manager',
+        ownerPhone: user?.phone || '',
+      });
+      setShowReceiptModal(true);
     } else {
       Alert.alert(
         'Payment Failed / Cancelled ⚠️',
@@ -1126,7 +1172,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     try {
       // Parallel batch fetching for maximum speed (always force fresh on initial/explicit/event load)
       const forceFresh = !silent || forceFromEvent || properties.length === 0;
-      const [pRes, tRes, invRes, expRes, localActs, apiActs, billsRes] = await Promise.all([
+      const [pRes, tRes, invRes, expRes, localActs, apiActs, billsRes, proofsRes, payoutRes] = await Promise.all([
         fastDataCache.getProperties(forceFresh),
         fastDataCache.getTenants(forceFresh),
         fastDataCache.getInvoices(forceFresh),
@@ -1134,8 +1180,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         getLoggedActivities(),
         apiClient<ActivityLogItem[]>('/owner/activities?limit=10').catch(() => []),
         getAllMonthlyBills(),
+        listOwnerUpiProofs('PENDING_APPROVAL'),
+        syncOwnerPayoutFromBackend(),
       ]);
       setMonthlyBills(billsRes || []);
+      setPendingUpiProofs(proofsRes?.proofs || []);
+      if (payoutRes?.upiId) setOwnerUpiId(payoutRes.upiId);
       setLoggedActivities(localActs);
       if (Array.isArray(apiActs)) {
         setBackendActivities(apiActs);
@@ -2163,7 +2213,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         ...prev,
         [tenant.id]: result.sentAt || new Date().toISOString(),
       }));
-      Alert.alert('Reminder Sent! ✓', result.message);
+      Alert.alert('Reminder Sent! ✓', result.message, [
+        { text: 'OK' },
+        { text: '🔗 Share ₹0 UPI Pay Link', onPress: () => void handleSendWhatsAppWithPaymentLink(tenant) },
+      ]);
       return;
     }
 
@@ -2968,6 +3021,20 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           );
         })()}
 
+          {/* Section 1B: Pending UPI Proof Verifications */}
+          {pendingUpiProofs.length > 0 && (
+            <View style={{ marginBottom: 18 }}>
+              <UpiProofVerificationSection
+                proofs={pendingUpiProofs}
+                onApprove={async (proof) => {
+                  setShowNotificationsPage(false);
+                  await handleApproveUpiProof(proof);
+                }}
+                onReject={handleRejectUpiProof}
+              />
+            </View>
+          )}
+
           {/* Section 2: Rent Due Alerts */}
           {dueTenants.length > 0 && (
             <>
@@ -3118,10 +3185,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 onPress={() => setShowNotificationsPage(true)}
               >
                 <OutlineBellIcon color="#475569" size={20} />
-                {(pendingEnquiriesCount + (!subscriptionActive && (subState?.trialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE')) ? 1 : 0)) > 0 ? (
+                {(pendingUpiProofs.length + pendingEnquiriesCount + (!subscriptionActive && (subState?.trialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE')) ? 1 : 0)) > 0 ? (
                   <View style={styles.heroBellBadge}>
                     <Text style={styles.heroBellBadgeText}>
-                      {pendingEnquiriesCount + (!subscriptionActive && (subState?.trialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE')) ? 1 : 0)}
+                      {pendingUpiProofs.length + pendingEnquiriesCount + (!subscriptionActive && (subState?.trialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState?.autopayStatus !== 'ACTIVE')) ? 1 : 0)}
                     </Text>
                   </View>
                 ) : null}
@@ -3573,6 +3640,13 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
               Alert.alert('No Tenants', 'Add a tenant first to view receipts.');
             }
           }}
+        />
+
+        {/* ─── 3.9 PENDING UPI PROOFS (0% FEE RESIDENT UTR VERIFICATION) ─── */}
+        <UpiProofVerificationSection
+          proofs={pendingUpiProofs}
+          onApprove={handleApproveUpiProof}
+          onReject={handleRejectUpiProof}
         />
 
         {/* ─── 4. RENT DUE SECTION (WARM ORANGE GLASSMORPHISM) ─── */}
@@ -4030,6 +4104,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                     📩 Send Rent Reminder (WhatsApp / SMS)
                   </Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.sendReminderBtn, { backgroundColor: '#16a34a', marginTop: 8 }]}
+                  onPress={() => {
+                    if (selectedTenantForAction) {
+                      const target = selectedTenantForAction;
+                      setSelectedTenantForAction(null);
+                      void handleSendWhatsAppWithPaymentLink(target);
+                    }
+                  }}
+                >
+                  <Text style={styles.sendReminderBtnText}>
+                    🔗 Share ₹0 UPI Pay Link (staynests.com/pay)
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               {/* ACTION SECTION 2B: DIGITAL RENTAL AGREEMENT */}
@@ -4405,7 +4494,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
                   <Text style={styles.gatewayBillLabel}>Owner Beneficiary:</Text>
                   <Text style={[styles.gatewayBillVal, { color: '#0f172a', fontWeight: '800' }]}>
-                    {user?.fullName || 'Ramesh Kumar'} (9876543210@upi)
+                    {user?.fullName || 'PG Owner'} ({ownerUpiId || 'Set UPI ID in Profile'})
                   </Text>
                 </View>
                 <View style={{ height: 1, backgroundColor: '#e2e8f0', marginVertical: 6 }} />
@@ -4456,6 +4545,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
               {/* Action Buttons */}
               <TouchableOpacity
+                style={[styles.confirmGatewayPayBtn, { backgroundColor: '#16a34a', marginBottom: 10 }]}
+                onPress={() => {
+                  if (selectedTenantForGateway) {
+                    const target = selectedTenantForGateway;
+                    setSelectedTenantForGateway(null);
+                    void handleSendWhatsAppWithPaymentLink(target);
+                  }
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.confirmGatewayPayBtnText}>
+                  🔗 Send ₹0-Fee UPI Pay Link (Resident Submits UTR) →
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
                 style={[styles.confirmGatewayPayBtn, gatewayProcessing && { opacity: 0.7 }]}
                 onPress={() => handleProcessGatewayPayment(true)}
                 disabled={gatewayProcessing}
@@ -4465,7 +4570,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <ActivityIndicator color="#fff" />
                 ) : (
                   <Text style={styles.confirmGatewayPayBtnText}>
-                    Confirm & Update Payment (Auto-Credit Owner) →
+                    Mark Received Manually & Issue Receipt →
                   </Text>
                 )}
               </TouchableOpacity>

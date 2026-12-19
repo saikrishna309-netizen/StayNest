@@ -1,18 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  TouchableOpacity,
-  Text,
-  SafeAreaView,
-  Platform,
-  StatusBar as RNStatusBar,
-  BackHandler,
-  Alert,
-  Modal,
-  Linking,
-  useWindowDimensions,
-} from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, SafeAreaView, Platform, StatusBar as RNStatusBar, BackHandler, Alert, Modal } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
@@ -112,8 +99,7 @@ const MainNavigator: React.FC = () => {
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => new Date().toISOString().slice(0, 7));
   const [registrationSkipped, setRegistrationSkipped] = useState(false);
-  const { width: windowWidth } = useWindowDimensions();
-  const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
+  const [webDeviceMode, setWebDeviceMode] = useState<'MOBILE' | 'DESKTOP'>('DESKTOP');
   const [dashboardResetTrigger, setDashboardResetTrigger] = useState(0);
   const [subState, setSubState] = useState<SubscriptionState | null>(null);
   const [appConfig, setAppConfig] = useState<OwnerAppConfig | null>(null);
@@ -372,43 +358,6 @@ const MainNavigator: React.FC = () => {
     navigateTab('properties');
   };
 
-  const wrapWebShell = (content: React.ReactNode) => {
-    if (Platform.OS !== 'web') {
-      return <View style={styles.container}>{content}</View>;
-    }
-    return (
-      <View style={styles.webOuterWrapper}>
-        {isDesktopWeb && (
-          <View style={styles.webTopBar}>
-            <View style={styles.webBrandRow}>
-              <Text style={styles.webTopBarTitle}>StayNests PG Owner Portal</Text>
-              <View style={styles.webLivePill}>
-                <View style={styles.webLiveDot} />
-                <Text style={styles.webLiveText}>LIVE SYNC</Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={styles.webSearchPgBtn}
-              onPress={() => {
-                if (typeof window !== 'undefined' && typeof window.open === 'function') {
-                  window.open('https://staynests.com', '_blank', 'noopener,noreferrer');
-                } else {
-                  Linking.openURL('https://staynests.com').catch(() => {});
-                }
-              }}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.webSearchPgBtnText}>Explore PGs on staynests.com ↗</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-        <View style={[styles.container, isDesktopWeb && styles.desktopFrameWeb]}>
-          {content}
-        </View>
-      </View>
-    );
-  };
-
   // Render content behind initial 3s 3D splash so Dashboard/Login hydrate cleanly without grey skeleton flashes
   const renderMainContent = () => {
     if (hydrating) {
@@ -470,7 +419,40 @@ const MainNavigator: React.FC = () => {
     if (!isAuthenticated) {
       return (
         <SafeAreaView style={styles.safeArea}>
-          {wrapWebShell(<LoginScreen />)}
+          <View style={styles.webOuterWrapper}>
+            {Platform.OS === 'web' && (
+              <View style={styles.webTopBar}>
+                <Text style={styles.webTopBarTitle}>StayNests PG Owner Web Preview</Text>
+                <View style={styles.webToggleGroup}>
+                  <TouchableOpacity
+                    style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
+                    onPress={() => setWebDeviceMode('MOBILE')}
+                  >
+                    <Text style={[styles.webToggleBtnText, webDeviceMode === 'MOBILE' && styles.webToggleBtnTextActive]}>
+                      📱 Mobile (420px)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.webToggleBtn, webDeviceMode === 'DESKTOP' && styles.webToggleBtnActive]}
+                    onPress={() => setWebDeviceMode('DESKTOP')}
+                  >
+                    <Text style={[styles.webToggleBtnText, webDeviceMode === 'DESKTOP' && styles.webToggleBtnTextActive]}>
+                      💻 Full Web (1200px)
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            <View
+              style={[
+                styles.container,
+                Platform.OS === 'web' && webDeviceMode === 'MOBILE' && styles.mobileFrameWeb,
+                Platform.OS === 'web' && webDeviceMode === 'DESKTOP' && styles.desktopFrameWeb,
+              ]}
+            >
+              <LoginScreen />
+            </View>
+          </View>
         </SafeAreaView>
       );
     }
@@ -479,19 +461,15 @@ const MainNavigator: React.FC = () => {
     // Stays mounted until onComplete is called by the wizard (finishing or skipping)
     if (onboardingSessionActive && !registrationSkipped) {
       return (
-        <SafeAreaView style={styles.safeArea}>
-          {wrapWebShell(
-            <OwnerRegistrationScreen
-              onComplete={(createdProp) => {
-                if (createdProp) {
-                  setSelectedProperty(createdProp);
-                }
-                setOnboardingSessionActive(false);
-                setRegistrationSkipped(true);
-              }}
-            />
-          )}
-        </SafeAreaView>
+        <OwnerRegistrationScreen
+          onComplete={(createdProp) => {
+            if (createdProp) {
+              setSelectedProperty(createdProp);
+            }
+            setOnboardingSessionActive(false);
+            setRegistrationSkipped(true);
+          }}
+        />
       );
     }
 
@@ -499,8 +477,43 @@ const MainNavigator: React.FC = () => {
       <SafeAreaView style={styles.safeArea}>
         <RNStatusBar barStyle="dark-content" />
         <StatusBar style="dark" />
-        {wrapWebShell(
-          <GlassBackground>
+        <View style={styles.webOuterWrapper}>
+          {/* On Web: Switcher bar to toggle between Mobile Frame & Full Desktop Width */}
+          {Platform.OS === 'web' && (
+            <View style={styles.webTopBar}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 14 }}>⚙️</Text>
+                <Text style={styles.webTopBarTitle}>Screen Mode:</Text>
+              </View>
+              <View style={styles.webToggleGroup}>
+                <TouchableOpacity
+                  style={[styles.webToggleBtn, webDeviceMode === 'MOBILE' && styles.webToggleBtnActive]}
+                  onPress={() => setWebDeviceMode('MOBILE')}
+                >
+                  <Text style={[styles.webToggleBtnText, webDeviceMode === 'MOBILE' && styles.webToggleBtnTextActive]}>
+                    📱 Mobile (420px)
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.webToggleBtn, webDeviceMode === 'DESKTOP' && styles.webToggleBtnActive]}
+                  onPress={() => setWebDeviceMode('DESKTOP')}
+                >
+                  <Text style={[styles.webToggleBtnText, webDeviceMode === 'DESKTOP' && styles.webToggleBtnTextActive]}>
+                    💻 Full Web (1200px)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          <View
+            style={[
+              styles.container,
+              Platform.OS === 'web' && webDeviceMode === 'MOBILE' && styles.mobileFrameWeb,
+              Platform.OS === 'web' && webDeviceMode === 'DESKTOP' && styles.desktopFrameWeb,
+            ]}
+          >
+            <GlassBackground>
             {/* Trial Countdown (Last 7/3/1 Days) / Expired Banner on Home */}
             {currentTab === 'dashboard' && (isTrialExpired || (typeof subState?.trialDaysLeft === 'number' && subState.trialDaysLeft <= 7 && subState.autopayStatus !== 'ACTIVE')) && (
               <TouchableOpacity
@@ -637,7 +650,7 @@ const MainNavigator: React.FC = () => {
 
             {/* ─── FLOATING GLASS BOTTOM NAVIGATION DOCK ─── */}
             <View style={[styles.bottomNavWrapper, GLASS_TOKENS.webBlur20]}>
-              <View style={[styles.bottomNavInner, isDesktopWeb && { maxWidth: 620 }]}>
+              <View style={styles.bottomNavInner}>
                 {/* Tab 1: Dashboard / Home */}
                 <TouchableOpacity
                   style={styles.bottomNavItem}
@@ -708,7 +721,8 @@ const MainNavigator: React.FC = () => {
               </View>
             </View>
             </GlassBackground>
-        )}
+          </View>
+        </View>
         <SubscriptionPaywallModal
           visible={showTrialPaywall}
           reason={isTrialExpired ? 'TRIAL_EXPIRED' : 'UPGRADE'}
@@ -889,66 +903,49 @@ const styles = StyleSheet.create({
   },
   webOuterWrapper: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? '#F4F0E8' : '#ffffff',
+    backgroundColor: '#0f172a',
     alignItems: 'center',
     width: '100%',
   },
   webTopBar: {
     width: '100%',
+    maxWidth: 1200,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    backgroundColor: '#FAF9F6',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: '#1e293b',
     borderBottomWidth: 1,
-    borderBottomColor: '#EAE6DF',
-  },
-  webBrandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    borderBottomColor: '#334155',
   },
   webTopBarTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  webLivePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 99,
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-  },
-  webLiveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#10b981',
-  },
-  webLiveText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#059669',
-    letterSpacing: 0.4,
-  },
-  webSearchPgBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#EAE6DF',
-  },
-  webSearchPgBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#ea580c',
+    color: '#cbd5e1',
+  },
+  webToggleGroup: {
+    flexDirection: 'row',
+    backgroundColor: '#0f172a',
+    borderRadius: 8,
+    padding: 3,
+    gap: 4,
+  },
+  webToggleBtn: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  webToggleBtnActive: {
+    backgroundColor: '#ff7337',
+  },
+  webToggleBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94a3b8',
+  },
+  webToggleBtnTextActive: {
+    color: '#ffffff',
   },
   container: {
     flex: 1,
@@ -965,14 +962,23 @@ const styles = StyleSheet.create({
   tabPaneHidden: {
     display: 'none',
   },
-  desktopFrameWeb: {
-    maxWidth: 1120,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: '#EAE6DF',
+  mobileFrameWeb: {
+    maxWidth: 420,
+    marginVertical: 12,
+    borderRadius: 24,
+    borderWidth: 8,
+    borderColor: '#334155',
+    overflow: 'hidden',
     shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
+    shadowOpacity: 0.35,
+    shadowRadius: 25,
+    elevation: 10,
+  },
+  desktopFrameWeb: {
+    maxWidth: 1200,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowRadius: 15,
   },
   // ─── Floating Frosted Glass Bottom Navigation Dock ───
   bottomNavWrapper: {

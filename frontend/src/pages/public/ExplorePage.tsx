@@ -348,6 +348,15 @@ const PgListingCard: React.FC<PgListingCardProps> = ({ property: p, onSelect }) 
             <span>Verified</span>
           </span>
         </div>
+
+        {(p.photoCount || 0) > 1 && (
+          <div className="absolute bottom-3 left-3">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/80 backdrop-blur-md text-white shadow-sm">
+              <i className="fa-regular fa-images text-[10px] text-[#FDBA74]" />
+              <span>{p.photoCount} Photos</span>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Card Body */}

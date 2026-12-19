@@ -82,6 +82,35 @@ const BedVectorIcon = ({ color = '#94a3b8', size = 22 }: { color?: string; size?
   </Svg>
 );
 
+const HomeVectorIcon = ({ color = '#4f46e5', size = 24 }: { color?: string; size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    {/* Crisp pitched roof */}
+    <Path
+      d="M3 10.8L12 3.5l9 7.3"
+      stroke={color}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Home walls */}
+    <Path
+      d="M5.5 9.5V19.5a1.2 1.2 0 001.2 1.2h10.6a1.2 1.2 0 001.2-1.2V9.5"
+      stroke={color}
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    {/* Door */}
+    <Path
+      d="M10 20.7V14.5a1 1 0 011-1h2a1 1 0 011 1v6.2"
+      stroke={color}
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 const CameraMicroIcon = ({ color = '#94a3b8', size = 11 }: { color?: string; size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
@@ -3525,28 +3554,11 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                       </View>
                     </View>
 
-                    {/* Room Cards: Classic Bed-Grid for PG / Hostel vs 4-Column Grid Matrix for Rental Building */}
+                    {/* Room Cards: Bed-Grid for PG / Hostel vs Matching 3-Column Home-Box Cards for Rental Rooms */}
                     <View
-                      onLayout={
-                        isRentalMode
-                          ? (e) => {
-                              const w = e.nativeEvent.layout.width;
-                              if (w > 0 && Math.abs(w - gridContainerWidth) > 2) {
-                                setGridContainerWidth(w);
-                              }
-                            }
-                          : undefined
-                      }
                       style={
                         isRentalMode
-                          ? Platform.OS === 'web'
-                            ? ({
-                                display: 'grid',
-                                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                                gap: 8,
-                                width: '100%',
-                              } as any)
-                            : { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
+                          ? styles.roomBedsGridRow
                           : { gap: 16 }
                       }
                     >
@@ -3820,12 +3832,10 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                         }
 
                         const roomPhotos = room.photos || [];
-                        const totalBedsInRoom = 1;
+                        const unitPhoto = roomPhotos[0] || room.beds?.[0]?.photo;
 
                         // Collect active occupants for this rental unit/flat
                         const roomOccupants: Tenant[] = [];
-                        let firstVacantBed: BedConfig | null = null;
-
                         const firstBedId = room.beds && room.beds.length > 0 ? room.beds[0].id : null;
                         const occ =
                           bedOccupantMap.get(room.id) ||
@@ -3845,17 +3855,20 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                         const tenantDisplayName = roomOccupants[0]?.fullName || '';
 
                         const cleanRoomNum = (room.roomNumber || '').trim();
-                        const flatDisplayName = /^(flat|unit|apt|apartment)\b/i.test(cleanRoomNum)
+                        const flatDisplayName = /^(flat|unit|apt|apartment|room)\b/i.test(cleanRoomNum)
                           ? cleanRoomNum
-                          : `Flat ${cleanRoomNum || '101'}`;
+                          : `Room ${cleanRoomNum || '101'}`;
 
   return (
                           <TouchableOpacity
                             key={room.id}
                             style={[
-                              styles.gridUnitTile,
-                              Platform.OS === 'web' ? { width: '100%' } : { width: gridTileWidth },
-                              isOccupiedUnit ? styles.gridUnitTileOccupied : styles.gridUnitTileVacant,
+                              styles.rentalRoomBoxCard,
+                              unitPhoto
+                                ? [styles.bedBoxWithPhoto, isOccupiedUnit ? { borderColor: '#059669' } : { borderColor: '#4f46e5' }]
+                                : isOccupiedUnit
+                                  ? styles.rentalRoomOccupiedCard
+                                  : styles.rentalRoomVacantCard,
                             ]}
                             onPress={() =>
                               setSelectedGridUnit({
@@ -3866,95 +3879,118 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                             }
                             activeOpacity={0.82}
                           >
-                            {/* Top Status Dot + Label */}
-                            <View style={styles.gridStatusRow}>
-                              <View
-                                style={[
-                                  styles.gridStatusDot,
-                                  { backgroundColor: isOccupiedUnit ? '#059669' : '#ea580c' },
-                                ]}
-                              />
-                              <Text
-                                style={[
-                                  styles.gridStatusText,
-                                  { color: isOccupiedUnit ? '#059669' : '#ea580c' },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {isOccupiedUnit ? 'Occupied' : 'Vacant'}
-                              </Text>
-                            </View>
-
-                            {/* Unit Title */}
-                            <Text style={styles.gridUnitTitle} numberOfLines={1}>
-                              {flatDisplayName}
-                            </Text>
-
-                            {/* Tenant Name (if occupied) + Config Pill */}
-                            <View style={styles.gridUnitMetaRow}>
-                              {isOccupiedUnit && tenantDisplayName ? (
-                                <Text style={styles.gridUnitSubText} numberOfLines={1}>
-                                  👤 {tenantDisplayName}
-                                </Text>
-                              ) : null}
-                              <View
-                                style={[
-                                  styles.gridConfigPill,
-                                  isOccupiedUnit && { backgroundColor: '#d1fae5', borderColor: '#a7f3d0' },
-                                ]}
-                              >
-                                <Text style={styles.gridConfigPillText} numberOfLines={1}>
-                                  {configLabel}
-                                </Text>
-                              </View>
-                            </View>
-
-                            {/* Compact Rent + Photo Badge / Quick Add */}
-                            <View style={styles.gridRentRow}>
-                              <Text
-                                style={styles.gridCompactRent}
-                                numberOfLines={1}
-                                adjustsFontSizeToFit
-                                minimumFontScale={0.8}
-                              >
-                                {formatCompactRent(room.rentRupees)}
-                              </Text>
-                              {isOccupiedUnit && roomPhotos.length > 0 ? (
-                                <Text style={{ fontSize: 11 }}>🖼️</Text>
-                              ) : null}
-                            </View>
-
-                            {!isOccupiedUnit && (
-                              <View style={styles.gridVacantFooter}>
-                                <TouchableOpacity
-                                  style={styles.gridAddPill}
-                                  onPress={(e: any) => {
-                                    e?.stopPropagation?.();
-                                    openAssignModalForBed({
-                                      floorNum: floor.floorNumber,
-                                      roomId: room.id,
-                                      roomNumber: room.roomNumber,
-                                      bedId: room.beds[0]?.id || `unit-${room.id}`,
-                                      bedLabel: 'Unit',
-                                      rentRupees: room.rentRupees,
-                                    });
-                                  }}
-                                  activeOpacity={0.85}
+                            {unitPhoto ? (
+                              <>
+                                <Image
+                                  source={{ uri: unitPhoto }}
+                                  style={styles.bedBoxImageCover}
+                                  resizeMode="cover"
+                                />
+                                <View
+                                  style={[
+                                    styles.bedNumberHighlightBadge,
+                                    { backgroundColor: isOccupiedUnit ? '#059669' : '#4f46e5' },
+                                  ]}
                                 >
-                                  <Text style={styles.gridAddPillText}>+ Add</Text>
-                                </TouchableOpacity>
-
+                                  <Text style={styles.bedNumberHighlightText} numberOfLines={1}>
+                                    {cleanRoomNum || '101'}
+                                  </Text>
+                                </View>
+                                <View style={styles.bedActionBadgeRow}>
+                                  <TouchableOpacity
+                                    style={styles.bedPhotoEditBtn}
+                                    onPress={(e: any) => {
+                                      e?.stopPropagation?.();
+                                      void handleAddRoomPhoto(floor.floorNumber, room.id);
+                                    }}
+                                    activeOpacity={0.8}
+                                  >
+                                    <Text style={{ fontSize: 9 }}>✏️</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={styles.bedPhotoDeleteBtn}
+                                    onPress={(e: any) => {
+                                      e?.stopPropagation?.();
+                                      handleDeleteRoomPhoto(floor.floorNumber, room.id, 0);
+                                    }}
+                                    activeOpacity={0.8}
+                                  >
+                                    <Text style={{ fontSize: 9, color: '#ffffff', fontWeight: '900' }}>✕</Text>
+                                  </TouchableOpacity>
+                                </View>
+                                <View
+                                  style={[
+                                    styles.bedTenantHighlightBar,
+                                    {
+                                      backgroundColor: isOccupiedUnit
+                                        ? 'rgba(6, 78, 59, 0.94)'
+                                        : 'rgba(67, 56, 202, 0.94)',
+                                    },
+                                  ]}
+                                >
+                                  <Text style={styles.bedTenantHighlightText} numberOfLines={1}>
+                                    {isOccupiedUnit ? tenantDisplayName : `+ Add • ${formatCompactRent(room.rentRupees)}`}
+                                  </Text>
+                                </View>
+                              </>
+                            ) : (
+                              <>
+                                <View
+                                  style={[
+                                    styles.rentalConfigMiniBadge,
+                                    isOccupiedUnit && { backgroundColor: '#d1fae5', borderColor: '#6ee7b7' },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.rentalConfigMiniText,
+                                      isOccupiedUnit && { color: '#065f46' },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {configLabel}
+                                  </Text>
+                                </View>
                                 <TouchableOpacity
-                                  style={styles.gridCamBtn}
+                                  style={[
+                                    styles.bedInlineAddPhotoBtn,
+                                    { backgroundColor: '#eef2ff', borderColor: '#c7d2fe' },
+                                  ]}
                                   onPress={(e: any) => {
                                     e?.stopPropagation?.();
-                                    setTargetPhotoRoom({ floorNum: floor.floorNumber, room });
+                                    void handleAddRoomPhoto(floor.floorNumber, room.id);
                                   }}
                                   activeOpacity={0.8}
                                 >
-                                  <Text style={{ fontSize: 11 }}>📷</Text>
+                                  <CameraMicroIcon color={isOccupiedUnit ? '#059669' : '#4f46e5'} size={11} />
                                 </TouchableOpacity>
-                              </View>
+
+                                <HomeVectorIcon
+                                  color={isOccupiedUnit ? '#059669' : '#4f46e5'}
+                                  size={25}
+                                />
+                                <Text
+                                  style={[
+                                    styles.rentalRoomNumText,
+                                    isOccupiedUnit && { color: '#064e3b' },
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {flatDisplayName}
+                                </Text>
+                                {isOccupiedUnit ? (
+                                  <Text
+                                    style={[styles.bedBoxTenantName, { color: '#047857', fontWeight: '700' }]}
+                                    numberOfLines={1}
+                                  >
+                                    {tenantDisplayName || formatCompactRent(room.rentRupees)}
+                                  </Text>
+                                ) : (
+                                  <Text style={styles.rentalRoomVacantSub} numberOfLines={1}>
+                                    + Add • {formatCompactRent(room.rentRupees)}
+                                  </Text>
+                                )}
+                              </>
                             )}
                           </TouchableOpacity>
                         );
@@ -4456,9 +4492,15 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
           <View style={[styles.modalCard, { maxHeight: '88%' }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View>
-                <Text style={styles.modalTitle}>Select Bed for Photo</Text>
+                <Text style={styles.modalTitle}>
+                  {isRentalMode || targetPhotoRoom?.room.beds[0]?.bedLabel === 'Unit'
+                    ? `Room ${targetPhotoRoom?.room.roomNumber || ''} Photos`
+                    : 'Select Bed for Photo'}
+                </Text>
                 <Text style={styles.modalSubtitle}>
-                  Room {targetPhotoRoom?.room.roomNumber} • Choose which bed box to apply photo
+                  {isRentalMode || targetPhotoRoom?.room.beds[0]?.bedLabel === 'Unit'
+                    ? `Upload or manage photos for Flat/Room ${targetPhotoRoom?.room.roomNumber || ''}`
+                    : `Room ${targetPhotoRoom?.room.roomNumber} • Choose which bed box to apply photo`}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setTargetPhotoRoom(null)} style={styles.modalCloseCircle}>
@@ -4466,13 +4508,16 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
               </TouchableOpacity>
             </View>
 
-            <View style={styles.targetBedInfoBanner}>
-              <Text style={styles.targetBedInfoBannerText}>
-                💡 Select a bed below. Beds without a photo are highlighted so you can easily upload photos to them.
-              </Text>
-            </View>
+            {!(isRentalMode || targetPhotoRoom?.room.beds[0]?.bedLabel === 'Unit') && (
+              <View style={styles.targetBedInfoBanner}>
+                <Text style={styles.targetBedInfoBannerText}>
+                  💡 Select a bed below. Beds without a photo are highlighted so you can easily upload photos to them.
+                </Text>
+              </View>
+            )}
 
             <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 360 }}>
+              {!(isRentalMode || targetPhotoRoom?.room.beds[0]?.bedLabel === 'Unit') ? (
               <View style={{ gap: 8 }}>
                 {targetPhotoRoom?.room.beds.map((b, bIdx) => {
                   const occupant = bedOccupantMap.get(b.id) || bedOccupantMap.get(`${targetPhotoRoom?.room.roomNumber}-${b.bedLabel}`);
@@ -4552,6 +4597,34 @@ export const PropertiesScreen: React.FC<PropertiesScreenProps> = ({
                   );
                 })}
               </View>
+              ) : (
+                <View style={{ marginBottom: 8 }}>
+                  {targetPhotoRoom?.room.photos && targetPhotoRoom.room.photos.length > 0 ? (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: 'row' }}>
+                      {targetPhotoRoom.room.photos.map((photoUri, pIdx) => (
+                        <View key={`rental-photo-${pIdx}`} style={{ position: 'relative', marginRight: 10 }}>
+                          <Image source={{ uri: photoUri }} style={{ width: 96, height: 84, borderRadius: 12 }} />
+                          <TouchableOpacity
+                            style={styles.deletePhotoBadge}
+                            onPress={() => {
+                              const fNum = targetPhotoRoom.floorNum;
+                              const rId = targetPhotoRoom.room.id;
+                              setTargetPhotoRoom(null);
+                              handleDeleteRoomPhoto(fNum, rId, pIdx);
+                            }}
+                          >
+                            <Text style={styles.deletePhotoBadgeText}>✕</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  ) : (
+                    <Text style={{ fontSize: 12, color: '#64748b', textAlign: 'center', paddingVertical: 14 }}>
+                      No photos added for this room yet.
+                    </Text>
+                  )}
+                </View>
+              )}
 
               {/* Assign existing Room Photos directly to Beds */}
               {targetPhotoRoom?.room.photos && targetPhotoRoom.room.photos.length > 0 && (
@@ -6725,6 +6798,63 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1,
     marginVertical: 3,
+  },
+  rentalRoomBoxCard: {
+    width: '31%',
+    height: 108,
+    borderRadius: 14,
+    borderWidth: 1.4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    position: 'relative',
+    marginVertical: 3,
+    shadowColor: '#1e1b4b',
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 1,
+  },
+  rentalRoomOccupiedCard: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#6ee7b7',
+    borderStyle: 'solid',
+  },
+  rentalRoomVacantCard: {
+    backgroundColor: '#f8faff',
+    borderColor: '#c7d2fe',
+    borderStyle: 'dashed',
+  },
+  rentalConfigMiniBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: '#eef2ff',
+    borderWidth: 1,
+    borderColor: '#c7d2fe',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    maxWidth: 52,
+  },
+  rentalConfigMiniText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#4338ca',
+  },
+  rentalRoomNumText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#1e1b4b',
+    marginTop: 5,
+    marginBottom: 1,
+    textAlign: 'center',
+  },
+  rentalRoomVacantSub: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#4f46e5',
+    textAlign: 'center',
   },
   bedIconEmoji: {
     fontSize: 18,

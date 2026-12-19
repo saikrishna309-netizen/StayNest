@@ -424,17 +424,32 @@ public class PropertyService {
         return mapToDetailResponse(property);
     }
 
-    @Transactional
-    public PropertyPhotoResponse addPhoto(UUID ownerId, UUID propertyId, PhotoUploadRequest request) {
+    private Property requireOwnedProperty(UUID ownerId, UUID propertyId) {
         Property property = propertyRepository.findById(propertyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Property", propertyId));
-
         if (!property.getOwnerId().equals(ownerId)) {
             throw new ForbiddenException("You do not have access to this property");
         }
+        return property;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PropertyPhotoResponse> getOwnerPhotos(UUID ownerId, UUID propertyId) {
+        requireOwnedProperty(ownerId, propertyId);
+        return propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(propertyId).stream()
+                .map(PropertyPhotoResponse::from)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public PropertyPhotoResponse addPhoto(UUID ownerId, UUID propertyId, PhotoUploadRequest request) {
+        requireOwnedProperty(ownerId, propertyId);
+
+        List<PropertyPhoto> existing = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(propertyId);
+        boolean hasExistingPrimary = existing.stream().anyMatch(PropertyPhoto::isPrimary);
+        boolean shouldBePrimary = request.isPrimary() || !hasExistingPrimary;
 
         if (request.isPrimary()) {
-            List<PropertyPhoto> existing = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(propertyId);
             for (PropertyPhoto ep : existing) {
                 if (ep.isPrimary()) {
                     ep.setPrimary(false);
@@ -443,10 +458,52 @@ public class PropertyService {
             }
         }
 
-        PropertyPhoto photo = new PropertyPhoto(propertyId, request.getPhotoUrl(), request.getCaption(), request.isPrimary());
-        photo.setDisplayOrder(request.getDisplayOrder());
+        PropertyPhoto photo = new PropertyPhoto(propertyId, request.getPhotoUrl(), request.getCaption(), shouldBePrimary);
+        int order = (!request.isPrimary() && request.getDisplayOrder() <= 0 && !existing.isEmpty())
+                ? existing.size()
+                : request.getDisplayOrder();
+        photo.setDisplayOrder(order);
         photo = propertyPhotoRepository.save(photo);
         return PropertyPhotoResponse.from(photo);
+    }
+
+    @Transactional
+    public List<PropertyPhotoResponse> setPrimaryPhoto(UUID ownerId, UUID propertyId, UUID photoId) {
+        requireOwnedProperty(ownerId, propertyId);
+        List<PropertyPhoto> existing = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(propertyId);
+        boolean found = false;
+        for (PropertyPhoto ep : existing) {
+            boolean target = ep.getId().equals(photoId);
+            if (target) found = true;
+            if (ep.isPrimary() != target) {
+                ep.setPrimary(target);
+                propertyPhotoRepository.save(ep);
+            }
+        }
+        if (!found) {
+            throw new ResourceNotFoundException("PropertyPhoto", photoId);
+        }
+        return existing.stream().map(PropertyPhotoResponse::from).collect(Collectors.toList());
+    }
+
+    @Transactional
+    public List<PropertyPhotoResponse> deletePhoto(UUID ownerId, UUID propertyId, UUID photoId) {
+        requireOwnedProperty(ownerId, propertyId);
+        PropertyPhoto target = propertyPhotoRepository.findById(photoId)
+                .orElseThrow(() -> new ResourceNotFoundException("PropertyPhoto", photoId));
+        if (!target.getPropertyId().equals(propertyId)) {
+            throw new ForbiddenException("Photo does not belong to this property");
+        }
+        boolean wasPrimary = target.isPrimary();
+        propertyPhotoRepository.delete(target);
+
+        List<PropertyPhoto> remaining = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(propertyId);
+        if (wasPrimary && !remaining.isEmpty() && remaining.stream().noneMatch(PropertyPhoto::isPrimary)) {
+            PropertyPhoto nextPrimary = remaining.get(0);
+            nextPrimary.setPrimary(true);
+            propertyPhotoRepository.save(nextPrimary);
+        }
+        return remaining.stream().map(PropertyPhotoResponse::from).collect(Collectors.toList());
     }
 
     @Transactional
@@ -530,6 +587,10 @@ public class PropertyService {
         String localityName = p.getLocalityId() != null ? localityRepository.findById(p.getLocalityId()).map(Locality::getName).orElse(null) : null;
         List<PropertyPhoto> photos = propertyPhotoRepository.findByPropertyIdOrderByDisplayOrderAsc(p.getId());
         String primaryPhoto = resolvePrimaryPhotoUrl(photos);
+        int webPhotoCount = (int) photos.stream()
+                .map(PropertyPhoto::getPhotoUrl)
+                .filter(PropertyService::isWebRenderablePhotoUrl)
+                .count();
 
         List<Bed> beds = bedRepository.findByPropertyId(p.getId());
         int totalBeds = (int) beds.stream().filter(Bed::isActive).count();
@@ -552,10 +613,12 @@ public class PropertyService {
                 ? slugMap.get(p.getId())
                 : toSlug(p.getName());
 
-        return PropertySummaryResponse.from(
+        PropertySummaryResponse summary = PropertySummaryResponse.from(
                 p, slug, cityName, localityName, primaryPhoto,
                 availableBeds, totalBeds, sharingTypes, avgRating, reviewCount
         );
+        summary.setPhotoCount(webPhotoCount);
+        return summary;
     }
 
     private PropertyDetailResponse mapToDetailResponse(Property p) {

@@ -32,15 +32,9 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, openAut
     setActiveTab(tab);
   };
 
-  const OWNER_PORTAL_URL = import.meta.env.VITE_OWNER_PORTAL_URL || 'https://owner.staynests.com';
-
   const handleOwnerAppInfo = () => {
     setMobileMenuOpen(false);
-    if (typeof window !== 'undefined') {
-      window.open(OWNER_PORTAL_URL, '_blank', 'noopener,noreferrer');
-    } else {
-      showToast('Open StayNests Owner Web Portal at owner.staynests.com or use the mobile app.', 'info');
-    }
+    showToast('Use the StayNests Owner Android/iOS mobile app to manage PGs, rooms, and rent.', 'info');
   };
 
   return (
@@ -99,8 +93,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, openAut
             onClick={handleOwnerAppInfo}
             className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-[#EAE6DF] text-[#64748B] hover:text-[#1A1A1A] text-[11px] font-semibold transition"
           >
-            <i className="fa-solid fa-building-user text-[#EA580C]" />
-            <span>PG Owners: Web App</span>
+            <i className="fa-solid fa-mobile-screen-button text-[#EA580C]" />
+            <span>PG Owners: Open Mobile App</span>
           </button>
         </nav>
 
@@ -206,8 +200,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, openAut
             className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-white text-[#64748B] border border-[#EAE6DF]"
           >
             <span className="flex items-center gap-2">
-              <i className="fa-solid fa-building-user text-[#EA580C]" />
-              PG Owners: Web App
+              <i className="fa-solid fa-mobile-screen-button text-[#EA580C]" />
+              PG Owners: Open Mobile App
             </span>
             <i className="fa-solid fa-arrow-up-right-from-square text-[10px] opacity-60" />
           </button>

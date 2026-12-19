@@ -13,6 +13,8 @@ public class UpdateUserRequest {
 
     private Boolean isProfileComplete;
 
+    private String upiId;
+
     public UpdateUserRequest() {
     }
 
@@ -46,6 +48,14 @@ public class UpdateUserRequest {
 
     public void setIsProfileComplete(Boolean isProfileComplete) {
         this.isProfileComplete = isProfileComplete;
+    }
+
+    public String getUpiId() {
+        return upiId;
+    }
+
+    public void setUpiId(String upiId) {
+        this.upiId = upiId;
     }
 }
 

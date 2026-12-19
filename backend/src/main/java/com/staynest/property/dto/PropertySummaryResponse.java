@@ -22,6 +22,7 @@ public class PropertySummaryResponse {
     private String localityName;
     private String addressLine;
     private String primaryPhotoUrl;
+    private int photoCount;
     private Long startingPricePaise;
     private boolean foodIncluded;
     private ApprovalStatus approvalStatus;
@@ -226,6 +227,14 @@ public class PropertySummaryResponse {
 
     public void setPrimaryPhotoUrl(String primaryPhotoUrl) {
         this.primaryPhotoUrl = primaryPhotoUrl;
+    }
+
+    public int getPhotoCount() {
+        return photoCount;
+    }
+
+    public void setPhotoCount(int photoCount) {
+        this.photoCount = photoCount;
     }
 
     public Long getStartingPricePaise() {

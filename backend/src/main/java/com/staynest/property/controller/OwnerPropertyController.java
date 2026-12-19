@@ -17,6 +17,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -74,6 +75,14 @@ public class OwnerPropertyController {
         return ResponseEntity.ok(propertyService.submitForApproval(user.getId(), id));
     }
 
+    @GetMapping("/{id}/photos")
+    @Operation(summary = "List all photos uploaded for an owner property")
+    public ResponseEntity<List<PropertyPhotoResponse>> listPhotos(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(propertyService.getOwnerPhotos(user.getId(), id));
+    }
+
     @PostMapping("/{id}/photos")
     @Operation(summary = "Upload photo metadata / signed photo record")
     public ResponseEntity<PropertyPhotoResponse> uploadPhoto(
@@ -81,6 +90,24 @@ public class OwnerPropertyController {
             @PathVariable UUID id,
             @Valid @RequestBody PhotoUploadRequest request) {
         return new ResponseEntity<>(propertyService.addPhoto(user.getId(), id, request), HttpStatus.CREATED);
+    }
+
+    @PatchMapping("/{id}/photos/{photoId}/primary")
+    @Operation(summary = "Mark one property photo as the primary cover photo")
+    public ResponseEntity<List<PropertyPhotoResponse>> setPrimaryPhoto(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable UUID id,
+            @PathVariable UUID photoId) {
+        return ResponseEntity.ok(propertyService.setPrimaryPhoto(user.getId(), id, photoId));
+    }
+
+    @DeleteMapping("/{id}/photos/{photoId}")
+    @Operation(summary = "Delete an uploaded property photo")
+    public ResponseEntity<List<PropertyPhotoResponse>> deletePhoto(
+            @AuthenticationPrincipal UserPrincipal user,
+            @PathVariable UUID id,
+            @PathVariable UUID photoId) {
+        return ResponseEntity.ok(propertyService.deletePhoto(user.getId(), id, photoId));
     }
 
     @PutMapping("/{id}/rates")

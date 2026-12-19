@@ -79,6 +79,7 @@ export interface PropertySummary {
   localityName: string;
   addressLine: string;
   primaryPhotoUrl: string | null;
+  photoCount?: number;
   startingPricePaise: number;
   foodIncluded: boolean;
   approvalStatus: ApprovalStatus;

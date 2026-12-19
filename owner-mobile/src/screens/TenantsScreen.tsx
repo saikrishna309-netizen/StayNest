@@ -35,10 +35,17 @@ import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import { logActivity } from '../services/activityLogService';
 import { emitDataChanged, emitMonthChanged, onDataChanged, onMonthChanged, onScrollToTop } from '../utils/appEvents';
 import {
+  approveOwnerUpiProof,
   buildRentReminderMessage,
   getOwnerPayoutDetails,
+  listOwnerUpiProofs,
   normalizeIndianPhone,
+  reconcileApprovedUpiProofLocally,
+  rejectOwnerUpiProof,
+  shareRentPayLinkWorkflow,
+  UpiProofItem,
 } from '../services/upiPaymentService';
+import { UpiProofVerificationSection } from '../components/UpiProofVerificationSection';
 import {
   getAllMonthlyBills,
   getMonthlyBill,
@@ -322,6 +329,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const [selectedTenantForAgreement, setSelectedTenantForAgreement] = useState<Tenant | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [pendingReceiptData, setPendingReceiptData] = useState<PaymentReceiptData | null>(null);
+  const [pendingUpiProofs, setPendingUpiProofs] = useState<UpiProofItem[]>([]);
 
   const handleOpenTenantModal = (tenant: Tenant) => {
     setSelectedTenantForAction(tenant);
@@ -383,7 +391,7 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tRes, pRes, invList, billsList, loadedSub, usedCount, reminderSync] = await Promise.all([
+      const [tRes, pRes, invList, billsList, loadedSub, usedCount, reminderSync, proofsRes] = await Promise.all([
         apiClient<{ content: Tenant[] }>('/owner/tenants?size=500').catch(() => ({ content: [] })),
         apiClient<{ content: Property[] }>('/owner/properties?size=100').catch(() => ({ content: [] })),
         fastDataCache.getInvoices(true).catch(() => []),
@@ -391,7 +399,9 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         syncSubscriptionFromServer(),
         getMonthlyReminderCount(selectedMonth),
         syncReminderStatusFromServer(),
+        listOwnerUpiProofs('PENDING_APPROVAL'),
       ]);
+      setPendingUpiProofs(proofsRes?.proofs || []);
       setInvoices(Array.isArray(invList) ? invList : []);
       setMonthlyBills(billsList);
       setSubState(loadedSub);
@@ -1400,6 +1410,59 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
     await handleDirectWhatsAppReminder(tenant);
   };
 
+  const handleSendPayLink = async (tenant: Tenant) => {
+    const summary = getTenantMonthSummary(tenant);
+    const actualPropertyName = resolveReminderPropertyName(
+      tenant.propertyName,
+      properties,
+      tenant.propertyId
+    );
+    try {
+      await shareRentPayLinkWorkflow({
+        tenant,
+        propertyName: actualPropertyName,
+        ownerName: user?.fullName || 'PG Owner',
+        billingMonthLabel: selectedMonthOption?.label || formatMonthLabel(new Date().toISOString().slice(0, 7)).label,
+        dueRupees: summary.dueRent,
+        breakdown: `Rent ₹${summary.dueRent.toLocaleString('en-IN')}`,
+      });
+    } catch (err: any) {
+      Alert.alert('Could Not Create Pay Link', err?.message || 'Please check your UPI ID in Profile and try again.');
+    }
+  };
+
+  const handleApproveUpiProof = async (proof: UpiProofItem) => {
+    try {
+      const res = await approveOwnerUpiProof(proof.id);
+      const { updatedTenants, receiptData } = await reconcileApprovedUpiProofLocally({
+        proof,
+        receiptNumber: res.receiptNumber,
+        tenants,
+        selectedMonth,
+        monthLabel: selectedMonthOption?.label,
+        ownerName: user?.fullName || 'Property Manager',
+        ownerPhone: user?.phone || '',
+      });
+      setTenants(updatedTenants);
+      setPendingUpiProofs((prev) => prev.filter((p) => p.id !== proof.id));
+      setPendingReceiptData(receiptData);
+      setShowReceiptModal(true);
+      loadData();
+    } catch (err: any) {
+      Alert.alert('Verification Failed', err?.message || 'Could not approve UPI payment proof.');
+    }
+  };
+
+  const handleRejectUpiProof = async (proof: UpiProofItem, reason: string) => {
+    try {
+      await rejectOwnerUpiProof(proof.id, reason);
+      setPendingUpiProofs((prev) => prev.filter((p) => p.id !== proof.id));
+      Alert.alert('Marked Not Received', `${proof.tenantName} can now recheck and submit the correct UTR on their pay link.`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not update payment proof.');
+    }
+  };
+
   // Handle Checkout
   const handleCheckout = (tenant: Tenant) => {
     const doCheckout = async () => {
@@ -2308,6 +2371,12 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
           </TouchableOpacity>
         ) : null}
 
+        <UpiProofVerificationSection
+          proofs={pendingUpiProofs}
+          onApprove={handleApproveUpiProof}
+          onReject={handleRejectUpiProof}
+        />
+
         {/* List of Tenants */}
         {loading ? (
           <ActivityIndicator color="#ea580c" style={{ marginVertical: 40 }} />
@@ -2655,6 +2724,10 @@ export const TenantsScreen: React.FC<TenantsScreenProps> = ({
         onClose={() => setSelectedTenantForAction(null)}
         onWhatsApp={(t) => void handleDirectWhatsAppReminder(t)}
         onSendReminder={(t) => void handleSendReminder(t)}
+        onSendPayLink={(t) => {
+          setSelectedTenantForAction(null);
+          void handleSendPayLink(t);
+        }}
         onOpenInvoice={(t) => {
           setSelectedTenantForAction(null);
           setInvoiceTenant(t);

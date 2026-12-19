@@ -2,6 +2,8 @@ package com.staynest.user.service;
 
 import com.staynest.common.exception.ConflictException;
 import com.staynest.common.exception.ResourceNotFoundException;
+import com.staynest.owner.entity.OwnerProfile;
+import com.staynest.owner.repository.OwnerProfileRepository;
 import com.staynest.user.dto.UpdateUserRequest;
 import com.staynest.user.dto.UserProfileResponse;
 import com.staynest.user.entity.User;
@@ -16,9 +18,11 @@ import java.util.UUID;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final OwnerProfileRepository ownerProfileRepository;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, OwnerProfileRepository ownerProfileRepository) {
         this.userRepository = userRepository;
+        this.ownerProfileRepository = ownerProfileRepository;
     }
 
     @Transactional(readOnly = true)
@@ -82,8 +86,17 @@ public class UserService {
             user.setProfileComplete(true);
         }
 
-        user = userRepository.save(user);
-        return UserProfileResponse.from(user);
+        final User savedUser = userRepository.save(user);
+
+        if (request.getUpiId() != null && !request.getUpiId().isBlank()) {
+            String trimmedUpi = request.getUpiId().trim();
+            OwnerProfile profile = ownerProfileRepository.findByUserId(userId)
+                    .orElseGet(() -> new OwnerProfile(userId, savedUser.getFullName()));
+            profile.setPayoutUpi(trimmedUpi);
+            ownerProfileRepository.save(profile);
+        }
+
+        return UserProfileResponse.from(savedUser);
     }
 
     @Transactional

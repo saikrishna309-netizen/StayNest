@@ -28,11 +28,13 @@ import { onScrollToTop } from '../utils/appEvents';
 import { Property } from '../types';
 import { getInitialFloorsForProperty, isValidUuid } from '../services/propertyDataService';
 import { GooglePayLogo, PhonePeLogo, PaytmLogo, CardPaymentLogo } from '../components/PaymentLogos';
-import { pickImageFromDevice } from '../utils/imagePicker';
+import { pickImageFromDevice, pickMultipleImagesFromDevice } from '../utils/imagePicker';
 import { validateVerhoeffAadhaar } from '../utils/aadhaar';
 import {
   getOwnerPayoutDetails,
+  persistOwnerPayoutProfile,
   saveOwnerPayoutDetails,
+  syncOwnerPayoutFromBackend,
   validateUpiId,
 } from '../services/upiPaymentService';
 import {
@@ -46,7 +48,7 @@ import {
   SubscriptionTransaction,
 } from '../services/subscriptionService';
 import { SubscriptionPaywallModal } from '../components/modals/SubscriptionPaywallModal';
-import { onDataChanged } from '../utils/appEvents';
+import { emitDataChanged, onDataChanged } from '../utils/appEvents';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 
 interface ProfileScreenProps {
@@ -179,44 +181,172 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }
   };
 
-  const handleUploadBuildingPhoto = async (prop: Property) => {
-    const picked = await pickImageFromDevice();
-    if (!picked) return;
-    try {
-      await apiClient(`/owner/properties/${prop.id}/photos`, {
-        method: 'POST',
-        body: JSON.stringify({
-          photoUrl: picked,
-          caption: `${prop.name} Building Photo`,
-          isPrimary: true,
-          displayOrder: 0,
-        }),
-      });
-    } catch {
-      // Offline / local fallback continues below
-    }
-    const updatedProp: Property = { ...prop, primaryPhotoUrl: picked };
+  const [propertyGalleries, setPropertyGalleries] = useState<
+    Record<string, Array<{ id?: string; photoUrl: string; caption?: string; primary?: boolean }>>
+  >({});
+  const [uploadingGalleryPropId, setUploadingGalleryPropId] = useState<string | null>(null);
+
+  const persistPropertyGalleryCache = async (
+    prop: Property,
+    items: Array<{ id?: string; photoUrl: string; caption?: string; primary?: boolean }>,
+    nextPrimaryUrl?: string
+  ) => {
+    const resolvedPrimary =
+      nextPrimaryUrl ||
+      items.find((it) => it.primary)?.photoUrl ||
+      items[0]?.photoUrl ||
+      '';
+    const updatedProp: Property = {
+      ...prop,
+      primaryPhotoUrl: resolvedPrimary || undefined,
+      photos: items.map((it) => it.photoUrl),
+    };
     setProperties((prev) => prev.map((p) => (p.id === prop.id ? updatedProp : p)));
     if (activeProperty?.id === prop.id) {
       onActivePropertyChange?.(updatedProp);
     }
     try {
+      await safeStorage.setItem(`@staynest_property_gallery_${prop.id}`, JSON.stringify(items));
+      if (resolvedPrimary) {
+        await safeStorage.setItem(`staynest_building_photo_${prop.id}`, resolvedPrimary);
+      } else {
+        await safeStorage.removeItem(`staynest_building_photo_${prop.id}`);
+      }
       const savedRaw = await safeStorage.getItem('@staynest_custom_properties');
       if (savedRaw) {
         const list = JSON.parse(savedRaw);
         if (Array.isArray(list)) {
           await safeStorage.setItem(
             '@staynest_custom_properties',
-            JSON.stringify(list.map((p: any) => (p.id === prop.id ? { ...p, primaryPhotoUrl: picked } : p)))
+            JSON.stringify(
+              list.map((p: any) =>
+                p.id === prop.id
+                  ? { ...p, primaryPhotoUrl: resolvedPrimary || undefined, photos: items.map((it) => it.photoUrl) }
+                  : p
+              )
+            )
           );
         }
       }
-      await safeStorage.setItem(`staynest_building_photo_${prop.id}`, picked);
     } catch {}
+    emitDataChanged();
+  };
+
+  const handleUploadBuildingPhoto = async (prop: Property) => {
+    const pickedList = await pickMultipleImagesFromDevice();
+    if (!pickedList || pickedList.length === 0) return;
+    setUploadingGalleryPropId(prop.id);
+    try {
+      const existing = propertyGalleries[prop.id] || (prop.primaryPhotoUrl ? [{ photoUrl: prop.primaryPhotoUrl, caption: `${prop.name} Photo`, primary: true }] : []);
+      const uploaded: Array<{ id?: string; photoUrl: string; caption?: string; primary?: boolean }> = [...existing];
+      let hasPrimary = uploaded.some((u) => u.primary);
+
+      for (let i = 0; i < pickedList.length; i++) {
+        const uri = pickedList[i];
+        const shouldBePrimary = !hasPrimary && i === 0;
+        if (shouldBePrimary) hasPrimary = true;
+        let serverRecord: any = null;
+        if (isValidUuid(prop.id)) {
+          try {
+            serverRecord = await apiClient<any>(`/owner/properties/${prop.id}/photos`, {
+              method: 'POST',
+              body: JSON.stringify({
+                photoUrl: uri,
+                caption: `${prop.name} Photo ${uploaded.length + 1}`,
+                isPrimary: shouldBePrimary,
+                displayOrder: uploaded.length,
+              }),
+            });
+          } catch {}
+        }
+        uploaded.push({
+          id: serverRecord?.id,
+          photoUrl: serverRecord?.photoUrl || uri,
+          caption: serverRecord?.caption || `${prop.name} Photo ${uploaded.length + 1}`,
+          primary: Boolean(serverRecord?.primary ?? serverRecord?.isPrimary ?? shouldBePrimary),
+        });
+      }
+
+      setPropertyGalleries((prev) => ({ ...prev, [prop.id]: uploaded }));
+      await persistPropertyGalleryCache(prop, uploaded);
+      showGlassSuccess({
+        title: pickedList.length > 1 ? `${pickedList.length} Photos Added` : 'Photo Added',
+        message: 'All uploaded photos will now show in the PG Gallery when users click your PG in StayNests Search.',
+      });
+    } finally {
+      setUploadingGalleryPropId(null);
+    }
+  };
+
+  const handleSetPropertyCoverPhoto = async (prop: Property, photoIndex: number) => {
+    const current = propertyGalleries[prop.id] || [];
+    const target = current[photoIndex];
+    if (!target) return;
+    let nextList = current.map((item, idx) => ({ ...item, primary: idx === photoIndex }));
+    if (isValidUuid(prop.id) && target.id) {
+      try {
+        const serverRows = await apiClient<any[]>(
+          `/owner/properties/${prop.id}/photos/${target.id}/primary`,
+          { method: 'PATCH' }
+        );
+        if (Array.isArray(serverRows) && serverRows.length > 0) {
+          nextList = serverRows.map((r) => ({
+            id: r.id,
+            photoUrl: r.photoUrl,
+            caption: r.caption,
+            primary: Boolean(r.primary ?? r.isPrimary),
+          }));
+        }
+      } catch {}
+    }
+    setPropertyGalleries((prev) => ({ ...prev, [prop.id]: nextList }));
+    await persistPropertyGalleryCache(prop, nextList, target.photoUrl);
     showGlassSuccess({
-      title: 'Building Photo Updated',
-      message: 'This photo will now appear in StayNests User PG Search.',
+      title: 'Cover Photo Updated',
+      message: 'This photo will appear as your PG thumbnail on StayNests Search.',
     });
+  };
+
+  const handleDeletePropertyGalleryPhoto = async (prop: Property, photoIndex: number) => {
+    const current = propertyGalleries[prop.id] || [];
+    const target = current[photoIndex];
+    if (!target) return;
+
+    const runDelete = async () => {
+      let nextList = current.filter((_, idx) => idx !== photoIndex);
+      if (target.primary && nextList.length > 0 && !nextList.some((x) => x.primary)) {
+        nextList[0] = { ...nextList[0], primary: true };
+      }
+      if (isValidUuid(prop.id) && target.id) {
+        try {
+          const serverRows = await apiClient<any[]>(
+            `/owner/properties/${prop.id}/photos/${target.id}`,
+            { method: 'DELETE' }
+          );
+          if (Array.isArray(serverRows)) {
+            nextList = serverRows.map((r) => ({
+              id: r.id,
+              photoUrl: r.photoUrl,
+              caption: r.caption,
+              primary: Boolean(r.primary ?? r.isPrimary),
+            }));
+          }
+        } catch {}
+      }
+      setPropertyGalleries((prev) => ({ ...prev, [prop.id]: nextList }));
+      await persistPropertyGalleryCache(prop, nextList);
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm('Remove this photo from your PG gallery?')) {
+        void runDelete();
+      }
+    } else {
+      Alert.alert('Remove Photo', 'Remove this photo from your PG gallery?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => void runDelete() },
+      ]);
+    }
   };
 
   useEffect(() => {
@@ -265,7 +395,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         if (remotePhotos?.avatarUrl) setAvatarUrl(remotePhotos.avatarUrl);
         if (remotePhotos?.bannerUrl) setBannerUrl(remotePhotos.bannerUrl);
       } catch {}
-      const savedPayout = await getOwnerPayoutDetails();
+      const savedPayout = await syncOwnerPayoutFromBackend();
       if (savedPayout.upiId) {
         setUpiId(savedPayout.upiId);
         setUpiVerified(savedPayout.upiVerified);
@@ -302,6 +432,44 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       } catch {}
 
       setProperties(loadedProps);
+
+      // Hydrate multi-photo galleries for every property from backend + local backup
+      const galleryEntries = await Promise.all(
+        loadedProps.map(async (p) => {
+          let items: Array<{ id?: string; photoUrl: string; caption?: string; primary?: boolean }> = [];
+          if (isValidUuid(p.id)) {
+            try {
+              const remoteRows = await apiClient<any[]>(`/owner/properties/${p.id}/photos`);
+              if (Array.isArray(remoteRows) && remoteRows.length > 0) {
+                items = remoteRows.map((r) => ({
+                  id: r.id,
+                  photoUrl: r.photoUrl,
+                  caption: r.caption,
+                  primary: Boolean(r.primary ?? r.isPrimary),
+                }));
+              }
+            } catch {}
+          }
+          if (items.length === 0) {
+            try {
+              const cachedRaw = await safeStorage.getItem(`@staynest_property_gallery_${p.id}`);
+              if (cachedRaw) {
+                const parsed = JSON.parse(cachedRaw);
+                if (Array.isArray(parsed)) items = parsed;
+              }
+            } catch {}
+          }
+          if (items.length === 0 && p.primaryPhotoUrl) {
+            items = [{ photoUrl: p.primaryPhotoUrl, caption: `${p.name} Photo`, primary: true }];
+          }
+          return [p.id, items] as const;
+        })
+      );
+      const nextMap: Record<string, Array<{ id?: string; photoUrl: string; caption?: string; primary?: boolean }>> = {};
+      galleryEntries.forEach(([pid, list]) => {
+        nextMap[pid] = list;
+      });
+      setPropertyGalleries(nextMap);
 
       const activeId =
         selectedPropertyId ||
@@ -757,7 +925,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               0
             );
             const pLoc = prop.cityName || prop.addressLine || location;
-            const pPhoto = prop.primaryPhotoUrl || defaultPgPhoto;
+            const propGallery = propertyGalleries[prop.id] || [];
+            const pPhoto = propGallery.find((g) => g.primary)?.photoUrl || propGallery[0]?.photoUrl || prop.primaryPhotoUrl || defaultPgPhoto;
 
             return (
               <View
@@ -822,6 +991,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     </Text>
                     <TouchableOpacity
                       onPress={() => void handleUploadBuildingPhoto(prop)}
+                      disabled={uploadingGalleryPropId === prop.id}
                       activeOpacity={0.8}
                       style={{
                         marginTop: 6,
@@ -835,6 +1005,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         paddingHorizontal: 10,
                         paddingVertical: 5,
                         borderRadius: 99,
+                        opacity: uploadingGalleryPropId === prop.id ? 0.65 : 1,
                       }}
                     >
                       <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
@@ -842,11 +1013,70 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         <Circle cx={12} cy={12.5} r={3} stroke="#ea580c" strokeWidth={2} />
                       </Svg>
                       <Text style={{ fontSize: 11, fontWeight: '700', color: '#ea580c' }}>
-                        {pPhoto ? 'Change Building Photo' : 'Add Building Photo'}
+                        {uploadingGalleryPropId === prop.id
+                          ? 'Uploading Photos...'
+                          : propGallery.length > 0
+                            ? `+ Add More Photos (${propGallery.length})`
+                            : '+ Add Multiple Photos'}
                       </Text>
                     </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
+
+                {propGallery.length > 0 && (
+                  <View style={{ marginTop: 10 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b', marginBottom: 6 }}>
+                      PG Search Gallery ({propGallery.length} {propGallery.length === 1 ? 'photo' : 'photos'}) • Tap to set cover
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 2 }}>
+                        {propGallery.map((gPhoto, gIdx) => (
+                          <View
+                            key={`${prop.id}-gal-${gPhoto.id || gIdx}`}
+                            style={{
+                              position: 'relative',
+                              width: 72,
+                              height: 58,
+                              borderRadius: 12,
+                              overflow: 'hidden',
+                              borderWidth: gPhoto.primary ? 2 : 1,
+                              borderColor: gPhoto.primary ? '#ea580c' : '#e2e8f0',
+                            }}
+                          >
+                            <TouchableOpacity
+                              onPress={() => void handleSetPropertyCoverPhoto(prop, gIdx)}
+                              activeOpacity={0.85}
+                              style={{ width: '100%', height: '100%' }}
+                            >
+                              <Image source={{ uri: gPhoto.photoUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                              {gPhoto.primary && (
+                                <View style={{ position: 'absolute', bottom: 3, left: 3, backgroundColor: '#ea580c', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5 }}>
+                                  <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#ffffff' }}>COVER</Text>
+                                </View>
+                              )}
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => void handleDeletePropertyGalleryPhoto(prop, gIdx)}
+                              style={{
+                                position: 'absolute',
+                                top: 3,
+                                right: 3,
+                                width: 18,
+                                height: 18,
+                                borderRadius: 9,
+                                backgroundColor: 'rgba(15,23,42,0.78)',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <Text style={{ color: '#ffffff', fontSize: 9, fontWeight: '900' }}>✕</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ))}
+                      </View>
+                    </ScrollView>
+                  </View>
+                )}
 
                 <View style={styles.propertyStatsSummary}>
                   <Text style={styles.propertyStatsBold}>
@@ -1006,7 +1236,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   setUpiError('');
                   setSavingPayout(true);
                   try {
-                    await saveOwnerPayoutDetails({
+                    await persistOwnerPayoutProfile({
                       upiId: trimmedUpi,
                       upiVerified: true,
                       accountHolderName: fullName,
@@ -1023,9 +1253,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     setIsEditingUpi(false);
                     showGlassSuccess({
                       title: 'UPI ID Saved',
-                      message: `${trimmedUpi} will now be included in WhatsApp rent reminders.`,
+                      message: `${trimmedUpi} will now be used in 0%-fee Rent Pay Links & WhatsApp reminders.`,
                       buttonText: 'Done',
                     });
+                  } catch (err: any) {
+                    Alert.alert('Save Error', err?.message || 'Could not sync UPI ID to server right now.');
                   } finally {
                     setSavingPayout(false);
                   }
