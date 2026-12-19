@@ -20,7 +20,7 @@ export interface ApiRequestOptions extends RequestInit {
 }
 
 export async function apiClient<T>(endpoint: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { params, headers, timeoutMs = 5000, ...customConfig } = options;
+  const { params, headers, timeoutMs = 30000, ...customConfig } = options;
 
   let url = `${API_BASE}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 

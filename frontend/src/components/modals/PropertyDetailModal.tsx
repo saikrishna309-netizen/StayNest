@@ -680,29 +680,6 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     }
   };
 
-  if (!propertyId) return null;
-
-  if (!property) {
-    return (
-      <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
-        <div className="mb-4">
-          <button
-            onClick={onClose}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300 text-xs font-bold shadow-2xs transition"
-          >
-            <i className="fa-solid fa-arrow-left text-slate-500"></i>
-            Back to All PGs
-          </button>
-        </div>
-        <div className="bg-white rounded-3xl w-full shadow-sm border border-slate-200 p-8 md:p-12 text-center">
-          <i className="fa-solid fa-spinner fa-spin text-2xl text-orange-500 mb-3"></i>
-          <p className="text-sm font-bold text-slate-700">Loading PG details...</p>
-          <p className="text-xs text-slate-400 mt-1">Fetching rooms, beds, and amenities</p>
-        </div>
-      </div>
-    );
-  }
-
   const galleryPhotos = useMemo(() => {
     if (!property) return [];
     const seenUrls = new Set<string>();
@@ -728,6 +705,53 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({
     });
     return list;
   }, [property]);
+
+  if (!propertyId) return null;
+
+  if (!property) {
+    return (
+      <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+        <div className="mb-4">
+          <button
+            onClick={onClose}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-slate-900 hover:border-slate-300 text-xs font-bold shadow-2xs transition"
+          >
+            <i className="fa-solid fa-arrow-left text-slate-500"></i>
+            Back to All PGs
+          </button>
+        </div>
+        <div className="bg-white rounded-3xl w-full shadow-sm border border-slate-200 p-8 md:p-12 text-center">
+          {loading ? (
+            <>
+              <i className="fa-solid fa-spinner fa-spin text-2xl text-orange-500 mb-3"></i>
+              <p className="text-sm font-bold text-slate-700">Loading PG details...</p>
+              <p className="text-xs text-slate-400 mt-1">Fetching rooms, beds, and amenities</p>
+            </>
+          ) : (
+            <>
+              <i className="fa-solid fa-circle-exclamation text-2xl text-orange-500 mb-3"></i>
+              <p className="text-sm font-bold text-slate-700">Unable to load PG details</p>
+              <p className="text-xs text-slate-400 mt-1">The server may be waking up or this listing is unavailable.</p>
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <button
+                  onClick={() => loadProperty(propertyId)}
+                  className="px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold hover:bg-orange-700 transition"
+                >
+                  Retry
+                </button>
+                <button
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition"
+                >
+                  Browse All PGs
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const safePhotoIndex = galleryPhotos.length > 0 ? Math.min(activePhotoIndex, galleryPhotos.length - 1) : 0;
   const activeHeroPhoto = galleryPhotos[safePhotoIndex]?.photoUrl || sanitizeWebPhotoUrl(property.primaryPhotoUrl);
